@@ -22,7 +22,6 @@ import styles from './ProblemTestGraphPanel.unified.module.css'
 import { useUnsavedChanges } from '@/components/navigation/UnsavedChangesProvider'
 import {
   getProblemTestGraph,
-  getProblemTestSetSlots,
   registerProblemTestGraphTestcases,
   saveProblemTestGraph,
   setProblemTestGraphTestcaseProtection,
@@ -154,11 +153,9 @@ export function ProblemTestGraphPanel({ problemId, onDirtyChange }: { problemId:
   const [operation, setOperation] = useState<{ status: string; operationId?: string; message: string } | null>(null)
   const [conflict, setConflict] = useState(false)
   const [confirmReload, setConfirmReload] = useState(false)
-  const [viewSlot, setViewSlot] = useState<'STABLE' | 'EVOLVING'>('STABLE')
-  const [availableSlots, setAvailableSlots] = useState<Array<'STABLE' | 'EVOLVING'>>([])
-  const [pendingView, setPendingView] = useState<'STABLE' | 'EVOLVING' | null>(null)
+  const viewSlot: 'STABLE' = 'STABLE'
   const loadSequence = useRef(0)
-  const targetSlot = useRef(viewSlot)
+  const targetSlot = useRef<'STABLE' | 'EVOLVING'>(viewSlot)
   targetSlot.current = viewSlot
   const [selectedPairs, setSelectedPairs] = useState<Set<string>>(new Set())
   const [graph, setGraph] = useState<TestGraph | null>(null)
@@ -198,9 +195,8 @@ export function ProblemTestGraphPanel({ problemId, onDirtyChange }: { problemId:
     const sequence = ++loadSequence.current
     setLoading(true)
     try {
-      const [result, slots] = await Promise.all([getProblemTestGraph(problemId, viewSlot), getProblemTestSetSlots(problemId)])
+      const result = await getProblemTestGraph(problemId, viewSlot)
       if (sequence !== loadSequence.current) return
-      setAvailableSlots(slots.slots.map(item => item.slot))
       setGraph(result)
       const next = cloneSubtasks(result.subtasks || [])
       setSubtasks(next)
@@ -557,9 +553,8 @@ export function ProblemTestGraphPanel({ problemId, onDirtyChange }: { problemId:
   if (!graph.migrated) return <section className={styles.migrationCard}><div><h3>测试图尚未初始化</h3><p>请由运维人员运行离线迁移审计任务，页面不再提供历史数据迁移操作。</p></div>{graph.migrationIssues?.length ? <p>检测到 {graph.migrationIssues.length} 项需要处理的数据问题，请联系平台运维。</p> : null}</section>
 
   return <section className={styles.root}>
-    <nav aria-label="评测数据用途">{availableSlots.map(slot => <Button key={slot} variant={slot === viewSlot ? 'primary' : 'outline'} disabled={saving || uploading || poolBusy || Boolean(pendingPool) || operation?.status === 'queued' || operation?.status === 'unknown'} onClick={() => { if (slot === viewSlot) return; if (dirty) setPendingView(slot); else { setOperation(null); setViewSlot(slot) } }}>{slot === 'STABLE' ? '正式评测数据' : '训练增强数据'}</Button>)}</nav>
     <header className={styles.toolbar}>
-      <div className={styles.toolbarTitle}><strong>数据与分组</strong><span>{graph.slot === 'STABLE' ? '正式评测数据' : '训练增强数据'}</span><span className={totalScore === 100 ? styles.scoreOk : styles.scoreError}>总分 {totalScore}/100</span><span className={issues.length ? styles.issueCount : styles.ready}>{issues.length ? `${issues.length} 个问题` : '配置有效'}</span></div>
+      <div className={styles.toolbarTitle}><strong>数据与分组</strong><span className={totalScore === 100 ? styles.scoreOk : styles.scoreError}>总分 {totalScore}/100</span><span className={issues.length ? styles.issueCount : styles.ready}>{issues.length ? `${issues.length} 个问题` : '配置有效'}</span></div>
       <div data-management-focus="import" className={styles.toolbarActions}><label className={styles.uploadButton} onClick={() => setUploadMode('official')}><Upload size={16} aria-hidden="true" />{uploading && uploadMode === 'official' ? '上传中…' : '上传评测数据'}<Input ref={uploadRef} type="file" multiple accept=".in,.out,.ans,.txt,.yaml,.yml,.zip" disabled={uploading || poolBusy || Boolean(pendingPool) || Boolean(uploadAttempt)} onChange={event => handleUpload(Array.from(event.target.files || []), 'official')} /></label><label className={styles.uploadSampleButton} onClick={() => setUploadMode('sample')}><Upload size={16} aria-hidden="true" />{uploading && uploadMode === 'sample' ? '上传中…' : '上传样例'}<Input type="file" multiple accept=".in,.out,.ans,.txt,.zip" disabled={uploading || poolBusy || Boolean(pendingPool) || Boolean(uploadAttempt)} onChange={event => handleUpload(Array.from(event.target.files || []), 'sample')} /></label><Button variant="outline" icon={<RefreshCw size={16} />} disabled={saving || poolBusy || Boolean(pendingPool) || operation?.status === 'queued' || operation?.status === 'unknown'} onClick={() => { if (dirty) setConfirmReload(true); else void load() }}>重新加载</Button><Button variant="primary" icon={<Save size={16} />} loading={saving} disabled={!dirty || poolBusy || Boolean(pendingPool) || Boolean(uploadAttempt) || issues.length > 0 || conflict || operation?.status === 'queued' || operation?.status === 'unknown'} onClick={save}>更新评测数据</Button></div>
     </header>
     {uploadAttempt && <section aria-label="待上传文件">
@@ -600,7 +595,6 @@ export function ProblemTestGraphPanel({ problemId, onDirtyChange }: { problemId:
 
     <details className={styles.files}><summary>测试数据文件（{graph.files.length}）与未匹配文件（{graph.unmatchedFiles.length}）</summary><div className={styles.fileGrid}>{graph.files.map(file => <div key={file.id} className={styles.fileRow}><div><strong>{file.filename}</strong><span>{file.size < 1024 ? `${file.size} B` : `${(file.size / 1024).toFixed(1)} KiB`} · 贡献者：{file.contributor?.username || '—'}</span></div><div><Button variant="text" iconOnly aria-label={`下载 ${file.filename}`} onClick={() => downloadFile(file)}><Download size={15} /></Button><Button variant="text" iconOnly aria-label={`删除 ${file.filename}`} onClick={() => setDeleteFile(file)}><Trash2 size={15} /></Button></div></div>)}</div></details>
 
-    <ConfirmDialog isOpen={pendingView !== null} onClose={() => setPendingView(null)} onConfirm={() => { if (pendingView) { setOperation(null); setViewSlot(pendingView) }; setPendingView(null) }} title="放弃当前数据修改并切换？" message="切换后将读取另一套评测数据，当前未应用的分组修改将被放弃。" confirmText="放弃并切换" danger />
     <ConfirmDialog isOpen={confirmReload} onClose={() => setConfirmReload(false)} onConfirm={() => { setConfirmReload(false); void load() }} title="放弃未应用的分组修改？" message="重新加载会读取最新安排，本次尚未应用的修改将被放弃。" confirmText="重新加载" danger />
     <ConfirmDialog isOpen={Boolean(deleteFile)} onClose={() => setDeleteFile(null)} onConfirm={removeFile} title="删除测试数据文件？" message={deleteFile ? `确定删除 ${deleteFile.filename}？正在被正式分组或质量保护规则使用的文件不能删除。` : ''} confirmText="删除" danger />
     <FormDialog isOpen={Boolean(protectingTestcase)} onClose={() => { setProtectingTestcase(null); setProtectionReason('') }} onSubmit={protectTestcase} title="永久保护测试点" description={protectingTestcase ? `${protectingTestcase.input} → ${protectingTestcase.output}` : ''} submitText="确认保护" dirty={Boolean(protectionReason)}><label>保护原因<Input value={protectionReason} onChange={event => setProtectionReason(event.target.value)} placeholder="至少 5 字，例如：覆盖题目唯一边界结构" /></label></FormDialog>

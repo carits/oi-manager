@@ -22,7 +22,6 @@ import { JudgeProgramEditor, type JudgeProgramEditSeed } from './JudgeProgramEdi
 import { judgeProgramKindLabel, judgeProgramLanguageLabel } from '../model/judge-program-display'
 import type { JudgeProgramKind, ProgramCatalog } from '../model/judgeProgramTemplateTypes'
 import { ProblemQualityPanel } from './ProblemQualityPanel'
-import { ProblemFormalDataPanel } from './ProblemFormalDataPanel'
 import { getJudgeProgramTemplate, listJudgeProgramTemplates } from '../api/judgeProgramTemplateApi'
 import { getProblemTestSetWriter } from '../api/problemJudgeSettingsApi'
 import { getProblemTestGraph } from '../api/problemTestGraphApi'
@@ -36,7 +35,7 @@ type Version = { id: string; versionNumber: number; language: string; source: st
 type Program = { id: string; kind: JudgeProgramKind; name: string; createdBy: string; language: string; currentVersionId?: string | null; versions: Version[]; versionPage?: number; versionPageSize?: number; versionTotal?: number }
 const toProgramView = (program: JudgeProgram): Program => ({ ...program, id: String(program.id), versions: (program.versions || []).map(version => ({ ...version, id: String(version.id) })) })
 type Graph = { slot: 'STABLE' | 'EVOLVING'; graphHash: string; fencingToken: number; subtasks: Array<{ id: number; score?: number; dependencies?: number[]; groups: Array<{ key: string; name: string; kind: string }> }> }
-type AssetsTab = 'programs' | 'import' | 'generate' | 'candidates' | 'pool' | 'corpus' | 'quality' | 'slots'
+type AssetsTab = 'programs' | 'import' | 'generate' | 'candidates' | 'pool' | 'corpus' | 'quality'
 type PromoteRequest = {
   expectedEvolvingFencingToken: number
   caseIds: string[]
@@ -45,7 +44,7 @@ type PromoteRequest = {
 
 const ASSETS_TABS: Array<[AssetsTab, string]> = [
   ['programs', '评测程序'], ['import', '数据导入'], ['generate', '数据生成'], ['candidates', '生成任务'],
-  ['pool', '候选测试数据'], ['corpus', '历史错误行为'], ['quality', '质量评估'], ['slots', '数据版本'],
+  ['pool', '候选测试数据'], ['corpus', '历史错误行为'], ['quality', '质量评估'],
 ]
 
 const JOB_STATUS_LABELS: Record<string, string> = { queued: '排队中', running: '处理中', finalizing: '正在完成', completed: '已完成', promotion_pending: '等待数据更新', promoted: '演进数据已采用', failed: '失败', cancelled: '已取消' }
@@ -82,7 +81,7 @@ function candidateStatusLabel(value: string) {
 type ManagementSection = 'judge' | 'testdata' | 'contributions' | 'publish'
 const sectionTabs: Record<ManagementSection, AssetsTab[]> = { judge: ['programs'], testdata: ['generate', 'candidates'], contributions: ['pool', 'corpus'], publish: ['quality'] }
 
-export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSection, active = true, focus, contributorMode = false, dataView, libraryScope, onTechnicalRows }: { problemId: string; judgeMode: 'acm' | 'oi'; managementSection?: ManagementSection; active?: boolean; focus?: string; contributorMode?: boolean; dataView?: 'files' | 'generation' | 'versions'; libraryScope?: LibraryScope; onTechnicalRows?: (rows: ProblemTechnicalRow[]) => void }) {
+export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSection, active = true, focus, contributorMode = false, dataView, libraryScope, onTechnicalRows }: { problemId: string; judgeMode: 'acm' | 'oi'; managementSection?: ManagementSection; active?: boolean; focus?: string; contributorMode?: boolean; dataView?: 'files' | 'generation'; libraryScope?: LibraryScope; onTechnicalRows?: (rows: ProblemTechnicalRow[]) => void }) {
   const { user } = useAuth()
   const toast = useToast()
   const [requestedTab, setTab] = useState<AssetsTab>('programs')
@@ -90,7 +89,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
   const workspaceActive = active && !(managementSection === 'testdata' && dataView === 'files')
     && !(managementSection === 'judge' && dataView !== undefined)
   const visibleTabs = managementSection ? ASSETS_TABS.filter(([value]) => sectionTabs[managementSection].includes(value)) : ASSETS_TABS
-  const tab = managementSection === 'testdata' && dataView ? dataView === 'versions' ? 'slots' : 'generate'
+  const tab = managementSection === 'testdata' && dataView ? 'generate'
     : visibleTabs.some(([value]) => value === requestedTab) ? requestedTab : visibleTabs[0][0]
   const showPrograms = workspaceActive && (tab === 'programs' || generationWorkspace)
   const showJobs = workspaceActive && (tab === 'candidates' || generationWorkspace)
@@ -114,8 +113,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
   const [corpusOpen, setCorpusOpen] = useState(false)
   const [qualityOpen, setQualityOpen] = useState(false)
   const [qualityVisited, setQualityVisited] = useState(false)
-  const [formalVisited, setFormalVisited] = useState(false)
-  useEffect(() => { if (workspaceActive && tab === 'quality') setQualityVisited(true); if (workspaceActive && tab === 'slots') setFormalVisited(true) }, [workspaceActive, tab])
+  useEffect(() => { if (workspaceActive && tab === 'quality') setQualityVisited(true) }, [workspaceActive, tab])
   const [programs, setPrograms] = useState<Program[]>([])
   const [programCapabilities, setProgramCapabilities] = useState<{ canReadPrograms: boolean; canCreatePrograms: boolean; canSubmitReview: boolean; canManageReview: boolean; canActivate: boolean } | null>(null)
   const programActionLock = useRef(false)
@@ -284,8 +282,8 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
     }] : []),
   ] : [])
   useEffect(() => {
-    if (active && managementSection === 'testdata' && dataView !== 'versions') onTechnicalRows?.(JSON.parse(technicalRows) as ProblemTechnicalRow[])
-  }, [active, managementSection, dataView, technicalRows, onTechnicalRows])
+    if (active && managementSection === 'testdata') onTechnicalRows?.(JSON.parse(technicalRows) as ProblemTechnicalRow[])
+  }, [active, managementSection, technicalRows, onTechnicalRows])
 
   const officialGroups = useMemo(() => graph?.subtasks.flatMap(subtask => subtask.groups.filter(group => group.kind === 'official').map(group => ({ value: `${subtask.id}:${group.key}`, label: `子任务 ${subtask.id} · ${group.name}` }))) || [], [graph])
 
@@ -747,7 +745,6 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
     {qualityVisited && <details hidden={tab !== 'quality'} onToggle={event => setQualityOpen(event.currentTarget.open)}>
       <summary>质量报告与参考解法</summary><ProblemQualityPanel problemId={problemId} active={workspaceActive && tab === 'quality' && qualityOpen} />
     </details>}
-    {formalVisited && <div data-management-focus="promotion" hidden={tab !== 'slots'}><ProblemFormalDataPanel problemId={problemId} active={active && tab === 'slots'} onTechnicalRows={onTechnicalRows} /></div>}
 
 
   </div>

@@ -806,7 +806,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
 
       </div>
       {managementSection === 'testdata' && <nav aria-label="测试数据分区" className={unifiedStyles.dataViews}>
-        {([['files', '数据与样例', undefined], ['generation', '生成与检查', 'generate'], ['versions', '数据版本', 'promotion']] as const).map(([view, title, target]) =>
+        {([['files', '数据与样例', undefined], ['generation', '生成与检查', 'generate']] as const).map(([view, title, target]) =>
           <Button key={view} variant={dataView === view ? 'secondary' : 'ghost'} aria-current={dataView === view ? 'page' : undefined} onClick={() => onDataFocus?.(target)}>{title}</Button>
         )}
       </nav>}

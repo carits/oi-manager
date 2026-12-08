@@ -12,6 +12,7 @@ import { useToast } from '@/components/ui/Toast'
 import { publicErrorMessage } from '@/lib/humanErrors'
 import { saveProblemHackConfig } from '../api/problemHackConfigApi'
 import { getProblemReleaseWorkbench, verifyPlatformProblemQualification } from '../api/problemJudgeSettingsApi'
+import { requestProblemQualityEvaluation } from '../api/problemQualityApi'
 import styles from './ProblemReleaseWorkbench.module.css'
 
 type Workbench = EndpointData<typeof ProblemContracts.getReleaseWorkbench>
@@ -146,6 +147,7 @@ export function ProblemReleaseWorkbench({
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [hackToggling, setHackToggling] = useState(false)
+  const [formalValidating, setFormalValidating] = useState(false)
   const [qualificationBusy, setQualificationBusy] = useState(false)
   const [probeOpen, setProbeOpen] = useState(false)
   const [probe, setProbe] = useState({
@@ -285,10 +287,32 @@ export function ProblemReleaseWorkbench({
     }
   }
 
+  const verifyFormalData = async () => {
+    if (formalValidating) return
+    setFormalValidating(true)
+    try {
+      const result = await requestProblemQualityEvaluation(problemId, 'STABLE')
+      if (!result.ok) {
+        toast.error(result.error.userMessage || '正式数据合法性验证提交失败')
+        return
+      }
+      toast.success('已发起正式数据合法性验证，完成后请点击重新检查')
+      await load()
+    } catch (cause) {
+      toast.error(publicErrorMessage(cause, '正式数据合法性验证提交失败'))
+    } finally {
+      setFormalValidating(false)
+    }
+  }
+
   const handleOperation = (operation: string) => {
     if (operation === 'open_hack_probe') {
       setProbeOpen(true)
       requestAnimationFrame(() => probeRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }))
+      return
+    }
+    if (operation === 'verify_formal_data') {
+      void verifyFormalData()
       return
     }
     if (operation === 'verify_qualification') {
@@ -296,7 +320,7 @@ export function ProblemReleaseWorkbench({
     }
   }
 
-  const busyOp = qualificationBusy ? 'verify_qualification' : hackToggling ? 'toggle_hack' : null
+  const busyOp = qualificationBusy ? 'verify_qualification' : formalValidating ? 'verify_formal_data' : hackToggling ? 'toggle_hack' : null
   const failedQualChecks = (sections.admission.qualification?.checks || []).filter(item => !item.passed)
 
   return (
@@ -392,10 +416,12 @@ export function ProblemReleaseWorkbench({
             {!capabilities.hackSupported
               ? '当前题型不支持 Hack'
               : capabilities.hackEnabled
-                ? (capabilities.hackReady ? 'Hack 当前已启用' : 'Hack 已启用，但部分验证证据尚未通过或已过期')
+                ? (capabilities.hackReady ? 'Hack 当前已启用' : 'Hack 已启用，部分验证证据尚未通过或已过期')
                 : capabilities.canEnableHack
-                  ? '基础配置与核心程序已就绪，可启用 Hack'
-                  : 'Hack 当前不可启用，请先完成基础配置、STD、Validator 与训练增强数据'}
+                  ? '基础配置与核心程序已就绪，可启用 Hack（系统将自动维护增强数据）'
+                  : data.problem.judgeMode === 'oi'
+                    ? 'Hack 当前不可启用，请先完成基础配置、STD、Validator、Classifier 与子任务分组规则'
+                    : 'Hack 当前不可启用，请先完成基础配置、标准程序（STD）与输入检查程序（Validator）'}
           </span>
           {capabilities.hackSupported && (
             <Button

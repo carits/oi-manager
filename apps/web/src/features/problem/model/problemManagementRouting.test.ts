@@ -5,8 +5,8 @@ describe('题目管理导航', () => {
   it('精确兼容旧程序与题解定位，并优先合法新分区', () => {
     expect(parseProblemManagementLocation(new URLSearchParams('section=judge-assets'), '/personal')).toMatchObject({ section: 'testdata', focus: 'programs' })
     expect(parseProblemManagementLocation(new URLSearchParams('section=judge&focus=validator'), '/personal')).toMatchObject({ section: 'testdata', focus: 'validator' })
-    expect(parseProblemManagementLocation(new URLSearchParams('section=publish&focus=promotion'), '/personal')).toMatchObject({ section: 'testdata', focus: 'promotion' })
-    expect(testdataViewForFocus('promotion')).toBe('versions')
+    expect(parseProblemManagementLocation(new URLSearchParams('section=publish&focus=promotion'), '/personal')).toMatchObject({ section: 'testdata', focus: undefined })
+    expect(testdataViewForFocus('promotion')).toBe('files')
     expect(testdataViewForFocus('classifier')).toBe('generation')
     expect(testdataViewForFocus('groups')).toBe('files')
     expect(parseProblemManagementLocation(new URLSearchParams('tab=solution'), '/org/school-1')).toMatchObject({ section: 'content', focus: 'solution' })

@@ -32,7 +32,7 @@ export async function collectHackCapabilityChecks(problemId: number, db: Prisma.
   const [problem, config, stableSlot, evolvingSlot] = await Promise.all([
     db.problem.findUnique({ where: { id: problemId }, select: { judgeConfig: true } }),
     db.problemHackConfig.findUnique({ where: { problemId }, select: { enabled: true, revision: true, standardProgramVersionId: true, validatorProgramVersionId: true, classifierProgramVersionId: true } }),
-    db.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId, slot: 'STABLE' } }, select: { graphHash: true } }),
+    db.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId, slot: 'STABLE' } }, select: { graphHash: true, judgeConfig: true } }),
     db.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId, slot: 'EVOLVING' } }, select: { judgeConfig: true, writerGateClosed: true } }),
   ])
   const qualitySnapshot = stableSlot
@@ -82,7 +82,7 @@ export async function collectHackCapabilityChecks(problemId: number, db: Prisma.
 
   const dependencies = await captureQualificationDependencies(problemId, db)
   const evolvingDep = dependencies.slots.find(item => item.slot === 'EVOLVING')
-  const oiHackGateReady = mode !== 'oi' || hasOiHackGroups(evolvingSlot?.judgeConfig || null)
+  const oiHackGateReady = mode !== 'oi' || hasOiHackGroups(evolvingSlot?.judgeConfig || stableSlot?.judgeConfig || null)
   const evolvingReady = Boolean(evolvingDep && !evolvingDep.writerGateClosed && oiHackGateReady)
 
   const reports = await db.problemSemanticVerification.findMany({ where: { problemId, writerId: null, status: 'passed' }, orderBy: { createdAt: 'desc' }, take: 100,
@@ -102,17 +102,16 @@ export async function collectHackCapabilityChecks(problemId: number, db: Prisma.
     hackSupported
     && programStates.standard.passed
     && programStates.validator.passed
-    && (mode !== 'oi' || programStates.classifier.passed)
+    && (mode !== 'oi' || (programStates.classifier.passed && oiHackGateReady))
     && formalDataValidated
-    && evolvingReady
     && proof,
   )
+  // 启用 Hack 时后端会自动基于正式数据初始化增强数据槽，不要求用户手动初始化 Evolving。
   const canEnableHack = Boolean(
     hackSupported
     && programStates.standard.passed
     && programStates.validator.passed
-    && (mode !== 'oi' || programStates.classifier.passed)
-    && evolvingReady,
+    && (mode !== 'oi' || (programStates.classifier.passed && oiHackGateReady)),
   )
 
   return {

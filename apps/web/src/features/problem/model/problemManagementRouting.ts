@@ -5,7 +5,7 @@ const focuses: Record<ProblemManagementSection, readonly string[]> = {
   content: ['statement', 'solution', 'attachments', 'identity'],
   tags: [],
   judge: ['configuration', 'programs', 'checker', 'standard', 'validator', 'classifier'],
-  testdata: ['import', 'generate', 'groups', 'promotion', 'programs', 'standard', 'validator', 'generator', 'classifier'],
+  testdata: ['import', 'generate', 'groups', 'programs', 'standard', 'validator', 'generator', 'classifier'],
   contributions: ['candidates', 'tasks'],
   publish: ['checks'],
 }
@@ -34,15 +34,14 @@ export function safeProblemReturnTo(value: string | null | undefined, workspace:
   } catch { return null }
 }
 
-export function testdataViewForFocus(focus?: string): 'files' | 'generation' | 'versions' {
-  if (focus === 'promotion') return 'versions'
+export function testdataViewForFocus(focus?: string): 'files' | 'generation' {
   if (['generate', 'programs', 'standard', 'validator', 'generator', 'classifier'].includes(focus || '')) return 'generation'
   return 'files'
 }
 
 function currentLocation(section: ProblemManagementSection, focus?: string): { section: ProblemManagementSection; focus?: string } {
   if (section === 'judge' && testdataViewForFocus(focus) === 'generation') return { section: 'testdata', focus }
-  if (section === 'publish' && focus === 'promotion') return { section: 'testdata', focus }
+  if (section === 'publish' && focus === 'promotion') return { section: 'testdata' }
   return { section, focus }
 }
 

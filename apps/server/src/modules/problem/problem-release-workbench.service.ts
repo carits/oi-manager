@@ -184,11 +184,12 @@ export async function getProblemReleaseWorkbench(user: JwtPayload, problemId: nu
   const evaluatorChecks = programs.flatMap(item => [item.compile, item.preflight, item.formalDataValidation])
   const evaluatorSection = { status: sectionStatus(evaluatorChecks), programs }
 
-  // 2. 高级配置层（Hack 能力与测试数据增强，Generator 不作为阻断项）
+  // 2. 高级配置层（Hack 能力与测试数据增强，Generator 不作为阻断项，底层数据槽由系统自动维护）
   const stdState = hackCapability.programStates.standard
   const valState = hackCapability.programStates.validator
   const clsState = hackCapability.programStates.classifier
-  const evolvingSlot = slots.find(item => item.slot === 'EVOLVING')
+  const canTriggerFormalValidation = basicReadiness.basicReady && stdState.passed && valState.passed && (judgeMode !== 'oi' || clsState.passed)
+  const missingProgramFocus = !stdState.passed ? 'standard' : !valState.passed ? 'validator' : 'classifier'
   const advancedChecks: Check[] = [
     check({
       problemId: problem.id,
@@ -232,6 +233,18 @@ export async function getProblemReleaseWorkbench(user: JwtPayload, problemId: nu
       asset: clsState.version ? { kind: 'classifier', id: String(clsState.version.id), version: `v${clsState.version.versionNumber}`, sha256: clsState.version.sourceSha256 } : undefined,
       failureReason: judgeMode !== 'oi' ? null : clsState.passed ? null : clsState.configured ? '分组判定程序未编译通过、未完成预检或未启用' : 'OI 赛制启用 Hack 需要配置分组判定程序（Classifier）',
     }),
+    ...(judgeMode === 'oi' ? [check({
+      problemId: problem.id,
+      code: 'OI_HACK_GATE',
+      name: 'OI Hack 分组规则',
+      passed: hackCapability.oiHackGateReady,
+      applicable: hackCapability.hackSupported,
+      purpose: '确认每个 OI 子任务均配置了用于反例判定的分组规则。',
+      section: 'testdata',
+      focus: 'groups',
+      actionLabel: '配置分组',
+      failureReason: hackCapability.oiHackGateReady ? null : '部分 OI 子任务尚未配置 Hack Gate 分组',
+    })] : []),
     check({
       problemId: problem.id,
       code: 'FORMAL_DATA_VALIDATOR',
@@ -241,35 +254,18 @@ export async function getProblemReleaseWorkbench(user: JwtPayload, problemId: nu
       evidenceExpired: hackCapability.formalDataStale || Boolean(qualitySnapshot?.isStale),
       applicable: hackCapability.hackSupported,
       purpose: '确认当前正式测试数据全部通过 Validator 与 STD 验证。',
-      section: 'testdata',
-      focus: 'promotion',
-      actionLabel: '查看条件',
+      section: canTriggerFormalValidation ? 'publish' : 'testdata',
+      focus: canTriggerFormalValidation ? undefined : missingProgramFocus,
+      actionLabel: canTriggerFormalValidation ? '开始验证' : '配置程序',
+      actionOperation: canTriggerFormalValidation ? 'verify_formal_data' : null,
       evidence: { id: hackCapability.qualitySnapshot ? String(hackCapability.qualitySnapshot.id) : null, summary: hackCapability.qualitySnapshot?.qualityStatus || null, createdAt: hackCapability.qualitySnapshot?.createdAt?.toISOString?.() || null },
       failureReason: hackCapability.formalDataValidated
         ? null
         : hackCapability.formalDataStale || qualitySnapshot?.isStale
           ? '程序或数据已更新，正式数据合法性验证证据已过期，请重新验证'
-          : '尚未完成当前正式数据的 Validator 合法性验证',
-    }),
-    check({
-      problemId: problem.id,
-      code: 'EVOLVING_READY',
-      name: '训练增强数据',
-      passed: hackCapability.evolvingReady,
-      pending: Boolean(evolvingSlot?.writerGateClosed),
-      applicable: hackCapability.hackSupported,
-      purpose: '确认训练增强数据槽（Evolving）已就绪且满足当前赛制 Hack 规则。',
-      section: 'testdata',
-      focus: judgeMode === 'oi' ? 'groups' : 'promotion',
-      actionLabel: '配置数据',
-      asset: evolvingSlot ? { kind: 'evolving_data', id: evolvingSlot.graphHash, version: `v${evolvingSlot.fencingToken}`, fingerprint: evolvingSlot.graphHash } : undefined,
-      failureReason: hackCapability.evolvingReady
-        ? null
-        : evolvingSlot?.writerGateClosed
-          ? '训练增强数据正在安全更新中'
-          : !evolvingSlot
-            ? '尚未初始化训练增强数据槽（Evolving）'
-            : 'OI 赛制各子任务尚未配置完整的 Hack Gate',
+          : canTriggerFormalValidation
+            ? '尚未完成当前正式数据的 Validator 合法性验证'
+            : '请先完成基础配置并启用 STD 与 Validator 后，再执行验证',
     }),
     check({
       problemId: problem.id,

@@ -612,10 +612,10 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
             <section hidden={activeTab !== 'tags'} aria-label='标签与难度'>
               <ProblemTagPanel key={problemId} problemId={problemId || ''} currentUserId={user?.userId} active={activeTab === 'tags'} />
             </section>
-            {judgeVisited && <div hidden={activeTab === 'content' || activeTab === 'tags'}>
+            {judgeVisited && <div hidden={activeTab === 'content' || activeTab === 'tags' || activeTab === 'publish'}>
               <JudgeSettingsTab ref={judgeSettingsRef} problemId={problemId || ''} timeLimit={form.timeLimit} memoryLimit={form.memoryLimit}
-                managementSection={activeTab === 'content' || activeTab === 'tags' ? 'judge' : activeTab}
-                active={activeTab !== 'content' && activeTab !== 'tags'} focus={location.focus}
+                managementSection={activeTab === 'content' || activeTab === 'tags' || activeTab === 'publish' ? 'judge' : activeTab}
+                active={activeTab !== 'content' && activeTab !== 'tags' && activeTab !== 'publish'} focus={location.focus}
                 onApplied={() => void reconcileAppliedVersion()} libraryScope={libraryScope} onTechnicalRows={setTechnicalRows}
                 onDataFocus={focus => {
                   if (problemId) router.push(problemManagementHref(pathPrefix, problemId, { section: 'testdata', focus, returnTo: location.returnTo, newDraft: searchParams.get('new') === '1' }), { scroll: false })
