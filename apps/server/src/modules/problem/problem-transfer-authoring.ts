@@ -23,7 +23,7 @@ const fixtureFields = { id: true, revision: true, fixtures: true, fixtureHash: t
 /** Only authoring material enters this manifest. Judge receipts, reviews and rewards belong to the source. */
 export async function captureAuthoringAssets(problem: Problem, full: boolean, blockers: string[]) {
   const problemId = problem.id
-  const [allPrograms, drafts, assignments, cross, hack, specs, features, rules, publishedSolutions, tagSources] =
+  const [allPrograms, drafts, assignments, hack, specs, features, rules, publishedSolutions, tagSources] =
     await Promise.all([
       prisma.problemJudgeProgram.findMany({
         where: { problemId },
@@ -66,11 +66,6 @@ export async function captureAuthoringAssets(problem: Problem, full: boolean, bl
             select: { tagId: true, role: true, taxonomyId: true, confidence: true, evidence: true },
           })
         : [],
-      prisma.problemStandardCrossCheck.findMany({
-        where: { problemId, status: 'active' },
-        orderBy: { orderIndex: 'asc' },
-        select: { versionId: true },
-      }),
       prisma.problemHackConfig.findUnique({
         where: { problemId },
         select: {
@@ -131,10 +126,9 @@ export async function captureAuthoringAssets(problem: Problem, full: boolean, bl
           })
         : [],
     ])
-  const required = new Set([
-    ...cross.map((item) => item.versionId),
-    ...allPrograms.flatMap((p) => (p.status === 'active' && p.currentVersionId ? [Number(p.currentVersionId)] : [])),
-  ])
+  const required = new Set(
+    allPrograms.flatMap((p) => (p.status === 'active' && p.currentVersionId ? [Number(p.currentVersionId)] : [])),
+  )
   for (const key of [hack?.standardProgramVersionId, hack?.validatorProgramVersionId, hack?.classifierProgramVersionId])
     if (key) required.add(Number(key))
   const programs = allPrograms
@@ -179,7 +173,6 @@ export async function captureAuthoringAssets(problem: Problem, full: boolean, bl
     drafts,
     assignments,
     tagSources,
-    cross: cross.map((c) => c.versionId),
     specs,
     features,
     rules,
@@ -292,7 +285,7 @@ export async function materializeAuthoring(
       verify(version.protocolConfig, v.protocolConfig)
       versions.set(v.id, version.id)
       const primary = p.status === 'active' && p.currentVersionId === String(v.id)
-      if (primary || m.cross.includes(v.id)) {
+      if (primary) {
         const completed = await tx.problemJudgeProgramVerificationJob.findMany({
           where: {
             problemId,
@@ -423,15 +416,6 @@ export async function materializeAuthoring(
       reject('TRANSFER_SPEC_CHANGED', '目标校验规则与来源不同')
     verify(row.spec, spec.spec)
     if (spec.status === 'active' && row.status !== 'active') unresolved.add('Validator Spec')
-  }
-  if (m.cross.length) {
-    const selected = await tx.problemStandardCrossCheck.findMany({
-      where: { problemId, status: 'active' },
-      orderBy: { orderIndex: 'asc' },
-      select: { versionId: true },
-    })
-    if (selected.map((r) => r.versionId).join(',') !== m.cross.map((id) => versions.get(id)).join(','))
-      unresolved.add('交叉标准程序')
   }
   if (m.hack && (m.hack.standard || m.hack.validator || m.hack.classifier || m.hack.enabled)) {
     const cfg = await tx.problemHackConfig.findUnique({ where: { problemId } })

@@ -1,9 +1,8 @@
 import crypto from 'node:crypto'
 import yaml from 'js-yaml'
 import { Prisma } from '@prisma/client'
-import type { CrossStandard, QualityEvaluationVerificationRequest, QualityEvaluationVerificationResult } from '@carits/oi-manager-judge-protocol'
+import type { QualityEvaluationVerificationRequest, QualityEvaluationVerificationResult } from '@carits/oi-manager-judge-protocol'
 import { prisma } from '../../prisma'
-import { captureCrossStandards } from './problem-cross-standard.service'
 import { semanticReportPassed } from './problem-platform-semantic-policy'
 export { semanticReportPassed } from './problem-platform-semantic-policy'
 import { hashQualityEvidence } from './problem.quality-hash'
@@ -19,8 +18,7 @@ async function evaluatorIdentity(problemId: number, db: Prisma.TransactionClient
   const config = await db.problemHackConfig.findUnique({ where: { problemId }, select: { revision: true, standardProgramVersionId: true, validatorProgramVersionId: true, classifierProgramVersionId: true } })
   const versions = await db.problemJudgeProgramVersion.findMany({ where: { problemId: String(problemId), id: { in: [config?.standardProgramVersionId, config?.validatorProgramVersionId, config?.classifierProgramVersionId].filter(Boolean).map(Number) } },
     include: { Program: { select: { kind: true, status: true, currentVersionId: true } } }, orderBy: { id: 'asc' } })
-  const cross = await captureCrossStandards(problemId, db)
-  return { config, versions, cross }
+  return { config, versions }
 }
 
 type SemanticSnapshot = {
@@ -76,7 +74,7 @@ async function buildSemanticSnapshot(input: {
       problemConfig: replicatedJudgeData() ? await portableProblemConfig(config, input.stagingPath) : config,
       standard: { language: standard.language, source: standard.source, fileIo: standardProgramFileIo(standard.protocolConfig) }, validator: { language: validator.language, source: validator.source },
       classifier: classifier ? { language: classifier.language, source: classifier.source } : null,
-      crossStandards: identity.cross, knownSubtaskIds, cases: [...byPair.values()].map(item => ({ ...item, expectedSubtaskIds: item.expectedSubtaskIds.sort((a, b) => a - b) })) } }
+      crossStandards: [], knownSubtaskIds, cases: [...byPair.values()].map(item => ({ ...item, expectedSubtaskIds: item.expectedSubtaskIds.sort((a, b) => a - b) })) } }
   return snapshot
 }
 
@@ -155,7 +153,7 @@ export async function transferTargetExecution(problemId: number, slotName: 'STAB
       const id = crypto.randomUUID()
       if (transfer.targetScope === 'personal') await reserveEvaluationCreditsInTransaction(tx, {
         userId: transfer.acceptedBy!, manager: false, freeOnly: true, taskId: id, taskType: 'private_transfer_trial',
-        credits: Math.max(1, run.request.cases.length * (3 + (run.request.crossStandards?.length ?? 0) + (run.request.classifier ? 1 : 0))),
+        credits: Math.max(1, run.request.cases.length * (3 + (run.request.classifier ? 1 : 0))),
       })
       return tx.problemSemanticVerification.create({ data: { id, problemId, inputHash, inputSnapshot: pinned as unknown as Prisma.InputJsonValue } })
     })
@@ -250,7 +248,7 @@ export async function claimPlatformSemanticVerification(judgeId: string, session
       const home = await captureExecutionHome(tx, { problemId: String(job.problemId), judgeId, session, config: snapshot.request.problemConfig,
         requireHome: judgeLocalDataMode() && 'transferId' in snapshot,
         ...(replicatedJudgeData() ? { dataset: { slot: snapshot.slot, manifestHash: snapshot.datasetManifestHash } } : {}),
-        languages: [snapshot.request.standard.language, snapshot.request.validator.language, ...(snapshot.request.classifier ? [snapshot.request.classifier.language] : []), ...(snapshot.request.crossStandards || []).map(item => item.language), ...(snapshot.request.hackVerification ? [snapshot.request.hackVerification.wrongLanguage] : [])] })
+        languages: [snapshot.request.standard.language, snapshot.request.validator.language, ...(snapshot.request.classifier ? [snapshot.request.classifier.language] : []), ...(snapshot.request.hackVerification ? [snapshot.request.hackVerification.wrongLanguage] : [])] })
       if (home === null) continue
       const held = job.writerId ? null : await acquireTestSetReaderTx(tx, { problemId: job.problemId, slot: snapshot.slot, ownerType: 'PLATFORM_HACK_QUALIFICATION', ownerId: job.id, expiresAt: new Date(Date.now() + 3600_000) })
       const pinned = snapshot.qualificationDependencies?.slots.find(item => item.slot === snapshot.slot)

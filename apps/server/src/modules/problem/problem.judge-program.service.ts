@@ -1078,9 +1078,6 @@ export async function updateJudgeProgram(input: { user: JwtPayload; problemId: s
         },
         data: { currentVersionId: null },
       }) : { count: 0 }
-      if (program.kind === 'standard') {
-        await tx.problemStandardCrossCheck.deleteMany({ where: { problemId: numericProblemId, versionId: selected.id } })
-      }
       await tx.problemJudgeProgramVersion.updateMany({ where: { programId: program.id, lifecycleStatus: 'active', id: { not: selected.id } }, data: { lifecycleStatus: 'retired' } })
       await tx.problemJudgeProgramVersion.update({ where: { id: selected.id }, data: { lifecycleStatus: 'active', activatedAt: new Date() } })
       const sourceField = program.kind === 'standard' ? { standardProgramVersionId: String(selected.id), standardSource: selected.source, standardLanguage: selected.language }

@@ -160,21 +160,6 @@ export const switchPrimaryStandard = (
   body,
 )
 
-export const listStandardCrossChecks = (problemId: string) =>
-  apiClient.queryContract(
-    ProblemContracts.listStandardCrossChecks,
-    `${problemPath(problemId)}/cross-check-standards`,
-  )
-
-export const setStandardCrossChecks = (
-  problemId: string,
-  body: EndpointBody<typeof ProblemContracts.setStandardCrossChecks>,
-) => apiClient.mutateContract(
-  ProblemContracts.setStandardCrossChecks,
-  `${problemPath(problemId)}/cross-check-standards`,
-  body,
-)
-
 export const createValidatorSpec = (
   problemId: string,
   body: EndpointBody<typeof ProblemContracts.createValidatorSpec>,

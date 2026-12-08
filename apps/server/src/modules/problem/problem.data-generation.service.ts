@@ -1,6 +1,4 @@
 import crypto from 'crypto'
-import { captureCrossStandards } from './problem-cross-standard.service'
-import { crossStandardEvidenceComplete } from './problem-cross-standard-policy'
 import { canExecuteContributorJob, contributorExecutionAuthority } from './problem-contributor-background'
 import { resolveProblemContributorAccess } from './problem-contributor-access'
 import { Prisma } from '@prisma/client'
@@ -145,7 +143,6 @@ export async function createDataGenerationJob(input: { user: JwtPayload; problem
   const config: any = { executionAuthority: authority, requestHash, sourceMode, cases, generator: ephemeralGenerator, generatorManifest: ephemeralGenerator?.protocolConfig || null, mode: readiness?.mode, classifierVersionId: readiness?.classifierProgram?.version.id == null ? null : String(readiness.classifierProgram.version.id) }
   return prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`data-generation:${problem.id}`}, 0)) IS NULL AS locked`
-    config.crossStandards = await captureCrossStandards(problem.id, tx)
     const original = requestedJobId ? await tx.problemDataGenerationJob.findUnique({ where: { id: requestedJobId } }) : null
     if (original) {
       if (original.problemId !== problem.id || original.createdBy !== String(input.user.userId)) fail(404, 'GENERATION_JOB_NOT_FOUND', '生成任务不存在')
@@ -284,12 +281,10 @@ export async function claimDataGenerationJob(judgeId: string, session?: JudgeExe
     const generatorConfig = config.generator || (generator
       ? { language: generator.language, source: generator.source, protocol: generator.protocol || 'legacy-args-v1' }
       : null)
-    if (config.crossStandards?.length
-      && !(await tx.judgeNode.findUnique({ where: { judgeId }, select: { capabilities: true } }))?.capabilities.includes('cross_standard_v1')) continue
     const home = await captureExecutionHome(tx, {
       problemId: String(job.problemId), judgeId, session,
       allowPendingHome: true,
-      languages: [standard!.language, validator!.language, ...[generatorConfig?.language, classifier?.language].filter((language): language is string => Boolean(language)), ...(config.crossStandards || []).map((item: { language: string }) => item.language)],
+      languages: [standard!.language, validator!.language, ...[generatorConfig?.language, classifier?.language].filter((language): language is string => Boolean(language))],
     })
     if (home === null) continue
     const acquired = await acquireTestSetReaderTx(tx, {
@@ -337,7 +332,7 @@ export async function claimDataGenerationJob(judgeId: string, session?: JudgeExe
       ])],
       generator: generatorConfig,
       standard: { language: standard!.language as any, source: standard!.source, fileIo: standardProgramFileIo(standard!.protocolConfig) },
-      crossStandards: config.crossStandards || [],
+      crossStandards: [],
       validator: { language: validator!.language, source: validator!.source, protocol: validator!.protocol },
       classifier: classifier ? { language: classifier.language, source: classifier.source, protocol: classifier.protocol } : null,
       cases: cases.map((item, index) => ({
@@ -443,16 +438,6 @@ export async function finalizeDataGenerationJob(judgeId: string, payload: any, s
     for (const result of results) {
       const current = await prisma.problemDataGenerationCase.findFirst({ where: { id: String(result.id), jobId: job.id } })
       if (!current) continue
-      const crossEvidence = Array.isArray(result.crossStandards) ? result.crossStandards : []
-      if (result.status === 'validated' && !crossStandardEvidenceComplete((job.config as any)?.crossStandards || [], [current.id], crossEvidence)) {
-        result.status = 'failed'
-        result.failureStage = 'cross_standard'
-        result.message = '交叉 Standard 验证存在冲突或缺少完整证据'
-      }
-      await prisma.$transaction(async tx => {
-        await assertOwned(tx)
-        await tx.problemDataGenerationCase.update({ where: { id: current.id }, data: { evidence: { crossStandards: crossEvidence } as Prisma.InputJsonValue } })
-      })
       if (result.status !== 'validated') {
         await prisma.$transaction(async tx => {
           await assertOwned(tx)

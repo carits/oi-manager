@@ -1,5 +1,4 @@
 import type { QualityEvaluationVerificationRequest, QualityEvaluationVerificationResult } from '@carits/oi-manager-judge-protocol'
-import { crossStandardEvidenceComplete } from './problem-cross-standard-policy'
 
 export function semanticReportPassed(request: Omit<QualityEvaluationVerificationRequest, 'home' | 'jobId' | 'fencingToken'>, report: QualityEvaluationVerificationResult['report']) {
   if (!request?.cases?.length || !report || report.outcome !== 'passed' || !report.standard?.passed || !report.checker?.passed || report.validator?.failed !== 0
@@ -11,6 +10,5 @@ export function semanticReportPassed(request: Omit<QualityEvaluationVerification
     return matching.length === 1 && matching[0].validatorPassed === true
       && (!request.classifier || expected.source === 'sample' ? matching[0].classifierPassed !== false : matching[0].classifierPassed === true)
   })) return false
-  return crossStandardEvidenceComplete(request.crossStandards || [], request.cases.map(item => item.key), report.crossStandards)
-    && (!request.hackVerification || Boolean(report.hackVerification?.passed && report.hackVerification.correctPreserved && report.hackVerification.wrongKilled && report.hackVerification.invalidRejected))
+  return !request.hackVerification || Boolean(report.hackVerification?.passed && report.hackVerification.correctPreserved && report.hackVerification.wrongKilled && report.hackVerification.invalidRejected)
 }

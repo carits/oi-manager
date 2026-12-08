@@ -30,10 +30,9 @@ async function loadPlatformProblem(user:JwtPayload,problemId: number) {
  * stale instead of silently changing what a published platform problem runs.
  */
 export async function collectPlatformEvaluatorChecks(problemId: number, db: Prisma.TransactionClient = prisma) {
-  const [problem, config, crossChecks, stableSlot] = await Promise.all([
+  const [problem, config, stableSlot] = await Promise.all([
     db.problem.findUnique({ where: { id: problemId }, select: { judgeConfig: true } }),
     db.problemHackConfig.findUnique({ where: { problemId }, select: { enabled: true, revision: true, standardProgramVersionId: true, validatorProgramVersionId: true, classifierProgramVersionId: true } }),
-    db.problemStandardCrossCheck.findMany({ where: { problemId, status: 'active' }, orderBy: { orderIndex: 'asc' }, include: { Program: { select: { id: true, kind: true, status: true, currentVersionId: true } }, Version: { select: { id: true, compileStatus: true, lifecycleStatus: true, sourceSha256: true } } } }),
     db.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId, slot: 'STABLE' } }, select: { graphHash: true } }),
   ])
   const qualitySnapshot = stableSlot
@@ -68,9 +67,6 @@ export async function collectPlatformEvaluatorChecks(problemId: number, db: Pris
     ),
     message: qualityGates?.validatorReady === true ? '当前正式数据已通过 Validator' : '当前正式数据必须全部通过 Validator',
   })
-  const crossChecksValid = crossChecks.length <= 2 && crossChecks.every(item => item.Program.kind === 'standard' && item.Program.status === 'active' && item.Program.currentVersionId !== String(item.Version.id) && item.Version.compileStatus === 'passed' && ['active', 'verified'].includes(item.Version.lifecycleStatus))
-  identity.crossChecks = crossChecks.map(item => ({ programId: item.programId, versionId: item.versionId, sourceSha256: item.Version.sourceSha256, orderIndex: item.orderIndex }))
-  checks.push({ code: 'STANDARD_CROSS_CHECKS_VALID', passed: crossChecksValid, message: crossChecksValid ? '交叉校验 Standard 配置有效' : '交叉校验 Standard 配置无效' })
   const dependencies = await captureQualificationDependencies(problemId, db)
   const evolving = dependencies.slots.find(item => item.slot === 'EVOLVING')
   const evolvingConfig = await db.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId, slot: 'EVOLVING' } }, select: { judgeConfig: true } })

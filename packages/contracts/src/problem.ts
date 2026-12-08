@@ -154,7 +154,7 @@ export const ReleaseCheckSchema = z.object({
 });
 export const ReleaseSectionSchema = z.object({ status: ReleaseStatusSchema, checks: z.array(ReleaseCheckSchema) });
 export const ReleaseProgramSchema = z.object({
-  kind: z.enum(['standard', 'validator', 'classifier', 'checker', 'cross_standard']),
+  kind: z.enum(['standard', 'validator', 'classifier', 'checker']),
   orderIndex: z.number().int().nullable(), name: z.string(), applicable: z.boolean(),
   asset: ReleaseAssetSchema, compile: ReleaseCheckSchema, preflight: ReleaseCheckSchema, formalDataValidation: ReleaseCheckSchema,
 });
@@ -1206,40 +1206,10 @@ export const JudgeProgramAuditLogSchema = z.object({
   createdAt: DateTimeWireSchema,
 });
 
-export const ProblemStandardCrossCheckSchema = z.object({
-  id: z.number().int().positive(),
-  problemId: z.number().int().positive(),
-  programId: z.number().int().positive(),
-  versionId: z.number().int().positive(),
-  orderIndex: z.number().int().min(0).max(1),
-  policyVersion: z.string(),
-  status: z.string(),
-  createdBy: z.string(),
-  createdAt: DateTimeWireSchema,
-  updatedAt: DateTimeWireSchema,
-  programName: z.string(),
-  versionNumber: z.number().int().positive(),
-  sourceSha256: z.string(),
-});
-
-export const ProblemStandardCrossCheckListSchema = z.object({
-  revision: z.number().int().nonnegative(),
-  checks: z.array(ProblemStandardCrossCheckSchema).max(2),
-});
-
 export const ProblemPrimaryStandardSwitchInputSchema = z.object({
   programId: z.coerce.number().int().positive(),
   versionId: z.coerce.number().int().positive(),
   expectedRevision: z.number().int().nonnegative(),
-});
-
-export const ProblemStandardCrossCheckInputSchema = z.object({
-  versionIds: z.array(z.coerce.number().int().positive()).max(2),
-  expectedRevision: z.number().int().nonnegative(),
-}).superRefine((value, context) => {
-  if (new Set(value.versionIds).size !== value.versionIds.length) {
-    context.addIssue({ code: 'custom', path: ['versionIds'], message: '交叉校验版本不能重复' });
-  }
 });
 
 export const ValidatorSpecSchema = z.object({
@@ -1936,14 +1906,6 @@ export const ProblemContracts = {
   switchPrimaryStandard: defineApiEndpoint({
     key: "judge-program.primary-standard.switch", method: "POST", scope: "context",
     body: ProblemPrimaryStandardSwitchInputSchema, data: JudgeProgramSchema,
-  }),
-  listStandardCrossChecks: defineApiEndpoint({
-    key: "judge-program.standard-cross-checks.list", method: "GET", scope: "context",
-    data: ProblemStandardCrossCheckListSchema,
-  }),
-  setStandardCrossChecks: defineApiEndpoint({
-    key: "judge-program.standard-cross-checks.set", method: "PUT", scope: "context",
-    body: ProblemStandardCrossCheckInputSchema, data: ProblemStandardCrossCheckListSchema,
   }),
   createValidatorSpec: defineApiEndpoint({
     key: "validator-spec.create", method: "POST", scope: "context",

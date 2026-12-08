@@ -5,7 +5,7 @@ import { parseContractBody, parseContractQuery, sendContractData, sendContractEr
 import { authenticate } from '../../middleware/auth'
 import { asyncHandler } from '../../lib/asyncHandler'
 import { cloneJudgeProgramVersionAsCandidate, compileJudgeProgramVersion, createJudgeProgram, createJudgeProgramFixtureSet, createJudgeProgramVersion, deleteJudgeProgramDraft, getJudgeProgramCapabilities, getJudgeProgramVerification, JudgeProgramError, listJudgeProgramAuditLogs, listJudgeProgramDrafts, listJudgeProgramFixtureSets, listJudgePrograms, listJudgeProgramTemplates, preflightJudgeProgramVersion, readJudgeProgramTemplate, saveJudgeProgramDraft, updateJudgeProgram } from './problem.judge-program.service'
-import { listStandardCrossChecks, setStandardCrossChecks, switchPrimaryStandard } from './problem-standard-governance.service'
+import { switchPrimaryStandard } from './problem-standard-governance.service'
 
 export const problemJudgeProgramRouter = Router()
 export const judgeProgramTemplateRouter = Router()
@@ -119,17 +119,5 @@ problemJudgeProgramRouter.post('/:id/primary-standard/switch', authenticate, asy
   try {
     const body = parseContractBody(ProblemContracts.switchPrimaryStandard, req.body)
     sendContractData(res, ProblemContracts.switchPrimaryStandard, await switchPrimaryStandard({ user: req.user!, problemId: req.params.id, ...body }))
-  } catch (error) { return send(error, res) }
-}))
-
-problemJudgeProgramRouter.get('/:id/cross-check-standards', authenticate, asyncHandler(async (req, res) => {
-  try { sendContractData(res, ProblemContracts.listStandardCrossChecks, await listStandardCrossChecks(req.user!, req.params.id)) }
-  catch (error) { return send(error, res) }
-}))
-
-problemJudgeProgramRouter.put('/:id/cross-check-standards', authenticate, asyncHandler(async (req, res) => {
-  try {
-    const body = parseContractBody(ProblemContracts.setStandardCrossChecks, req.body)
-    sendContractData(res, ProblemContracts.setStandardCrossChecks, await setStandardCrossChecks({ user: req.user!, problemId: req.params.id, ...body }))
   } catch (error) { return send(error, res) }
 }))

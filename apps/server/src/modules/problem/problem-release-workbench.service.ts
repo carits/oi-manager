@@ -109,31 +109,29 @@ export async function getProblemReleaseWorkbench(user: JwtPayload, problemId: nu
   const localSection = { status: sectionStatus(localChecks), checks: localChecks }
 
   const pointerIds = [config?.standardProgramVersionId, config?.validatorProgramVersionId, config?.classifierProgramVersionId].filter(Boolean).map(Number)
-  const crossRows = await prisma.problemStandardCrossCheck.findMany({ where: { problemId: problem.id, status: 'active' }, include: { Program: true, Version: true }, orderBy: { orderIndex: 'asc' } })
-  const versions = await prisma.problemJudgeProgramVersion.findMany({ where: { id: { in: [...new Set([...pointerIds, ...crossRows.map(item => item.versionId)])] }, problemId: String(problem.id) }, include: { Program: true }, orderBy: { id: 'asc' } })
+  const versions = await prisma.problemJudgeProgramVersion.findMany({ where: { id: { in: [...new Set(pointerIds)] }, problemId: String(problem.id) }, include: { Program: true }, orderBy: { id: 'asc' } })
   const jobs = versions.length ? await prisma.problemJudgeProgramVerificationJob.findMany({ where: { problemId: problem.id, versionId: { in: versions.map(item => item.id) } }, orderBy: { createdAt: 'desc' } }) : []
   const latestJob = (versionId: number, mode: string) => jobs.find(job => job.versionId === versionId && job.mode === mode)
   const qualitySnapshot: any = quality.testSetQuality || null
   const gates = (qualitySnapshot?.evidence as any)?.gates || {}
   const pinned = (qualitySnapshot?.evidence as any)?.pinnedInputs || {}
   const programs: any[] = []
-  const addProgram = (kind: 'standard' | 'validator' | 'classifier' | 'checker' | 'cross_standard', version: any, orderIndex: number | null, applicable = true) => {
+  const addProgram = (kind: 'standard' | 'validator' | 'classifier' | 'checker', version: any, orderIndex: number | null, applicable = true) => {
     const compile = kind === 'checker' ? check({ problemId: problem.id, code: 'CHECKER_COMPILE', name: 'Checker 编译与安装', passed: Boolean(checkers.length), applicable, purpose: '确认答案检查程序已绑定并可用于正式评测', section: 'judge', focus: 'checker', asset: checkers[0] ? { kind: 'checker', id: checkers[0].id, version: checkers[0].uploadedAt.toISOString(), fingerprint: qualificationHash(checkers[0]) } : undefined, evidence: { createdAt: checkers[0]?.uploadedAt.toISOString() || null }, failureReason: checkers.length ? null : '尚未绑定 Checker' }) : jobCheck(problem.id, `${kind.toUpperCase()}_COMPILE`, `${kind} 编译`, '确认当前绑定程序可以编译执行', 'judge', version, latestJob(version?.id, 'compile'), 'compile')
     const preflight = kind === 'checker' ? compile : jobCheck(problem.id, `${kind.toUpperCase()}_PREFLIGHT`, `${kind} 协议预检`, '确认程序协议和固定夹具检查通过', 'judge', version, latestJob(version?.id, 'preflight'), 'preflight')
-    const gateKey = kind === 'cross_standard' ? 'standardReady' : `${kind}Ready`
-    const pinnedVersionKey = kind === 'cross_standard' ? null : `${kind}VersionId`
-    const versionPinned = kind === 'checker' || kind === 'cross_standard' ? true : (!version ? false : String(pinned[pinnedVersionKey as string] || '') === String(version.id))
+    const gateKey = `${kind}Ready`
+    const pinnedVersionKey = `${kind}VersionId`
+    const versionPinned = kind === 'checker' ? true : (!version ? false : String(pinned[pinnedVersionKey] || '') === String(version.id))
     const formalPassed = applicable && Boolean(gates[gateKey] && versionPinned && (!qualitySnapshot?.isStale))
     const evidenceExpired = applicable && Boolean(qualitySnapshot?.isStale || (qualitySnapshot && !versionPinned))
     const formal = check({ problemId: problem.id, code: `${kind.toUpperCase()}_FORMAL_DATA`, name: `${kind} 正式数据验证`, passed: formalPassed, evidenceExpired, applicable, purpose: '确认当前版本已通过 Stable 正式数据验证', section: 'testdata', focus: 'quality', asset: version ? { kind, id: String(version.id), version: `v${version.versionNumber}`, sha256: version.sourceSha256, fingerprint: qualificationHash({ id: version.id, sha256: version.sourceSha256 }) } : emptyAsset(kind), execution: { result: qualitySnapshot?.qualityStatus || null, jobId: qualitySnapshot ? String((quality as any).jobs?.find((item: any) => item.graphHash === qualitySnapshot.graphHash)?.id || '') || null : null, reportId: qualitySnapshot?.id || null, summary: formalPassed ? '正式数据验证通过' : null }, evidence: { id: qualitySnapshot?.id || null, version: qualitySnapshot?.qualityRuleVersion || null, summary: qualitySnapshot?.qualityStatus || null, createdAt: qualitySnapshot?.createdAt || null, staleReasons: qualitySnapshot?.reasons || [] }, failureReason: qualitySnapshot?.isStale ? '质量证据已过期' : versionPinned ? (gates[gateKey] ? null : '当前正式数据尚未通过该程序验证') : '质量证据绑定的程序版本已变化' })
-    programs.push({ kind, orderIndex, name: kind === 'cross_standard' ? `交叉 Standard ${Number(orderIndex) + 1}` : kind, applicable, asset: version ? { kind, id: String(version.id), version: `v${version.versionNumber}`, revision: null, sha256: version.sourceSha256, fingerprint: qualificationHash({ id: version.id, sha256: version.sourceSha256 }) } : emptyAsset(kind), compile, preflight, formalDataValidation: formal })
+    programs.push({ kind, orderIndex, name: kind, applicable, asset: version ? { kind, id: String(version.id), version: `v${version.versionNumber}`, revision: null, sha256: version.sourceSha256, fingerprint: qualificationHash({ id: version.id, sha256: version.sourceSha256 }) } : emptyAsset(kind), compile, preflight, formalDataValidation: formal })
   }
   const byId = new Map(versions.map(item => [item.id, item]))
   addProgram('standard', config?.standardProgramVersionId ? byId.get(Number(config.standardProgramVersionId)) : undefined, null)
   addProgram('validator', config?.validatorProgramVersionId ? byId.get(Number(config.validatorProgramVersionId)) : undefined, null)
   addProgram('classifier', config?.classifierProgramVersionId ? byId.get(Number(config.classifierProgramVersionId)) : undefined, null, judgeMode === 'oi')
   addProgram('checker', undefined, null)
-  crossRows.forEach(row => addProgram('cross_standard', byId.get(row.versionId), row.orderIndex))
   const evaluatorChecks = programs.flatMap(item => [item.compile, item.preflight, item.formalDataValidation])
   const evaluatorSection = { status: sectionStatus(evaluatorChecks), programs }
 

@@ -28,7 +28,7 @@ import { getJudgeProgramTemplate, listJudgeProgramTemplates } from '../api/judge
 import { getProblemTestSetWriter } from '../api/problemJudgeSettingsApi'
 import { getProblemTestGraph } from '../api/problemTestGraphApi'
 import { importProblemTestdata } from '../api/problemFilesApi'
-import { compileJudgeProgramVersion, getJudgeProgramCapabilities, getJudgeProgramVerification, listJudgePrograms, listStandardCrossChecks, preflightJudgeProgramVersion, setStandardCrossChecks, updateJudgeProgram } from '../api/judgeProgramApi'
+import { compileJudgeProgramVersion, getJudgeProgramCapabilities, getJudgeProgramVerification, listJudgePrograms, preflightJudgeProgramVersion, updateJudgeProgram } from '../api/judgeProgramApi'
 import { createDataGenerationJob, getDataGenerationJob, listDataGenerationJobs, promoteDataGenerationJob } from '../api/problemDataGenerationApi'
 import { emergencyPublishCandidate, getCandidatePool, getWrongCorpus, previewCandidateSelector, rebuildWrongCorpus, updateCandidatePolicy } from '../api/problemCandidatePoolApi'
 import { downloadProgramTemplatesBundle, downloadTestdataTemplate } from './testdataTemplate'
@@ -118,9 +118,6 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
   const [formalVisited, setFormalVisited] = useState(false)
   useEffect(() => { if (workspaceActive && tab === 'quality') setQualityVisited(true); if (workspaceActive && tab === 'slots') setFormalVisited(true) }, [workspaceActive, tab])
   const [programs, setPrograms] = useState<Program[]>([])
-  const [crossChecks, setCrossChecks] = useState<{ revision: number; checks: Array<{ versionId: number; programId: number; orderIndex: number; versionNumber: number; programName: string; sourceSha256: string }> } | null>(null)
-  const [crossCheckSelection, setCrossCheckSelection] = useState<string[]>([])
-  const [crossCheckSaving, setCrossCheckSaving] = useState(false)
   const [programCapabilities, setProgramCapabilities] = useState<{ canReadPrograms: boolean; canCreatePrograms: boolean; canSubmitReview: boolean; canManageReview: boolean; canActivate: boolean } | null>(null)
   const programActionLock = useRef(false)
   const [programAction, setProgramAction] = useState<{ programId: string; versionId: string; mode: 'compile' | 'preflight' | 'activation'; requestId: string } | null>(null)
@@ -200,17 +197,13 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
       const corpusRequest = tab === 'corpus' || managementSection === 'contributions' && corpusOpen ? getWrongCorpus(problemId)
         .then(data => ({ data, error: null as string | null }))
         .catch(() => ({ data: null, error: '历史错误行为加载失败' })) : Promise.resolve({ data: null, error: null })
-      const crossCheckRequest = needPrograms && !contributorMode ? listStandardCrossChecks(problemId)
-        .then(data => ({ data, error: null as string | null }))
-        .catch(() => ({ data: null, error: '交叉校验配置加载失败' })) : Promise.resolve({ data: null, error: null as string | null })
-      const [programResult, capabilityResult, jobResult, graphResult, poolResult, corpusResult, templateResult, crossCheckResult] = await Promise.all([
+      const [programResult, capabilityResult, jobResult, graphResult, poolResult, corpusResult, templateResult] = await Promise.all([
         programRequest, capabilityRequest,
         jobRequest,
         graphRequest,
         poolRequest,
         corpusRequest,
         templateRequest,
-        crossCheckRequest,
       ])
 
       if (loadRequestRef.current !== requestId) return
@@ -229,10 +222,6 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
       else if (tab === 'corpus' || managementSection === 'contributions' && corpusOpen) failures.push('历史错误行为加载失败')
       if (templateResult.data) setCatalog(templateResult.data)
       else if (templateResult.error) failures.push('评测程序模板加载失败')
-      if (crossCheckResult.data) {
-        setCrossChecks(crossCheckResult.data)
-        setCrossCheckSelection(crossCheckResult.data.checks.map(item => String(item.versionId)))
-      } else if (crossCheckResult.error) failures.push(crossCheckResult.error)
 
       if (failures.length) setLoadError(failures.join('；'))
     } catch (error) {
@@ -335,7 +324,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
     const original = { programId: program.id, versionId: version.id, mode: 'activation', requestId: '' } as const
     programActionLock.current = true
     try {
-      const result = await updateJudgeProgram(problemId, program.id, { currentVersionId: version.id, ...(program.kind === 'standard' && crossChecks ? { expectedRevision: crossChecks.revision } : {}) })
+      const result = await updateJudgeProgram(problemId, program.id, { currentVersionId: version.id })
       if (!result.ok) {
         const rejected = result.error.kind === 'http' && result.error.status >= 400 && result.error.status < 500
         if (!rejected) setProgramAction(original)
@@ -346,18 +335,6 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
       await load().catch(() => { setProgramActionMessage('所选程序版本已启用，列表读取失败，请重新读取') })
     } catch { setProgramAction(original); setProgramActionMessage('启用结果待确认，请读取当前启用版本；不会再次写入') }
     finally { programActionLock.current = false }
-  }
-  const saveCrossChecks = async () => {
-    if (!crossChecks || crossCheckSaving || crossCheckSelection.length > 2) return
-    setCrossCheckSaving(true)
-    try {
-      const result = await setStandardCrossChecks(problemId, { versionIds: crossCheckSelection.map(Number), expectedRevision: crossChecks.revision })
-      if (!result.ok) { toast.error(result.error.userMessage || '交叉校验配置保存失败'); return }
-      setCrossChecks(result.data)
-      setCrossCheckSelection(result.data.checks.map(item => String(item.versionId)))
-      toast.success('交叉校验 Standard 已更新')
-    } catch { toast.error('交叉校验配置保存结果待确认，请重新读取') }
-    finally { setCrossCheckSaving(false) }
   }
   useEffect(() => {
     if (!active || tab !== 'programs' || !programAction) return
@@ -702,12 +679,6 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
             </section>
           })}
         {programCapabilities?.canReadPrograms === false && <p className={styles.muted}>当前账号无权查看评测程序</p>}
-        {!contributorMode && crossChecks && <details className={styles.programOptions}>
-          <summary>标准答案交叉校验</summary>
-          <p className={styles.muted}>最多选择两份已检查的备用标准答案。</p>
-          <div className={styles.actions}>{programs.filter(program => program.kind === 'standard').flatMap(program => program.versions.filter(version => version.id !== program.currentVersionId && version.compileStatus === 'passed' && ['active', 'verified'].includes(version.lifecycleStatus)).map(version => <label key={version.id}><Input type="checkbox" checked={crossCheckSelection.includes(version.id)} disabled={!programCapabilities?.canActivate || (crossCheckSelection.length >= 2 && !crossCheckSelection.includes(version.id))} onChange={event => setCrossCheckSelection(current => event.target.checked ? [...current, version.id] : current.filter(item => item !== version.id))} />{program.name} · 第 {version.versionNumber} 版</label>))}</div>
-          {programCapabilities?.canActivate && <Button variant="outline" loading={crossCheckSaving} disabled={crossCheckSaving} onClick={() => void saveCrossChecks()}>保存交叉校验配置</Button>}
-        </details>}
       </section>
       </>}
     </div>

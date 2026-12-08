@@ -1,9 +1,6 @@
 import crypto from 'node:crypto'
 import { captureQualificationDependencies } from './problem-platform-identity'
 import { claimPlatformSemanticVerification, finalizePlatformSemanticVerification } from './problem-platform-data-policy.service'
-import { captureCrossStandards } from './problem-cross-standard.service'
-import { crossStandardEvidenceComplete } from './problem-cross-standard-policy'
-import type { CrossStandard, CrossStandardResult } from '@carits/oi-manager-judge-protocol'
 import { hashQualityEvidence } from './problem.quality-hash'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -93,7 +90,6 @@ type HackProbe = { validInput: string; invalidInput: string; wrongSource: string
 type QualityInputSnapshot = {
   qualificationDependencies?: Awaited<ReturnType<typeof captureQualificationDependencies>>
   hackVerification?: HackProbe
-  crossStandards?: CrossStandard[]
   problemId: number
   // Time-dependent confidence/maturity evidence must be reproducible too.
   // UTC-day precision keeps retries deterministic and repeated requests on
@@ -154,7 +150,6 @@ type QualityInputSnapshot = {
 
 type QualityVerificationReport = {
   hackVerification?: { passed: boolean; correctPreserved: boolean; wrongKilled: boolean; invalidRejected: boolean }
-  crossStandards?: CrossStandardResult[]
   outcome: 'passed' | 'not_ready' | 'critical'
   standard: { passed: boolean; verdict: string; score: number; message?: string }
   validator: { passed: number; failed: number }
@@ -429,7 +424,6 @@ async function buildPinnedInput(problemId: number, slot: 'STABLE' | 'EVOLVING', 
         validatorVersionId: validatorVersion?.id == null ? null : String(validatorVersion.id), validatorSourceSha256: validatorVersion?.sourceSha256 || null,
         classifierVersionId: classifierVersion?.id == null ? null : String(classifierVersion.id), classifierSourceSha256: classifierVersion?.sourceSha256 || null,
       },
-      crossStandards: await captureCrossStandards(problemId),
       qualificationDependencies: await captureQualificationDependencies(problemId),
       ...(hackProbe ? { hackVerification: hackProbe } : {}),
       checker,
@@ -522,7 +516,7 @@ export async function claimQualityVerificationJob(judgeId: string, session?: Jud
     const job = await tx.qualityEvaluationJob.findUnique({ where: { id: row.id } })
     if (!job) return null
     const input = parseQualityInput(job.inputSnapshot)
-    if ((input.crossStandards?.length || input.hackVerification)
+    if (input.hackVerification
       && !(await tx.judgeNode.findUnique({ where: { judgeId }, select: { capabilities: true } }))?.capabilities.includes('cross_standard_v1')) continue
     if (replicated) {
       const manifestHash = input.testSet?.datasetManifestHash
@@ -572,7 +566,7 @@ export async function claimQualityVerificationJob(judgeId: string, session?: Jud
       problemId: String(job.problemId), judgeId, session,
       dataset: { slot: job.slot, manifestHash: input.testSet.datasetManifestHash ?? null },
       config: problemConfig,
-      languages: [standard!.language, validator!.language, ...(classifier ? [classifier.language] : []), ...(input.crossStandards || []).map(item => item.language), ...(input.hackVerification ? [input.hackVerification.wrongLanguage] : [])],
+      languages: [standard!.language, validator!.language, ...(classifier ? [classifier.language] : []), ...(input.hackVerification ? [input.hackVerification.wrongLanguage] : [])],
     })
     if (home === null) continue
     const held = capture ? null : await acquireTestSetReaderTx(tx, { problemId: job.problemId, slot: job.slot, ownerType: 'QUALITY_VERIFICATION', ownerId: String(job.id), expiresAt: new Date(Date.now() + 60 * 60_000) })
@@ -619,7 +613,7 @@ export async function claimQualityVerificationJob(judgeId: string, session?: Jud
       testdataPath: replicated ? '' : (judgeLocalDataMode() ? judgeLocalDataPath(input.problemId) : datasetPath),
       problemConfig,
       standard: { language: standard!.language, source: standard!.source, fileIo: standardProgramFileIo(standard!.protocolConfig) },
-      crossStandards: input.crossStandards || [],
+      crossStandards: [],
       hackVerification: input.hackVerification,
       validator: { language: validator!.language, source: validator!.source },
       classifier: classifier ? { language: classifier.language, source: classifier.source } : null,
@@ -644,10 +638,8 @@ export async function finalizeQualityVerificationJob(judgeId: string, payload: a
       problemId: String(job.problemId), judgeId, storedHome: job.verificationHomeIdentity, executionDeadlineAt: job.executionDeadlineAt, executionLeaseUntil: job.verificationLeaseExpiresAt, resultHome: payload?.home, session,
     })) return false
     const input = parseQualityInput(job.inputSnapshot)
-    const keys = [...new Set(input.cases.map(item => `${item.inputObjectId}:${item.outputObjectId}`))]
     if (!payload?.retryable && report.outcome === 'passed'
-      && (!crossStandardEvidenceComplete(input.crossStandards || [], keys, payload.report.crossStandards)
-        || (input.hackVerification && !['passed', 'correctPreserved', 'wrongKilled', 'invalidRejected'].every(key => (report.hackVerification as any)?.[key] === true)))) {
+      && input.hackVerification && !['passed', 'correctPreserved', 'wrongKilled', 'invalidRejected'].every(key => (report.hackVerification as any)?.[key] === true)) {
       report.outcome = 'critical'
       report.code = 'QUALITY_VERIFICATION_EVIDENCE_INCOMPLETE'
     }
@@ -983,9 +975,6 @@ export async function calculateQualitySnapshot(job: {
   }
   const criticalIssues = await verifyObjectIntegrity(job.problemId, input.objects)
   criticalIssues.push(...await verifyCheckerIntegrity(job.problemId, input.testSet, input.checker))
-  if (input.crossStandards?.length && (!verification?.crossStandards || verification.crossStandards.some(item => item.outcome === 'conflict'))) {
-    criticalIssues.push({ code: 'CROSS_STANDARD_CONFLICT', objectId: job.graphHash, message: '交叉 Standard 验证缺失或与标准答案冲突' })
-  }
   if (input.hackVerification && !verification?.hackVerification?.passed) criticalIssues.push({ code: 'HACK_VERIFICATION_FAILED', objectId: job.graphHash, message: 'Hack 端到端验证未通过' })
   if (verification?.outcome === 'critical') {
     for (const item of verification.cases || []) {

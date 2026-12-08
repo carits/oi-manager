@@ -43,9 +43,8 @@ export function executionWallBudget(task: Record<string, any>) {
   let compilations = 4, runtime = cases.reduce((total: number, c: any) => total + caseWall(c), 0)
   if (task.taskType === 'hack') runtime = runtime * 2 + largest * 4
   else if (task.taskType === 'data_generation' || task.taskType === 'quality_evaluation_verification') {
-    const crossCount = Math.min(2, count(task.crossStandards))
-    compilations += crossCount + (task.hackVerification ? 4 : 0)
-    runtime = count(task.cases) * largest * (4 + crossCount)
+    compilations += (task.hackVerification ? 4 : 0)
+    runtime = count(task.cases) * largest * 4
     if (task.hackVerification) runtime += largest * 12
   }
   else if (task.taskType === 'judge_program_verification') runtime = count(task.fixtures) * largest * 3

@@ -18,12 +18,11 @@ import { judgeLocalDataMode } from '../judge/application/judge-data-replica.serv
 import { streamJudgeLocalTestdata, streamJudgeLocalTestdataDownload } from '../judge/application/judge-local-data-relay.service'
 import { reserveNumericTestdataBatch, uploadTestdata } from '../testdata/application/testdata.service'
 import { createJudgeProgram, compileJudgeProgramVersion, preflightJudgeProgramVersion, updateJudgeProgram } from './problem.judge-program.service'
-import { setStandardCrossChecks } from './problem-standard-governance.service'
 import { saveProblemHackConfig } from './application/problem-hack-route.service'
 
 type FrozenSlot = { slot: 'STABLE' | 'EVOLVING'; spec: TestSetSlotSpec; judgeConfig: string; graphHash: string; fencingToken: number }
 type FrozenObject = { id: number; sha256: string; size: number; storageKey: string; filename: string }
-export type AdmissionAssets = { source: any; slots: FrozenSlot[]; objects: FrozenObject[]; programs: any[]; config: any; crossVersionIds: number[]; dependencies: unknown }
+export type AdmissionAssets = { source: any; slots: FrozenSlot[]; objects: FrozenObject[]; programs: any[]; config: any; crossVersionIds?: number[]; dependencies: unknown }
 type Pair = { inputName: string; outputName: string; inputObjectId: number; outputObjectId: number; testcaseId?: number | null }
 type Progress = { contentCopied?: boolean; assets?: Record<string, any>; programs?: Record<string, { programId: number; versionId: number }>; pairs?: Record<string, Pair>; reservations?: Record<string, Array<{ requestedFilename: string; id: number; filename: string }>>; writers?: Record<string, string>; crossConfigured?: boolean; hackConfigured?: boolean }
 const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue
@@ -76,16 +75,15 @@ export async function freezeAdmissionAssets(problemId: number): Promise<Admissio
   const objects = await prisma.testdataObject.findMany({ where: { problemId, id: { in: [...logicalNames.keys()] } }, orderBy: { id: 'asc' } })
   if (objects.length !== logicalNames.size) throw new Error('ADMISSION_SOURCE_OBJECT_MISSING')
   const config = await prisma.problemHackConfig.findUnique({ where: { problemId } })
-  const cross = await prisma.problemStandardCrossCheck.findMany({ where: { problemId, status: 'active' }, orderBy: { orderIndex: 'asc' } })
   const primaryIds = [config?.standardProgramVersionId, config?.validatorProgramVersionId, config?.classifierProgramVersionId].filter(Boolean).map(Number)
   const generators = await prisma.problemJudgeProgram.findMany({ where: { problemId, kind: 'generator', status: 'active', currentVersionId: { not: null } } })
-  const ids = [...new Set([...primaryIds, ...generators.map(item => Number(item.currentVersionId)), ...cross.map(item => item.versionId)])]
+  const ids = [...new Set([...primaryIds, ...generators.map(item => Number(item.currentVersionId))])]
   const versions = await prisma.problemJudgeProgramVersion.findMany({ where: { id: { in: ids }, problemId: String(problemId) }, include: { Program: true, FixtureSet: true }, orderBy: { id: 'asc' } })
   const after = await captureQualificationDependencies(problemId)
   if (hashQualityEvidence(before) !== hashQualityEvidence(after)) throw new Error('ADMISSION_SOURCE_CHANGED')
   return JSON.parse(JSON.stringify({ source, slots, objects: objects.map(item => ({ ...item, filename: logicalNames.get(item.id)! })),
     programs: versions.map(item => ({ ...item, primary: primaryIds.includes(item.id) || generators.some(program => program.currentVersionId === String(item.id)) })),
-    config, crossVersionIds: cross.map(item => item.versionId), dependencies: before }))
+    config, crossVersionIds: [], dependencies: before }))
 }
 
 async function readBounded(stream: AsyncIterable<Uint8Array>, limit: number) {
@@ -222,9 +220,6 @@ export async function prepareAdmissionCandidate(user: JwtPayload, admissionId: s
       return await prisma.platformAdmissionCandidate.findUniqueOrThrow({ where: { admissionId } })
     }
     if (!progress.crossConfigured) {
-      const config = await prisma.problemHackConfig.findUnique({ where: { problemId: targetId } })
-      if (frozen.crossVersionIds.length) await setStandardCrossChecks({ user, problemId: targetKey, expectedRevision: config?.revision || 0,
-        versionIds: frozen.crossVersionIds.map(id => progress.programs![String(id)].versionId) })
       progress.crossConfigured = true; await checkpoint('applying_graph')
     }
     const stableFirst = [...frozen.slots].sort((a, b) => a.slot === b.slot ? 0 : a.slot === 'STABLE' ? -1 : 1)
