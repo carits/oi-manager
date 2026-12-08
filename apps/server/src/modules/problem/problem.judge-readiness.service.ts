@@ -203,7 +203,7 @@ export async function getLocalJudgeReadiness(problemId: number, expectedFencingT
 }
 
 export type BasicReadinessItem = {
-  code: 'STATEMENT_READY' | 'CONFIG_VALID' | 'SCORING_VALID' | 'TESTDATA_COMPLETE' | 'CHECKER_READY' | 'DATA_AVAILABILITY'
+  code: 'STATEMENT_READY' | 'CONFIG_VALID' | 'SCORING_VALID' | 'TESTDATA_COMPLETE' | 'CHECKER_READY'
   name: string
   passed: boolean
   pending?: boolean
@@ -216,7 +216,7 @@ export type BasicReadinessItem = {
 
 /**
  * 基础评测准入检查（与 Hack 高级配置和平台题库发布解耦）：
- * 只保留直接决定题目能否正常提交与评测的 6 项配置条件，
+ * 只保留直接决定题目能否正常提交与评测的 5 项配置条件（正式测试数据同时核验完整配对与文件可用性），
  * 隐藏 DATA_UNCHANGED 等内部一致性守卫，并将评测节点在线状态独立归为运行状态。
  */
 export async function getBasicEvaluationReadiness(problemId: number) {
@@ -325,6 +325,15 @@ export async function getBasicEvaluationReadiness(problemId: number) {
         : '部分正式测试数据文件缺失、不可读或校验不一致'
   }
 
+  const testdataPassed = hasFormalTestdata && availabilityPassed
+  const mergedTestdataFailureReason = testdataPassed
+    ? null
+    : readiness.pending
+      ? availabilityFailureReason
+      : !hasFormalTestdata
+        ? testdataFailureReason
+        : availabilityFailureReason
+
   const checks: BasicReadinessItem[] = [
     {
       code: 'STATEMENT_READY',
@@ -359,12 +368,13 @@ export async function getBasicEvaluationReadiness(problemId: number) {
     {
       code: 'TESTDATA_COMPLETE',
       name: '正式测试数据',
-      passed: hasFormalTestdata,
-      purpose: '确认已上传完整的正式输入与输出数据。',
+      passed: testdataPassed,
+      pending: readiness.pending,
+      purpose: '确认已上传完整的正式输入与输出数据，且文件真实存在并可被评测系统读取。',
       section: 'testdata',
       focus: 'import',
       actionLabel: '管理测试数据',
-      failureReason: testdataFailureReason,
+      failureReason: mergedTestdataFailureReason,
     },
     {
       code: 'CHECKER_READY',
@@ -375,17 +385,6 @@ export async function getBasicEvaluationReadiness(problemId: number) {
       focus: 'checker',
       actionLabel: '配置检查程序',
       failureReason: checkerFailureReason,
-    },
-    {
-      code: 'DATA_AVAILABILITY',
-      name: '评测数据可用性',
-      passed: availabilityPassed,
-      pending: readiness.pending,
-      purpose: '确认正式测试数据真实存在并可被评测系统读取。',
-      section: 'testdata',
-      focus: 'import',
-      actionLabel: '查看数据问题',
-      failureReason: availabilityFailureReason,
     },
   ]
 
