@@ -6,6 +6,26 @@ import { useAuth } from '@/features/auth'
 import { useResource } from '@/hooks/useResource'
 import { getLanguageLabel } from '@/lib/judge-constants'
 
+const PREFERRED_LANGUAGE_STORAGE_KEY = 'oi-manager:preferred-submission-language'
+
+export function readPreferredSubmissionLanguage(): string {
+  if (typeof window === 'undefined') return ''
+  try {
+    return window.localStorage.getItem(PREFERRED_LANGUAGE_STORAGE_KEY) || ''
+  } catch {
+    return ''
+  }
+}
+
+export function savePreferredSubmissionLanguage(language: string): void {
+  if (typeof window === 'undefined' || !language) return
+  try {
+    window.localStorage.setItem(PREFERRED_LANGUAGE_STORAGE_KEY, language)
+  } catch {
+    // 忽略隐私模式或存储配额限制
+  }
+}
+
 type LanguageResponse = {
   local?: { submissionLanguages?: JudgeLanguageOptions }
   submissionLanguages?: JudgeLanguageOptions
@@ -25,8 +45,12 @@ export function useSubmissionLanguageChoices(endpoint: string | null, language: 
     : undefined
   const selected = data?.languages.includes(language) ?? false
   useEffect(() => {
-    if (!selected && data?.defaultLanguage) onLanguageChange(data.defaultLanguage)
-  }, [selected, data?.defaultLanguage, onLanguageChange])
+    if (!selected && data?.languages.length) {
+      const preferred = readPreferredSubmissionLanguage()
+      const next = preferred && data.languages.includes(preferred) ? preferred : data.defaultLanguage
+      if (next) onLanguageChange(next)
+    }
+  }, [selected, data?.languages, data?.defaultLanguage, onLanguageChange])
   const message = !endpoint ? '该题语言配置暂不可用'
     : resource.error ? '语言读取失败，请重新打开提交框'
     : resource.isLoading ? '正在读取可用语言'

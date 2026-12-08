@@ -5,6 +5,9 @@
 .metricValue { min-width: 0; color: var(--text-primary); font-size: var(--text-sm); font-weight: 600; overflow-wrap: anywhere; }
 .meta { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-6); padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md); color: var(--text-secondary); font-size: var(--text-sm); }
 .warning { padding: var(--space-3) var(--space-4); border-left: 3px solid var(--warning); background: var(--warning-light); color: var(--warning-text); border-radius: var(--radius-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
+.compilePanel { display: grid; border: 1px solid color-mix(in srgb, var(--error) 35%, var(--border)); border-radius: var(--radius-md); overflow: hidden; background: var(--bg-muted); }
+.compileTitle { padding: var(--space-2) var(--space-3); font-size: var(--text-xs); font-weight: 600; color: var(--error); background: color-mix(in srgb, var(--error) 8%, var(--bg-card)); border-bottom: 1px solid color-mix(in srgb, var(--error) 20%, var(--border)); }
+.compileError { margin: 0; padding: var(--space-3) var(--space-4); max-height: 280px; overflow: auto; font: 0.8125rem/1.55 ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--text-primary); white-space: pre-wrap; overflow-wrap: anywhere; }
 .codePanel { position: relative; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-muted); }
 .codeToolbar { display: flex; align-items: center; justify-content: space-between; min-height: 46px; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border); background: var(--bg-card); }
 .codeTitle { margin: 0; color: var(--text-primary); font-size: var(--text-sm); font-weight: 650; }

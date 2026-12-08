@@ -45,7 +45,7 @@ export function SubmissionJudgeResult({
   subtasks,
   hidden,
 }: SubmissionJudgeResultProps) {
-  const [expanded, setExpanded] = useState(false)
+  const [expanded, setExpanded] = useState(true)
   const detailId = useId()
   if (hidden) return null
   const rows = buildJudgeResultRows(judgeMode, cases, subtasks)

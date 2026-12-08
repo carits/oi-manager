@@ -37,6 +37,7 @@ import { problemSubmissionLanguageUrl, useSubmissionLanguageChoices } from '../a
 import { JUDGE_RESULT_OPTIONS, getLanguageLabel } from '@/lib/judge-constants'
 import { TranslateModal } from './TranslateModal'
 import { SubmissionDetailModal, SubmissionCodeDialog, submitProblem } from '@/features/submission'
+import { SubmissionIoFields, type SubmissionIoValue } from '@/features/submission/ui/SubmissionIoFields'
 import { UserProblemContentPanel } from './UserProblemContentPanel'
 import { StatementVersionWorkspace } from './StatementVersionWorkspace'
 import { officialStatementAiId } from './statement-ai-target'
@@ -81,6 +82,8 @@ interface Problem {
     canContributeData?: boolean
   }
   hack?: { enabled: boolean; acceptedCount: number; canHack: boolean; mode: 'acm' | 'oi' }
+  readiness?: { stable: boolean; published: boolean }
+  legacyIoSuggestion?: { inputFilename: string | null; outputFilename: string | null } | null
   // 多版本字段
   statements: Statement[]
   solutions: Statement[]
@@ -174,7 +177,9 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
   const [activeTab, setActiveTab] = useState<TabType>(
     searchParams.get('tab') === 'my-content' ? 'solution' : VALID_TABS.includes(searchParams.get('tab') as TabType) ? (searchParams.get('tab') as TabType) : 'statement'
   )
-  const [submitLanguage, setSubmitLanguage] = useState('cpp')
+  const [submitLanguage, setSubmitLanguage] = useState('')
+  const [submitIo, setSubmitIo] = useState<SubmissionIoValue>({ inputFilename: null, outputFilename: null })
+  const [submitIoExpanded, setSubmitIoExpanded] = useState(false)
   const [submitOpen, setSubmitOpen] = useState(false)
   const languageChoices = useSubmissionLanguageChoices(
     submitOpen && problem ? problemSubmissionLanguageUrl(String(problem.id), 'practice') : null,
@@ -283,6 +288,14 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
       setProblemError(null)
       const result = await getProblemDetail(problemId)
       setProblem(result)
+      if (!background) {
+        const suggested = result.legacyIoSuggestion ?? null
+        setSubmitIo({
+          inputFilename: suggested?.inputFilename ?? null,
+          outputFilename: suggested?.outputFilename ?? null,
+        })
+        setSubmitIoExpanded(Boolean(suggested && (suggested.inputFilename || suggested.outputFilename)))
+      }
       if (result.permissions.canEdit) void fetchAiUsage()
     } catch (error) {
       console.error('Failed to fetch problem:', error)
@@ -319,6 +332,10 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
       toast.error('请输入代码')
       return
     }
+    if ((submitIo.inputFilename !== null && !submitIo.inputFilename.trim()) || (submitIo.outputFilename !== null && !submitIo.outputFilename.trim())) {
+      toast.error('请填写完整的输入或输出文件名，或切回标准输入输出')
+      return
+    }
 
     setSubmitLoading(true)
     try {
@@ -328,6 +345,8 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
         language: submitLanguage,
         code: submitCode,
         submitMethod: 'local',
+        inputFilename: submitIo.inputFilename?.trim() || null,
+        outputFilename: submitIo.outputFilename?.trim() || null,
       }, submitKeyRef.current)
 
       if (result.ok && result.data?.submissionId) {
@@ -867,13 +886,33 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
 
           {/* 提交代码入口 */}
           <div className={unifiedStyles.u53}>
-            <Button variant="ghost"
-              disabled={!problem.permissions.canSubmit} onClick={() => setSubmitOpen(true)}
-              aria-haspopup="dialog"
-              className={unifiedStyles.u54}
-            >
-              提交代码
-            </Button>
+            {(() => {
+              const dataNotReady = problem.readiness?.stable === false
+              const canSubmitNow = Boolean(problem.permissions.canSubmit) && !dataNotReady
+              const disabledReason = dataNotReady
+                ? '本题尚未配置正式测试数据，暂不可提交'
+                : !problem.permissions.canSubmit
+                  ? '当前账号暂不可提交此题'
+                  : null
+              return (
+                <>
+                  <Button
+                    variant="primary"
+                    fullWidth
+                    disabled={!canSubmitNow}
+                    onClick={() => setSubmitOpen(true)}
+                    aria-haspopup="dialog"
+                  >
+                    提交代码
+                  </Button>
+                  {disabledReason && (
+                    <p className={unifiedStyles.submitDisabledNote} role="status">
+                      {disabledReason}
+                    </p>
+                  )}
+                </>
+              )
+            })()}
           </div>
         </div>
       </div>{/* /flex container */}
@@ -886,11 +925,41 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
         language={submitLanguage}
         languageOptions={languageChoices.languageOptions}
         languageMessage={languageChoices.languageMessage}
-        submitDisabled={languageChoices.blocked}
+        submitDisabled={
+          languageChoices.blocked
+          || (submitIo.inputFilename !== null && !submitIo.inputFilename.trim())
+          || (submitIo.outputFilename !== null && !submitIo.outputFilename.trim())
+        }
         onLanguageChange={setSubmitLanguage}
         code={submitCode}
         onCodeChange={setSubmitCode}
         draftKey={`${user?.userId || 'account'}:problem:${problem.id}`}
+        afterEditor={
+          <div className={unifiedStyles.ioToggleBox}>
+            <div className={unifiedStyles.ioSummaryRow}>
+              <span className={unifiedStyles.ioSummaryText}>
+                输入输出：{submitIo.inputFilename ? `文件输入 (${submitIo.inputFilename})` : '标准输入'} / {submitIo.outputFilename ? `文件输出 (${submitIo.outputFilename})` : '标准输出'}
+              </span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-expanded={submitIoExpanded}
+                onClick={() => setSubmitIoExpanded(prev => !prev)}
+              >
+                {submitIoExpanded ? '收起文件 IO' : '文件 IO 设置'}
+              </Button>
+            </div>
+            {submitIoExpanded && (
+              <SubmissionIoFields
+                value={submitIo}
+                onChange={setSubmitIo}
+                legacySuggested={Boolean(problem.legacyIoSuggestion)}
+                disabled={submitLoading}
+              />
+            )}
+          </div>
+        }
         submitLoading={submitLoading}
         onSubmit={() => void handleSubmitCode()}
       />

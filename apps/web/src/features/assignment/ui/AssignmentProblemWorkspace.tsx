@@ -61,6 +61,8 @@ export function AssignmentProblemWorkspace({
     title={selected ? assignmentProblemTitle(selected) : '题目'}
     source={selected && selected.sourceVisible !== false && selected.Problem.platform && selected.Problem.problemId ? { label: '来源', value: `${ojPlatformDisplayName(selected.Problem.platform)} ${selected.Problem.problemId}` } : undefined}
     metadata={selected ? [
+      ...(selected.Problem.timeLimit != null ? [{ label: '时间限制', value: `${selected.Problem.timeLimit} ms` }] : []),
+      ...(selected.Problem.memoryLimit != null ? [{ label: '空间限制', value: `${selected.Problem.memoryLimit} MB` }] : []),
       { label: '作业满分', value: selected.maxScore },
       { label: '达标分', value: selected.targetScore },
       { label: '完成条件', value: selected.completionPolicy === 'AC' ? '必须 AC' : selected.completionPolicy === 'ATTEMPT' ? '有提交即可' : selected.completionPolicy === 'MANUAL' ? '教师确认' : '达到目标分' },

@@ -25,7 +25,7 @@ export interface AssignmentProblem {
   titleSnapshot: string
   statementsSnapshot: AssignmentStatementSnapshot[]
   sourceVisible?: boolean
-  Problem: { id: number | string; platform: string; problemId: string; title: string; difficulty?: string | null; allowedLanguages?: string | null }
+  Problem: { id: number | string; platform: string; problemId: string; title: string; difficulty?: string | null; timeLimit?: number | null; memoryLimit?: number | null; allowedLanguages?: string | null }
 }
 
 export function assignmentProblemTitle(problem: AssignmentProblem) {

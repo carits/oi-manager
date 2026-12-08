@@ -5,7 +5,7 @@ import hljs from 'highlight.js'
 import 'highlight.js/styles/github.css'
 import { Button } from '@/components/ui/Button'
 import { JudgeResultBadge } from '@/components/ui/JudgeResultBadge'
-import { getLanguageLabel, judgeFailureSummary, judgeResultLabel } from '@/lib/judge-constants'
+import { canonicalizeJudgeResult, getLanguageLabel, judgeFailureSummary, judgeResultLabel } from '@/lib/judge-constants'
 import { ojPlatformDisplayName } from '@/lib/oj-platforms'
 import { SubmissionJudgeResult } from './SubmissionJudgeResult'
 import type { SubmissionDetailDto } from '../model/submission-detail.types'
@@ -92,7 +92,16 @@ export function SubmissionDetailContent({ detail }: { detail: SubmissionDetailDt
         {!detail.problemSourceHidden && sourceLabel && detail.sourceProblemId && <span>来源：{sourceLabel} · {detail.sourceProblemId}</span>}
       </section>
 
-      {detail.errorMessage && <div className={styles.warning}>{judgeFailureSummary(detail.result)}</div>}
+      {!detail.hidden && detail.errorMessage && (
+        canonicalizeJudgeResult(detail.result) === 'ce' ? (
+          <section className={styles.compilePanel} aria-label="编译错误信息">
+            <div className={styles.compileTitle}>编译错误信息</div>
+            <pre className={styles.compileError}>{detail.errorMessage.trim()}</pre>
+          </section>
+        ) : (
+          <div className={styles.warning}>{judgeFailureSummary(detail.result)}</div>
+        )
+      )}
       <SubmissionJudgeResult key={detail.id} judgeMode={detail.judgeMode} result={detail.result} score={detail.score} cases={detail.cases} subtasks={detail.subtasks} hidden={detail.hidden} />
 
       <section className={styles.codePanel} aria-label="源代码">

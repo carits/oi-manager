@@ -28,6 +28,7 @@ import { Tabs } from '@/components/ui/Tabs'
 import { useToast } from '@/components/ui/Toast'
 import { TableRoot, TableHead, TableBody, TableRow, TableHeaderCell, TableCell, TableCaption } from '@/components/ui/TablePrimitives'
 import { getLanguageLabel } from '@/lib/judge-constants'
+import { readPreferredSubmissionLanguage } from '@/features/problem/api/useSubmissionLanguageChoices'
 import { useAssignmentLanguages } from '../model/useAssignmentLanguages'
 import { useAssignmentActivity } from '../model/useAssignmentActivity'
 import styles from './Assignment.module.css'
@@ -111,7 +112,9 @@ function StudentWorkspace({ assignment, workspace, onSubmitted }: { assignment: 
   const availableLanguages = choices.data?.languages || []
   useEffect(() => {
     if (choices.data && (!language || !code) && !choices.data.languages.includes(language)) {
-      setLanguage(choices.data.defaultLanguage || '')
+      const preferred = readPreferredSubmissionLanguage()
+      const next = preferred && choices.data.languages.includes(preferred) ? preferred : (choices.data.defaultLanguage || '')
+      setLanguage(next)
     }
   }, [choices.data, language, code])
   const languageMessage = choices.loading ? '正在查询当前可用语言'
