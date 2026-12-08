@@ -62,7 +62,7 @@ export function ProblemLocalJudgeReadinessPanel({ problemId, active, platformPro
         <strong>{state.pending ? '等待数据更新' : state.ready ? '已就绪' : '尚未就绪'}</strong>
         <span>{state.pending ? '数据正在安全切换，完成后请重新检查。' : state.ready ? '当前配置和正式数据可以用于本地评测。' : '还有检查项需要处理。'}</span>
       </div>
-      <dl className={styles.readinessChecks}>{state.checks.map((check, index) => <div key={index}>
+      <dl className={styles.readinessChecks}>{state.checks.filter(check => check.code !== 'DATA_UNCHANGED').map((check, index) => <div key={index}>
         <dt><span className={`${styles.readinessDot} ${check.passed ? styles.readinessDotPassed : styles.readinessDotPending}`} aria-hidden="true" />{labels[check.code] || '评测条件'}</dt>
         <dd><span className={check.passed ? styles.readinessPassed : styles.readinessPending}>{check.passed ? '通过' : '待处理'}</span>{!check.passed && <Link href={problemManagementHref(workspace, problemId, { section: check.section, focus: check.focus })}>前往处理</Link>}</dd>
       </div>)}</dl>
@@ -76,7 +76,7 @@ export function ProblemLocalJudgeReadinessPanel({ problemId, active, platformPro
       {platformWorkspace && qualification?.checks && <ul>{qualification.checks.filter(check => !check.passed).map(check => <li key={check.code}>{check.message}</li>)}</ul>}
       {platformWorkspace && <div className={styles.actions}>
         <span>平台资格：{qualification?.status === 'qualified' ? '已通过' : qualification?.status === 'checking' ? '检查中' : qualification?.status === 'rejected' ? '未通过' : qualification?.status === 'stale' ? '资产已变化，需重新检查' : '尚未检查'}</span>
-        <Button variant="outline" disabled={qualificationBusy || loading} onClick={() => void verifyQualification}>{qualificationBusy ? '检查中…' : '生成平台资格检查'}</Button>
+        <Button variant="outline" disabled={qualificationBusy || loading} onClick={() => void verifyQualification()}>{qualificationBusy ? '检查中…' : '生成平台资格检查'}</Button>
       </div>}
     </>}
   </section>

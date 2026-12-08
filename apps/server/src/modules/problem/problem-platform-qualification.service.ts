@@ -25,57 +25,68 @@ async function loadPlatformProblem(user:JwtPayload,problemId: number) {
 }
 
 /**
- * Qualification is also the publication gate. Keep the evaluator identity in
- * the qualification snapshot so a later program switch makes the qualification
- * stale instead of silently changing what a published platform problem runs.
+ * 高级配置（Hack 能力与测试数据增强）检查，独立于基础评测与平台题库发布。
+ * 复用现有版本快照、质量证据与端到端 Hack 验证证明，避免重复查询。
  */
-export async function collectPlatformEvaluatorChecks(problemId: number, db: Prisma.TransactionClient = prisma) {
-  const [problem, config, stableSlot] = await Promise.all([
+export async function collectHackCapabilityChecks(problemId: number, db: Prisma.TransactionClient = prisma) {
+  const [problem, config, stableSlot, evolvingSlot] = await Promise.all([
     db.problem.findUnique({ where: { id: problemId }, select: { judgeConfig: true } }),
     db.problemHackConfig.findUnique({ where: { problemId }, select: { enabled: true, revision: true, standardProgramVersionId: true, validatorProgramVersionId: true, classifierProgramVersionId: true } }),
     db.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId, slot: 'STABLE' } }, select: { graphHash: true } }),
+    db.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId, slot: 'EVOLVING' } }, select: { judgeConfig: true, writerGateClosed: true } }),
   ])
   const qualitySnapshot = stableSlot
-    ? await db.testSetQualitySnapshot.findFirst({ where: { problemId, slot: 'STABLE', graphHash: stableSlot.graphHash }, orderBy: { createdAt: 'desc' }, select: { evidence: true } })
+    ? await db.testSetQualitySnapshot.findFirst({ where: { problemId, slot: 'STABLE', graphHash: stableSlot.graphHash }, orderBy: { createdAt: 'desc' }, select: { id: true, qualityStatus: true, evidence: true, createdAt: true } })
     : null
-  const mode = resolveJudgeMode(parseJudgeConfig(problem?.judgeConfig || null))
+  const parsedJudgeConfig = parseJudgeConfig(problem?.judgeConfig || null)
+  const mode = resolveJudgeMode(parsedJudgeConfig)
+  const hackSupported = isHackableJudgeConfig(parsedJudgeConfig)
   const pointers = [
-    { name: 'standard', id: config?.standardProgramVersionId, required: true },
-    { name: 'validator', id: config?.validatorProgramVersionId, required: true },
-    { name: 'classifier', id: config?.classifierProgramVersionId, required: mode === 'oi' },
+    { name: 'standard' as const, id: config?.standardProgramVersionId, required: true },
+    { name: 'validator' as const, id: config?.validatorProgramVersionId, required: true },
+    { name: 'classifier' as const, id: config?.classifierProgramVersionId, required: mode === 'oi' },
   ]
   const versionIds = pointers.map(item => item.id).filter(Boolean).map(item => Number(item))
-  const versions = await db.problemJudgeProgramVersion.findMany({ where: { id: { in: versionIds }, problemId: String(problemId) }, include: { Program: { select: { id: true, kind: true, status: true, currentVersionId: true } } } })
+  const versions = versionIds.length
+    ? await db.problemJudgeProgramVersion.findMany({ where: { id: { in: versionIds }, problemId: String(problemId) }, include: { Program: { select: { id: true, kind: true, status: true, currentVersionId: true } } } })
+    : []
   const byId = new Map(versions.map(item => [item.id, item]))
   const identity: Record<string, unknown> = { hackConfigRevision: config?.revision ?? null, mode }
-  const checks = pointers.map(pointer => {
+  const programStates: Record<'standard' | 'validator' | 'classifier', { passed: boolean; configured: boolean; version: (typeof versions)[number] | undefined }> = {
+    standard: { passed: false, configured: false, version: undefined },
+    validator: { passed: false, configured: false, version: undefined },
+    classifier: { passed: mode !== 'oi', configured: false, version: undefined },
+  }
+  const programChecks = pointers.map(pointer => {
     const version = pointer.id ? byId.get(Number(pointer.id)) : undefined
     const passed = Boolean(version && crypto.createHash('sha256').update(version.source).digest('hex') === version.sourceSha256 && version.Program.kind === pointer.name && version.Program.status === 'active' && version.Program.currentVersionId === String(version.id) && version.compileStatus === 'passed' && ['active', 'verified'].includes(version.lifecycleStatus))
+    programStates[pointer.name] = { passed: pointer.required ? passed : !pointer.id || passed, configured: Boolean(version), version }
     if (version) identity[pointer.name] = { programId: version.Program.id, versionId: version.id, sourceSha256: version.sourceSha256 }
     return { code: `${pointer.name.toUpperCase()}_PROGRAM_READY`, passed: pointer.required ? passed : !pointer.id || passed, message: passed ? `${pointer.name} 程序已固定` : pointer.required ? `缺少已固定的 ${pointer.name} 程序版本` : `${pointer.name} 程序未固定` }
   })
+
   const qualityEvidence = qualitySnapshot?.evidence && typeof qualitySnapshot.evidence === 'object' && !Array.isArray(qualitySnapshot.evidence)
     ? qualitySnapshot.evidence as Record<string, any>
     : null
   const pinnedInputs = qualityEvidence?.pinnedInputs as Record<string, any> | undefined
   const qualityGates = qualityEvidence?.gates as Record<string, any> | undefined
-  checks.push({
-    code: 'FORMAL_DATA_VALIDATOR',
-    passed: Boolean(
-      qualityGates?.validatorReady === true
-      && String(pinnedInputs?.validatorVersionId || '') === String(config?.validatorProgramVersionId || ''),
-    ),
-    message: qualityGates?.validatorReady === true ? '当前正式数据已通过 Validator' : '当前正式数据必须全部通过 Validator',
-  })
+  const formalValidatorMatch = String(pinnedInputs?.validatorVersionId || '') === String(config?.validatorProgramVersionId || '')
+  const formalStandardMatch = !config?.standardProgramVersionId || String(pinnedInputs?.standardVersionId || '') === String(config?.standardProgramVersionId || '')
+  const formalDataValidated = Boolean(
+    qualityGates?.validatorReady === true
+    && Boolean(config?.validatorProgramVersionId)
+    && formalValidatorMatch
+    && formalStandardMatch,
+  )
+  const formalDataStale = Boolean(qualitySnapshot && qualityGates?.validatorReady === true && (!formalValidatorMatch || !formalStandardMatch))
+
   const dependencies = await captureQualificationDependencies(problemId, db)
-  const evolving = dependencies.slots.find(item => item.slot === 'EVOLVING')
-  const evolvingConfig = await db.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId, slot: 'EVOLVING' } }, select: { judgeConfig: true } })
-  checks.push({ code: 'HACK_ENABLED', passed: config?.enabled === true, message: '平台题必须启用 Hack' },
-    { code: 'HACK_TYPE_SUPPORTED', passed: isHackableJudgeConfig(parseJudgeConfig(problem?.judgeConfig || null)), message: '题型必须支持 Hack' },
-    { code: 'HACK_EVOLVING_READY', passed: Boolean(evolving && !evolving.writerGateClosed), message: 'Hack 增强数据必须可用' },
-    { code: 'HACK_GATE_READY', passed: mode !== 'oi' || hasOiHackGroups(evolvingConfig?.judgeConfig || null), message: 'OI Hack Gate 必须完整' })
+  const evolvingDep = dependencies.slots.find(item => item.slot === 'EVOLVING')
+  const oiHackGateReady = mode !== 'oi' || hasOiHackGroups(evolvingSlot?.judgeConfig || null)
+  const evolvingReady = Boolean(evolvingDep && !evolvingDep.writerGateClosed && oiHackGateReady)
+
   const reports = await db.problemSemanticVerification.findMany({ where: { problemId, writerId: null, status: 'passed' }, orderBy: { createdAt: 'desc' }, take: 100,
-    select: { id: true, inputHash: true, inputSnapshot: true, report: true } })
+    select: { id: true, inputHash: true, inputSnapshot: true, report: true, createdAt: true } })
   const proof = reports.find(item => {
     const input = item.inputSnapshot as Record<string, any>, report = item.report as Record<string, any> | null
     return hashQualityEvidence(input) === item.inputHash && semanticReportPassed(input.request, report as any) && report?.outcome === 'passed' && report.hackVerification?.passed === true
@@ -83,10 +94,70 @@ export async function collectPlatformEvaluatorChecks(problemId: number, db: Pris
       && input.request.hackVerification?.configRevision === config?.revision
       && qualificationDependenciesMatch(input.qualificationDependencies, dependencies)
   })
-  checks.push({ code: 'HACK_END_TO_END_VERIFIED', passed: Boolean(proof), message: '需要真实 Hack 验证：正确程序不误杀、错误程序被反例识别、非法输入被拒绝' })
+  const hasHistoricalProof = reports.length > 0 && !proof
   identity.dependencies = dependencies
   identity.hackVerificationJobId = proof?.id ?? null
-  return { checks, identity, dependencies }
+
+  const hackReady = Boolean(
+    hackSupported
+    && programStates.standard.passed
+    && programStates.validator.passed
+    && (mode !== 'oi' || programStates.classifier.passed)
+    && formalDataValidated
+    && evolvingReady
+    && proof,
+  )
+  const canEnableHack = Boolean(
+    hackSupported
+    && programStates.standard.passed
+    && programStates.validator.passed
+    && (mode !== 'oi' || programStates.classifier.passed)
+    && evolvingReady,
+  )
+
+  return {
+    mode,
+    config,
+    hackSupported,
+    hackEnabled: config?.enabled === true,
+    hackReady,
+    canEnableHack,
+    programStates,
+    programChecks,
+    formalDataValidated,
+    formalDataStale,
+    qualitySnapshot,
+    evolvingDep,
+    evolvingReady,
+    oiHackGateReady,
+    proof,
+    hasHistoricalProof,
+    dependencies,
+    identity,
+  }
+}
+
+/**
+ * Qualification is also the publication gate. Keep the evaluator identity in
+ * the qualification snapshot so a later program switch makes the qualification
+ * stale instead of silently changing what a published platform problem runs.
+ */
+export async function collectPlatformEvaluatorChecks(problemId: number, db: Prisma.TransactionClient = prisma) {
+  const hack = await collectHackCapabilityChecks(problemId, db)
+  const checks = [
+    ...hack.programChecks,
+    {
+      code: 'FORMAL_DATA_VALIDATOR',
+      passed: hack.formalDataValidated,
+      message: hack.formalDataValidated ? '当前正式数据已通过 Validator' : '当前正式数据必须全部通过 Validator',
+    },
+    { code: 'HACK_ENABLED', passed: hack.hackEnabled, message: '平台题必须启用 Hack' },
+    { code: 'HACK_TYPE_SUPPORTED', passed: hack.hackSupported, message: '题型必须支持 Hack' },
+    { code: 'HACK_EVOLVING_READY', passed: Boolean(hack.evolvingDep && !hack.evolvingDep.writerGateClosed), message: 'Hack 增强数据必须可用' },
+    { code: 'HACK_GATE_READY', passed: hack.oiHackGateReady, message: 'OI Hack Gate 必须完整' },
+    { code: 'HACK_END_TO_END_VERIFIED', passed: Boolean(hack.proof), message: '需要真实 Hack 验证：正确程序不误杀、错误程序被反例识别、非法输入被拒绝' },
+  ]
+  return { checks, identity: hack.identity, dependencies: hack.dependencies }
 }
 
 function serialize(row: any) {

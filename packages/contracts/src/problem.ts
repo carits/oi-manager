@@ -173,9 +173,65 @@ export const ReleasePublicationPreviewSchema = z.object({
   assets: z.array(ReleaseAssetSchema), checks: z.array(ReleaseCheckSchema), checkedAt: DateTimeWireSchema,
 });
 export const ReleaseHistoryItemSchema = z.object({ id: z.string(), type: z.string(), status: z.string(), assetFingerprint: z.string().nullable(), evidenceId: z.string().nullable(), jobId: z.string().nullable(), actor: z.string().nullable(), createdAt: DateTimeWireSchema, summary: z.string() });
+export const ProblemCapabilitiesSchema = z.object({
+  basicReady: z.boolean(),
+  basicPending: z.boolean(),
+  judgeNodeOnline: z.boolean().nullable(),
+  hackReady: z.boolean(),
+  hackEnabled: z.boolean(),
+  hackSupported: z.boolean(),
+  canEnableHack: z.boolean(),
+  hackConfigRevision: z.number().int().nonnegative(),
+  platformPublishReady: z.boolean(),
+  platformApplicable: z.boolean(),
+});
+export const ReleaseBasicLayerSchema = z.object({
+  status: ReleaseStatusSchema,
+  passedCount: z.number().int().nonnegative(),
+  totalCount: z.number().int().nonnegative(),
+  checks: z.array(ReleaseCheckSchema),
+  runtimeStatus: z.object({
+    judgeNodeOnline: z.boolean().nullable(),
+    pending: z.boolean(),
+    message: z.string().nullable(),
+  }),
+});
+export const ReleaseAdvancedLayerSchema = z.object({
+  status: ReleaseStatusSchema,
+  passedCount: z.number().int().nonnegative(),
+  totalCount: z.number().int().nonnegative(),
+  applicable: z.boolean(),
+  checks: z.array(ReleaseCheckSchema),
+  hackEnabled: z.boolean(),
+  canEnableHack: z.boolean(),
+  hackSupported: z.boolean(),
+  hackConfigRevision: z.number().int().nonnegative(),
+  programs: z.object({
+    standardVersionId: z.string().nullable(),
+    validatorVersionId: z.string().nullable(),
+    classifierVersionId: z.string().nullable(),
+  }),
+});
+export const ReleasePlatformPublishLayerSchema = z.object({
+  status: ReleaseStatusSchema,
+  applicable: z.boolean(),
+  canPublish: z.boolean(),
+  qualificationStatus: z.string().nullable(),
+  qualificationRevision: z.number().int().nonnegative(),
+  reasons: z.array(z.string()),
+  admissionId: z.string().nullable(),
+  admissionStatus: z.string().nullable(),
+  checks: z.array(ReleaseCheckSchema),
+});
 export const ReleaseWorkbenchSchema = z.object({
   problem: z.object({ id: z.number().int().positive(), libraryScope: ProblemLibraryScopeSchema, status: z.string(), judgeMode: z.enum(['acm', 'oi']), updatedAt: DateTimeWireSchema }),
   overview: z.object({ status: ReleaseStatusSchema, blockingCount: z.number().int().nonnegative(), nextAction: ReleaseActionSchema.nullable(), checkedAt: DateTimeWireSchema, assetFingerprint: z.string() }),
+  capabilities: ProblemCapabilitiesSchema,
+  layers: z.object({
+    basic: ReleaseBasicLayerSchema,
+    advanced: ReleaseAdvancedLayerSchema,
+    platformPublish: ReleasePlatformPublishLayerSchema,
+  }),
   sections: z.object({
     localReadiness: ReleaseSectionSchema,
     evaluatorVerification: ReleaseEvaluatorSectionSchema,

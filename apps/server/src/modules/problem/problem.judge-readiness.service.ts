@@ -201,3 +201,210 @@ export async function getSlotJudgeReadiness(problemId: number, slotKind: 'STABLE
 export async function getLocalJudgeReadiness(problemId: number, expectedFencingToken?: number) {
   return getSlotJudgeReadiness(problemId, 'STABLE', expectedFencingToken)
 }
+
+export type BasicReadinessItem = {
+  code: 'STATEMENT_READY' | 'CONFIG_VALID' | 'SCORING_VALID' | 'TESTDATA_COMPLETE' | 'CHECKER_READY' | 'DATA_AVAILABILITY'
+  name: string
+  passed: boolean
+  pending?: boolean
+  purpose: string
+  section: 'content' | 'judge' | 'testdata'
+  focus?: string
+  actionLabel: string
+  failureReason: string | null
+}
+
+/**
+ * 基础评测准入检查（与 Hack 高级配置和平台题库发布解耦）：
+ * 只保留直接决定题目能否正常提交与评测的 6 项配置条件，
+ * 隐藏 DATA_UNCHANGED 等内部一致性守卫，并将评测节点在线状态独立归为运行状态。
+ */
+export async function getBasicEvaluationReadiness(problemId: number) {
+  const [readiness, problem, statementCount, stableSlot] = await Promise.all([
+    getLocalJudgeReadiness(problemId),
+    prisma.problem.findUnique({ where: { id: problemId }, select: { description: true, judgeConfig: true } }),
+    prisma.problemStatement.count({
+      where: { problemId, type: 'statement', isVisible: true, OR: [{ content: { not: '' } }, { fileUrl: { not: null } }] },
+    }),
+    prisma.problemTestSetSlot.findUnique({
+      where: { problemId_slot: { problemId, slot: 'STABLE' } },
+      include: { Cases: { select: { source: true } }, Groups: { include: { Cases: { select: { source: true } } } } },
+    }),
+  ])
+
+  const byCode = new Map(readiness.checks.map(item => [item.code, item]))
+  const singleHomeMode = process.env.JUDGE_DATA_MODE === 'single_home_local'
+  const formalCases = stableSlot
+    ? (stableSlot.mode === 'oi' ? stableSlot.Groups.flatMap(g => g.Cases) : stableSlot.Cases).filter(c => c.source !== 'sample')
+    : []
+
+  const statementPassed = statementCount > 0 || Boolean(problem?.description?.trim())
+
+  const configMissing = byCode.get('CONFIG_REQUIRED') || byCode.get('CONFIG_NOT_APPLIED')
+  const configValid = byCode.get('CONFIG_VALID')
+  const interactor = byCode.get('INTERACTOR_READY')
+  const manager = byCode.get('MANAGER_READY')
+  const configPassed = !configMissing && Boolean(configValid?.passed)
+    && (!interactor || interactor.passed)
+    && (!manager || manager.passed)
+  const configFailureReason = configMissing
+    ? judgeReadinessBlockerMessage(configMissing)
+    : !configValid?.passed
+      ? '时间、空间限制或评测方式配置无效，请重新应用'
+      : interactor && !interactor.passed
+        ? '交互题尚未配置可用的交互程序'
+        : manager && !manager.passed
+          ? '通信题尚未配置可用的通信管理程序'
+          : null
+
+  const scoring = byCode.get('SCORING_VALID')
+  const scoringPassed = Boolean(scoring?.passed)
+  const scoringFailureReason = scoringPassed
+    ? null
+    : configMissing
+      ? '请先保存并应用评测规则'
+      : stableSlot?.mode === 'oi'
+        ? 'OI 子任务分组未完成或总分不等于 100'
+        : '评分规则或测试点安排尚未完成'
+
+  const testdataCompleteCheck = byCode.get('TESTDATA_COMPLETE')
+  const hasFormalTestdata = singleHomeMode
+    ? Boolean(testdataCompleteCheck?.passed)
+    : formalCases.length > 0
+  const testdataFailureReason = hasFormalTestdata
+    ? null
+    : configMissing
+      ? '请先应用评测规则并上传正式测试数据'
+      : '尚未配置完整的正式输入与输出数据（仅有样例不能计分）'
+
+  const checker = byCode.get('CHECKER_READY')
+  const checkerPassed = Boolean(checker?.passed)
+  const checkerFailureReason = checkerPassed
+    ? null
+    : configMissing
+      ? '请先应用评测规则'
+      : '自定义答案检查程序（Checker）尚未就绪'
+
+  const writerReady = byCode.get('WRITER_GATE_CLOSED')?.passed ?? true
+  const judgeNodeCheck = byCode.get('JUDGE_HOME_CONNECTED')
+  const judgeNodeOnline = singleHomeMode && judgeNodeCheck ? judgeNodeCheck.passed : null
+
+  let availabilityPassed = false
+  let availabilityFailureReason: string | null = null
+  if (readiness.pending) {
+    availabilityPassed = false
+    availabilityFailureReason = '测试数据正在安全写入或同步，完成后请重新检查'
+  } else if (configMissing) {
+    availabilityPassed = false
+    availabilityFailureReason = '尚未应用评测配置，暂无法核验数据可用性'
+  } else if (!hasFormalTestdata) {
+    availabilityPassed = false
+    availabilityFailureReason = '尚无正式测试数据可供评测系统读取'
+  } else if (singleHomeMode) {
+    const capabilityOk = byCode.get('JUDGE_HOME_CAPABILITY')?.passed ?? true
+    const homeReadyOk = byCode.get('TESTDATA_HOME_READY')?.passed ?? false
+    const inventoryOk = byCode.get('TESTDATA_INVENTORY_COVERAGE')?.passed ?? true
+    // 若仅因评测节点临时离线导致 homeReady 为 false，归入运行状态提示，不将其判成数据文件损坏。
+    const onlyNodeOffline = judgeNodeOnline === false && capabilityOk && inventoryOk && writerReady
+    availabilityPassed = onlyNodeOffline || (capabilityOk && homeReadyOk && inventoryOk && writerReady)
+    availabilityFailureReason = availabilityPassed
+      ? null
+      : !capabilityOk
+        ? '固定评测节点不支持库存核验能力，请升级评测节点'
+        : !inventoryOk
+          ? '固定评测机库存未覆盖本题正在使用的正式数据'
+          : !writerReady
+            ? '测试数据正在更新中，请稍后重试'
+            : '固定评测机尚未完成正式数据核验'
+  } else {
+    availabilityPassed = Boolean(testdataCompleteCheck?.passed) && writerReady
+    availabilityFailureReason = availabilityPassed
+      ? null
+      : !writerReady
+        ? '测试数据正在更新中，请稍后重试'
+        : '部分正式测试数据文件缺失、不可读或校验不一致'
+  }
+
+  const checks: BasicReadinessItem[] = [
+    {
+      code: 'STATEMENT_READY',
+      name: '题目内容',
+      passed: statementPassed,
+      purpose: '确认题面内容已填写且对学生可见。',
+      section: 'content',
+      focus: 'statement',
+      actionLabel: '编辑题面',
+      failureReason: statementPassed ? null : '尚未填写可见题面内容',
+    },
+    {
+      code: 'CONFIG_VALID',
+      name: '评测规则',
+      passed: configPassed,
+      purpose: '确认时间限制、空间限制与评测方式已保存并应用。',
+      section: 'judge',
+      focus: 'configuration',
+      actionLabel: '修改评测规则',
+      failureReason: configFailureReason,
+    },
+    {
+      code: 'SCORING_VALID',
+      name: '评分与分组',
+      passed: scoringPassed,
+      purpose: '确认测试点、子任务分组与分值规则合法。',
+      section: 'testdata',
+      focus: stableSlot?.mode === 'oi' ? 'groups' : 'import',
+      actionLabel: '修改评分规则',
+      failureReason: scoringFailureReason,
+    },
+    {
+      code: 'TESTDATA_COMPLETE',
+      name: '正式测试数据',
+      passed: hasFormalTestdata,
+      purpose: '确认已上传完整的正式输入与输出数据。',
+      section: 'testdata',
+      focus: 'import',
+      actionLabel: '管理测试数据',
+      failureReason: testdataFailureReason,
+    },
+    {
+      code: 'CHECKER_READY',
+      name: '答案检查方式',
+      passed: checkerPassed,
+      purpose: '确认默认比较器或自定义 Checker 可用。',
+      section: 'judge',
+      focus: 'checker',
+      actionLabel: '配置检查程序',
+      failureReason: checkerFailureReason,
+    },
+    {
+      code: 'DATA_AVAILABILITY',
+      name: '评测数据可用性',
+      passed: availabilityPassed,
+      pending: readiness.pending,
+      purpose: '确认正式测试数据真实存在并可被评测系统读取。',
+      section: 'testdata',
+      focus: 'import',
+      actionLabel: '查看数据问题',
+      failureReason: availabilityFailureReason,
+    },
+  ]
+
+  const basicReady = !readiness.pending && checks.every(item => item.passed)
+  const runtimeMessage = readiness.pending
+    ? '测试数据正在安全切换，完成后即可恢复评测。'
+    : judgeNodeOnline === false
+      ? '固定评测节点当前离线，恢复在线后即可正常接收提交；这不代表题目配置错误。'
+      : null
+
+  return {
+    basicReady,
+    pending: readiness.pending,
+    checks,
+    rawReadiness: readiness,
+    runtimeStatus: {
+      judgeNodeOnline,
+      pending: readiness.pending,
+      message: runtimeMessage,
+    },
+  }
+}

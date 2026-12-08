@@ -622,14 +622,19 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
                 }}
                 onTimeLimitChange={handleTimeLimitChange} onMemoryLimitChange={handleMemoryLimitChange} />
             </div>}
-            <section hidden={activeTab !== 'publish'} aria-label="内容发布">
-              {problemId && <ProblemReleaseWorkbench problemId={problemId} active={activeTab === 'publish'} />}
-              <h3>{libraryScope === 'personal' ? '启用操作' : '发布操作'}</h3>
-              <p>当前状态：{form.status === 'active' ? '已启用' : form.status === 'published' ? '已发布' : form.status === 'archived' ? '已停用' : '草稿'}</p>
-              {canPublish && <div className={unifiedStyles.u11}>
-                {canPublish && (libraryScope === 'personal' ? form.status === 'draft' : form.status !== 'published') && <Button disabled={saving} onClick={() => void changePublication(libraryScope === 'personal' ? 'active' : 'published')}>{libraryScope === 'personal' ? '启用个人题目' : '发布题目内容'}</Button>}
-                {((libraryScope === 'personal' && form.status === 'active') || (libraryScope !== 'personal' && form.status === 'published')) && <Button variant="outline" disabled={saving} onClick={() => setPublicationConfirm(true)}>{libraryScope === 'personal' ? '取消启用' : '撤回发布'}</Button>}
-              </div>}
+            <section hidden={activeTab !== 'publish'} aria-label="检查与发布" data-management-focus="checks">
+              {problemId && (
+                <ProblemReleaseWorkbench
+                  problemId={problemId}
+                  active={activeTab === 'publish'}
+                  libraryScope={libraryScope}
+                  problemStatus={form.status}
+                  canPublish={canPublish}
+                  publicationSaving={saving}
+                  onPublish={() => void changePublication(libraryScope === 'personal' ? 'active' : 'published')}
+                  onRequestUnpublish={() => setPublicationConfirm(true)}
+                />
+              )}
             </section>
             <ProblemTechnicalDetails key={activeTab === 'testdata' ? testdataViewForFocus(location.focus) : activeTab} rows={activeTab === 'testdata' || activeTab === 'judge' ? technicalRows : []} section={activeTab} />
           </div>

@@ -21,7 +21,6 @@ import styles from './ProblemJudgeAssetsPanel.module.css'
 import { JudgeProgramEditor, type JudgeProgramEditSeed } from './JudgeProgramEditor'
 import { judgeProgramKindLabel, judgeProgramLanguageLabel } from '../model/judge-program-display'
 import type { JudgeProgramKind, ProgramCatalog } from '../model/judgeProgramTemplateTypes'
-import { ProblemLocalJudgeReadinessPanel } from './ProblemLocalJudgeReadinessPanel'
 import { ProblemQualityPanel } from './ProblemQualityPanel'
 import { ProblemFormalDataPanel } from './ProblemFormalDataPanel'
 import { getJudgeProgramTemplate, listJudgeProgramTemplates } from '../api/judgeProgramTemplateApi'
@@ -622,7 +621,6 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
     {loadError && <div role="alert"><p>{loadError}</p><Button variant="ghost" onClick={() => void load()}>重新加载</Button></div>}
     {!managementSection && visibleTabs.length > 1 && <div className={styles.tabs}>{visibleTabs.map(([value, label]) => <Button key={value} variant="ghost" aria-selected={tab === value} onClick={() => setTab(value)}>{label}</Button>)}</div>}
 
-    {managementSection === 'publish' && <div data-management-focus="checks"><ProblemLocalJudgeReadinessPanel problemId={problemId} active={active} platformProblem={libraryScope === undefined ? undefined : libraryScope === 'platform'} /></div>}
     {showPrograms && programActionMessage && <p role="status">{programActionMessage}{programAction && <Button variant="outline" onClick={() => setProgramActionReload(value => value + 1)}>读取原程序操作</Button>}</p>}
     <div data-management-focus="programs" hidden={!showPrograms}>
       {(programsVisited || showPrograms) && <>
