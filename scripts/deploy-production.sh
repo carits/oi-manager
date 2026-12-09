@@ -239,10 +239,6 @@ deploy_atomic_symlink "$RELEASE/apps/server" /opt/oi-manager/slots/api-3304
 deploy_atomic_symlink "$RELEASE" /opt/oi-manager/slots/api-router
 systemctl restart oi-manager-api-router.service
 deploy_wait_readiness http://127.0.0.1:3002/api/readiness "$COMMIT" || deploy_fail "Router 重启后 readiness 失败"
-if systemctl is-active --quiet oi-manager-judge.service 2>/dev/null || systemctl is-enabled --quiet oi-manager-judge.service 2>/dev/null; then
-  systemctl restart oi-manager-judge.service
-  deploy_log "已重启本地评测机 oi-manager-judge.service 以接入新切流 API"
-fi
 deploy_atomic_symlink "$RELEASE/apps/server" /opt/oi-manager/slots/scheduler
 deploy_atomic_symlink "$RELEASE/apps/server" /opt/oi-manager/slots/executor-0
 "$ROOT_DIR/scripts/install-runtime-identity.sh" "$RELEASE" worker singleton "$RELEASE/apps/server/release-identity-worker.json"
@@ -278,6 +274,10 @@ deploy_readiness http://127.0.0.1:3002/api/readiness "$COMMIT"
 systemctl is-active --quiet oi-manager-worker.service
 systemctl is-active --quiet oi-manager-executor@1.service
 systemctl is-active --quiet oi-manager-web.service
+if systemctl is-active --quiet oi-manager-judge.service 2>/dev/null || systemctl is-enabled --quiet oi-manager-judge.service 2>/dev/null; then
+  systemctl restart oi-manager-judge.service
+  deploy_log "已重启本地评测机 oi-manager-judge.service 以接入新切流 API"
+fi
 mkdir -p /var/lib/oi-manager-runtime/deployments
 # 已安装的监控导出器同步到本次正式制品，避免继续执行旧目录脚本。
 if systemctl cat oi-manager-ops-runtime-snapshot.service >/dev/null 2>&1; then
