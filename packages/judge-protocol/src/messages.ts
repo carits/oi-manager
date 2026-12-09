@@ -391,17 +391,40 @@ export interface JudgeProgramVerificationResult extends JudgeHomeBoundTask {
   }
 }
 
+export interface QualityVerificationStandardCaseResult {
+  caseId: number
+  subtaskId?: number
+  inputName?: string
+  outputName?: string
+  result: string
+  timeMs: number
+  memoryKb?: number | null
+  score?: number
+  message?: string
+  outputFileMissing?: boolean
+}
+
+export interface QualityVerificationCompileReport {
+  standard?: 'passed' | 'failed' | 'skipped'
+  validator?: 'passed' | 'failed' | 'skipped'
+  classifier?: 'passed' | 'failed' | 'skipped'
+  checker?: 'passed' | 'failed' | 'skipped'
+  message?: string
+}
+
 export interface QualityEvaluationVerificationRequest extends JudgeDatasetTaskReference {
   hackVerification?: { validInput: string; invalidInput: string; wrongSource: string; wrongLanguage: string; configRevision: number }
   crossStandards?: CrossStandard[]
   taskType: 'quality_evaluation_verification'
+  checkMode?: 'basic' | 'advanced'
+  probeLanguage?: string
   jobId: string
   problemId: string
   fencingToken: string
   testdataPath: string
   problemConfig: ProblemConfig
-  standard: { language: string; source: string; fileIo?: StandardProgramFileIo }
-  validator: { language: string; source: string }
+  standard?: { language: string; source: string; fileIo?: StandardProgramFileIo } | null
+  validator?: { language: string; source: string } | null
   classifier?: { language: string; source: string } | null
   knownSubtaskIds: number[]
   cases: Array<{ key: string; input: string; output: string; expectedSubtaskIds: number[]; source?: 'sample' | 'official' }>
@@ -414,12 +437,23 @@ export interface QualityEvaluationVerificationResult extends JudgeHomeBoundTask 
   report?: {
     hackVerification?: { passed: boolean; correctPreserved: boolean; wrongKilled: boolean; invalidRejected: boolean }
     crossStandards?: CrossStandardResult[]
+    compile?: QualityVerificationCompileReport
     outcome: 'passed' | 'not_ready' | 'critical'
-    standard: { passed: boolean; verdict: string; score: number; message?: string }
-    validator: { passed: number; failed: number }
+    standard: { passed: boolean; skipped?: boolean; verdict: string; score: number; message?: string; cases?: QualityVerificationStandardCaseResult[] }
+    validator: { passed: number; failed: number; skipped?: boolean }
     classifier: { passed: number; failed: number; required: boolean; skipped?: number }
-    checker: { passed: boolean }
-    cases: Array<{ key: string; validatorPassed: boolean; classifierPassed: boolean | null; code?: string }>
+    checker: { passed: boolean; message?: string }
+    cases: Array<{
+      key: string
+      inputName?: string
+      outputName?: string
+      readable?: boolean
+      validatorPassed: boolean | null
+      validatorMessage?: string
+      classifierPassed: boolean | null
+      classifierMessage?: string
+      code?: string
+    }>
   }
 }
 

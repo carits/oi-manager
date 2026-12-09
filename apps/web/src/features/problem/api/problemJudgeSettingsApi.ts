@@ -60,6 +60,13 @@ export const getProblemLocalJudgeReadiness = (problemId: string) =>
 export const getProblemReleaseWorkbench = (problemId: string) =>
   apiClient.queryContract(ProblemContracts.getReleaseWorkbench, `${problemPath(problemId)}/release-workbench`);
 
+export const runProblemReleaseQualityCheck = (problemId: string, mode: 'basic' | 'advanced' | 'auto' = 'auto') =>
+  apiClient.mutateContract(
+    ProblemContracts.runReleaseQualityCheck,
+    `${problemPath(problemId)}/release-quality-check`,
+    { mode },
+  );
+
 export const getPlatformProblemQualification = (problemId: string) =>
   apiClient.queryContract(ProblemContracts.getPlatformQualification, `${problemPath(problemId)}/platform-qualification`);
 

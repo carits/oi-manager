@@ -6,6 +6,7 @@ import { collectHackCapabilityChecks } from './problem-platform-qualification.se
 import { qualificationHash, qualificationDependenciesMatch } from './problem-platform-identity'
 import { parseJudgeConfig, resolveJudgeMode } from './problem.hack.service'
 import { getProblemQuality } from './problem.quality.service'
+import { getProblemReleaseQualityView } from './problem-release-quality.service'
 
 type ReleaseStatus = 'passed' | 'failed' | 'pending' | 'checking' | 'not_applicable' | 'evidence_expired'
 type Action = { label: string; href: string | null; operation: string | null }
@@ -393,6 +394,7 @@ export async function getProblemReleaseWorkbench(user: JwtPayload, problemId: nu
   const basicBlockingCount = basicChecks.filter(item => item.status !== 'passed' && item.status !== 'not_applicable').length
   const overviewStatus: ReleaseStatus = basicLayer.status
   const nextAction = basicChecks.find(item => item.action)?.action || null
+  const releaseQuality = await getProblemReleaseQualityView(problem.id, basicReadiness.basicReady, judgeMode)
 
   return {
     problem: { id: problem.id, libraryScope: problem.libraryScope === 'school' ? 'organization' : problem.libraryScope, status: problem.status, judgeMode, updatedAt: problem.updatedAt },
@@ -403,6 +405,7 @@ export async function getProblemReleaseWorkbench(user: JwtPayload, problemId: nu
       advanced: advancedLayer,
       platformPublish: platformPublishLayer,
     },
+    releaseQuality,
     sections: { localReadiness: localSection, evaluatorVerification: evaluatorSection, dataQualityHack: dataSection, admission: admissionSection, publication, history },
   }
 }

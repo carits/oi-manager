@@ -39,7 +39,7 @@
 
 .capabilityGrid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-3);
 }
 
@@ -318,8 +318,300 @@
   padding: var(--space-3);
   border-radius: var(--radius-sm);
   background: var(--gray-50);
+  border: 1px solid var(--border);
+  font-size: var(--text-sm);
+}
+
+.qualityScopeBar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--gray-50);
+  border: 1px solid var(--border);
+}
+
+.qualityScopeItem,
+.qualityScopeSelect {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+
+.qualityScopeItem strong {
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.pipelineList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.pipelineStep {
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+}
+
+.pipelineStep[data-status='failed'] {
+  border-color: color-mix(in srgb, var(--error) 35%, var(--border));
+  background: color-mix(in srgb, var(--error) 4%, var(--bg-card));
+}
+
+.pipelineStep[data-status='running'] {
+  border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
+  background: color-mix(in srgb, var(--primary) 4%, var(--bg-card));
+}
+
+.stepIndex {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  background: var(--gray-100);
+  color: var(--text-secondary);
+}
+
+.pipelineStep[data-status='passed'] .stepIndex {
+  background: color-mix(in srgb, var(--success) 14%, var(--bg-card));
+  color: var(--success);
+}
+
+.pipelineStep[data-status='failed'] .stepIndex {
+  background: color-mix(in srgb, var(--error) 14%, var(--bg-card));
+  color: var(--error);
+}
+
+.pipelineStep[data-status='running'] .stepIndex {
+  background: color-mix(in srgb, var(--primary) 14%, var(--bg-card));
+  color: var(--primary);
+}
+
+.stepBody {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.stepTitleRow {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.stepName {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.stepDesc {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+
+.stepSummary {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.inlineIcon {
+  display: inline-block;
+  vertical-align: -2px;
+  margin-right: 0.35rem;
+}
+
+.reportCard {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--gray-50);
+}
+
+.reportCard[data-tone='ready'] {
+  border-color: color-mix(in srgb, var(--success) 35%, var(--border));
+  background: color-mix(in srgb, var(--success) 4%, var(--bg-card));
+}
+
+.reportCard[data-tone='blocked'] {
+  border-color: color-mix(in srgb, var(--error) 35%, var(--border));
+  background: color-mix(in srgb, var(--error) 4%, var(--bg-card));
+}
+
+.reportCard[data-tone='warning'] {
+  border-color: color-mix(in srgb, var(--warning) 40%, var(--border));
+  background: color-mix(in srgb, var(--warning) 5%, var(--bg-card));
+}
+
+.reportHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.reportHeader h4 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.reportSub {
+  margin: 0.2rem 0 0;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+
+.reportMetrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.reportMetric {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+}
+
+.reportMetric span {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+
+.reportMetric strong {
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.reportMetric[data-tone='passed'] strong { color: var(--success); }
+.reportMetric[data-tone='failed'] strong { color: var(--error); }
+
+.reportConsistency {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
   font-size: 0.8125rem;
   color: var(--text-secondary);
+}
+
+.failureBox {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.failureHeading {
+  font-size: var(--text-sm);
+  color: var(--error);
+}
+
+.failureList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.failureItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 0.625rem 0.75rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, var(--error) 28%, var(--border));
+  background: var(--bg-card);
+}
+
+.failureContent {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.failureTitle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.failureFile {
+  font-size: 0.75rem;
+  padding: 0.05rem 0.35rem;
+  border-radius: var(--radius-xs, 4px);
+  background: var(--gray-100);
+  color: var(--text-secondary);
+}
+
+.failureMeta {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.failureDetail {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.reportVerdict {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--error);
+}
+
+.reportVerdict[data-allow='true'] {
+  color: var(--success);
+}
+
+@media (max-width: 768px) {
+  .capabilityGrid,
+  .qualityScopeBar,
+  .reportMetrics {
+    grid-template-columns: 1fr;
+  }
+
+  .failureItem {
+    flex-direction: column;
+    align-items: flex-start;
+  }
 }
 
 .qualDetails strong {

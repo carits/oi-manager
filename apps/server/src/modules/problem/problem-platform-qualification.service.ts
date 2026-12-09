@@ -87,14 +87,34 @@ export async function collectHackCapabilityChecks(problemId: number, db: Prisma.
 
   const reports = await db.problemSemanticVerification.findMany({ where: { problemId, writerId: null, status: 'passed' }, orderBy: { createdAt: 'desc' }, take: 100,
     select: { id: true, inputHash: true, inputSnapshot: true, report: true, createdAt: true } })
-  const proof = reports.find(item => {
+  const hackReports = reports.filter(item => Boolean((item.inputSnapshot as Record<string, any>)?.request?.hackVerification))
+  const proof = hackReports.find(item => {
     const input = item.inputSnapshot as Record<string, any>, report = item.report as Record<string, any> | null
     return hashQualityEvidence(input) === item.inputHash && semanticReportPassed(input.request, report as any) && report?.outcome === 'passed' && report.hackVerification?.passed === true
       && report.hackVerification.correctPreserved === true && report.hackVerification.wrongKilled === true && report.hackVerification.invalidRejected === true
       && input.request.hackVerification?.configRevision === config?.revision
       && qualificationDependenciesMatch(input.qualificationDependencies, dependencies)
   })
-  const hasHistoricalProof = reports.length > 0 && !proof
+  const hasHistoricalProof = hackReports.length > 0 && !proof
+
+  // 也认可最新的高级发布前质量检查（在评测机通过 Validator + STD (+ OI Classifier) 的正式数据校验）
+  const releaseQualityProof = reports.find(item => {
+    const input = item.inputSnapshot as Record<string, any>, report = item.report as Record<string, any> | null
+    return input?.pipelineKind === 'release_quality_check'
+      && input?.checkMode === 'advanced'
+      && input?.slot === 'STABLE'
+      && Boolean(input?.request?.validator)
+      && Boolean(input?.request?.standard)
+      && (mode !== 'oi' || Boolean(input?.request?.classifier))
+      && hashQualityEvidence(input) === item.inputHash
+      && semanticReportPassed(input.request, report as any)
+      && qualificationDependenciesMatch(input.qualificationDependencies, dependencies)
+  })
+  const effectiveFormalDataValidated = formalDataValidated || Boolean(releaseQualityProof)
+  const effectiveFormalDataStale = !effectiveFormalDataValidated && (
+    formalDataStale
+    || reports.some(item => (item.inputSnapshot as Record<string, any>)?.pipelineKind === 'release_quality_check' && (item.inputSnapshot as Record<string, any>)?.checkMode === 'advanced')
+  )
   identity.dependencies = dependencies
   identity.hackVerificationJobId = proof?.id ?? null
 
@@ -103,7 +123,7 @@ export async function collectHackCapabilityChecks(problemId: number, db: Prisma.
     && programStates.standard.passed
     && programStates.validator.passed
     && (mode !== 'oi' || (programStates.classifier.passed && oiHackGateReady))
-    && formalDataValidated
+    && effectiveFormalDataValidated
     && proof,
   )
   // 启用 Hack 时后端会自动基于正式数据初始化增强数据槽，不要求用户手动初始化 Evolving。
@@ -123,8 +143,8 @@ export async function collectHackCapabilityChecks(problemId: number, db: Prisma.
     canEnableHack,
     programStates,
     programChecks,
-    formalDataValidated,
-    formalDataStale,
+    formalDataValidated: effectiveFormalDataValidated,
+    formalDataStale: effectiveFormalDataStale,
     qualitySnapshot,
     evolvingDep,
     evolvingReady,

@@ -13,6 +13,7 @@ import {
   uploadProblemChecker,
 } from './application/problem-judge-route.service'
 import { getPlatformProblemQualification, PlatformQualificationError, verifyPlatformProblemQualification } from './problem-platform-qualification.service'
+import { ReleaseQualityError, triggerProblemReleaseQualityCheck } from './problem-release-quality.service'
 import { getProblemReleaseWorkbench } from './problem-release-workbench.service'
 import {
   cleanupProblemCheckerTemporaryFile,
@@ -47,6 +48,25 @@ problemJudgeRouter.get('/:id/release-workbench', authenticate, asyncHandler(asyn
   const result = await getProblemReleaseWorkbench(req.user!, Number(req.params.id))
   if (!result) return res.status(404).json({ success: false, message: '题目不存在' })
   return sendContractData(res, ProblemContracts.getReleaseWorkbench, result)
+}))
+
+problemJudgeRouter.post('/:id/release-quality-check', authenticate, asyncHandler(async (req, res) => {
+  try {
+    const body = parseContractBody(ProblemContracts.runReleaseQualityCheck, req.body || {})
+    const result = await triggerProblemReleaseQualityCheck(req.user!, Number(req.params.id), body.mode ?? 'auto')
+    return sendContractData(res, ProblemContracts.runReleaseQualityCheck, result, 202)
+  } catch (error) {
+    if (sendContractError(error, res)) return res
+    if (error instanceof ReleaseQualityError) {
+      return res.status(error.statusCode).json({
+        success: false,
+        code: error.code,
+        message: error.message,
+        ...(error.data !== undefined ? { data: error.data } : {}),
+      })
+    }
+    throw error
+  }
 }))
 
 problemJudgeRouter.post('/:id/platform-qualification/verify', authenticate, asyncHandler(async (req, res) => {

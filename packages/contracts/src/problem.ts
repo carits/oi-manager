@@ -223,6 +223,69 @@ export const ReleasePlatformPublishLayerSchema = z.object({
   admissionStatus: z.string().nullable(),
   checks: z.array(ReleaseCheckSchema),
 });
+export const ReleaseQualityModeSchema = z.enum(['basic', 'advanced']);
+export const ReleaseQualityStageStatusSchema = z.enum(['pending', 'running', 'passed', 'failed', 'skipped', 'stale']);
+export const ReleaseQualityStageSchema = z.object({
+  step: z.number().int().min(1).max(6),
+  code: z.string(),
+  name: z.string(),
+  description: z.string(),
+  status: ReleaseQualityStageStatusSchema,
+  summary: z.string(),
+});
+export const ReleaseQualityFailureSchema = z.object({
+  stageCode: z.string(),
+  stageName: z.string(),
+  caseIndex: z.number().int().positive().nullable(),
+  inputName: z.string().nullable(),
+  outputName: z.string().nullable(),
+  verdict: z.string().nullable(),
+  timeMs: z.number().nullable(),
+  memoryKb: z.number().nullable(),
+  title: z.string(),
+  detail: z.string(),
+  actionLabel: z.string(),
+  actionHref: z.string(),
+});
+export const ReleaseQualityReportSummarySchema = z.object({
+  executedStages: z.number().int().nonnegative(),
+  passedStages: z.number().int().nonnegative(),
+  failedStages: z.number().int().nonnegative(),
+  skippedStages: z.number().int().nonnegative(),
+  allowPublish: z.boolean(),
+  stdConsistencyNote: z.string(),
+  hasReferenceEvidence: z.boolean(),
+  summary: z.string(),
+});
+export const ReleaseQualityPipelineSchema = z.object({
+  status: z.enum(['not_started', 'running', 'passed', 'failed', 'stale']),
+  mode: ReleaseQualityModeSchema,
+  recommendedMode: ReleaseQualityModeSchema,
+  judgeMode: z.enum(['acm', 'oi']),
+  caseCount: z.number().int().nonnegative(),
+  stale: z.boolean(),
+  running: z.boolean(),
+  canTriggerBasic: z.boolean(),
+  canTriggerAdvanced: z.boolean(),
+  canPublishBasic: z.boolean(),
+  canPublishAdvanced: z.boolean(),
+  jobId: z.string().nullable(),
+  judgeId: z.string().nullable(),
+  assetFingerprint: z.string(),
+  checkedAt: DateTimeWireSchema.nullable(),
+  stages: z.array(ReleaseQualityStageSchema),
+  failures: z.array(ReleaseQualityFailureSchema),
+  report: ReleaseQualityReportSummarySchema.nullable(),
+});
+export const ReleaseQualityCheckInputSchema = z.object({
+  mode: z.enum(['basic', 'advanced', 'auto']).optional(),
+});
+export const ReleaseQualityCheckResultSchema = z.object({
+  jobId: z.string(),
+  status: z.string(),
+  mode: ReleaseQualityModeSchema,
+  assetFingerprint: z.string(),
+});
 export const ReleaseWorkbenchSchema = z.object({
   problem: z.object({ id: z.number().int().positive(), libraryScope: ProblemLibraryScopeSchema, status: z.string(), judgeMode: z.enum(['acm', 'oi']), updatedAt: DateTimeWireSchema }),
   overview: z.object({ status: ReleaseStatusSchema, blockingCount: z.number().int().nonnegative(), nextAction: ReleaseActionSchema.nullable(), checkedAt: DateTimeWireSchema, assetFingerprint: z.string() }),
@@ -232,6 +295,7 @@ export const ReleaseWorkbenchSchema = z.object({
     advanced: ReleaseAdvancedLayerSchema,
     platformPublish: ReleasePlatformPublishLayerSchema,
   }),
+  releaseQuality: ReleaseQualityPipelineSchema,
   sections: z.object({
     localReadiness: ReleaseSectionSchema,
     evaluatorVerification: ReleaseEvaluatorSectionSchema,
@@ -1631,6 +1695,10 @@ export const ProblemContracts = {
   }),
   getReleaseWorkbench: defineApiEndpoint({
     key: 'problem.release-workbench.get', method: 'GET', scope: 'context', data: ReleaseWorkbenchSchema,
+  }),
+  runReleaseQualityCheck: defineApiEndpoint({
+    key: 'problem.release-quality-check.run', method: 'POST', scope: 'context',
+    body: ReleaseQualityCheckInputSchema, data: ReleaseQualityCheckResultSchema,
   }),
   verifyPlatformQualification: defineApiEndpoint({
     key: "problem.platform-qualification.verify", method: "POST", scope: "platform",

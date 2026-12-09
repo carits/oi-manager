@@ -248,7 +248,13 @@ export async function claimPlatformSemanticVerification(judgeId: string, session
       const home = await captureExecutionHome(tx, { problemId: String(job.problemId), judgeId, session, config: snapshot.request.problemConfig,
         requireHome: judgeLocalDataMode() && 'transferId' in snapshot,
         ...(replicatedJudgeData() ? { dataset: { slot: snapshot.slot, manifestHash: snapshot.datasetManifestHash } } : {}),
-        languages: [snapshot.request.standard.language, snapshot.request.validator.language, ...(snapshot.request.classifier ? [snapshot.request.classifier.language] : []), ...(snapshot.request.hackVerification ? [snapshot.request.hackVerification.wrongLanguage] : [])] })
+        languages: [
+          ...(snapshot.request.standard ? [snapshot.request.standard.language] : []),
+          ...(snapshot.request.validator ? [snapshot.request.validator.language] : []),
+          ...(snapshot.request.classifier ? [snapshot.request.classifier.language] : []),
+          ...(snapshot.request.hackVerification ? [snapshot.request.hackVerification.wrongLanguage] : []),
+          ...(snapshot.request.probeLanguage ? [snapshot.request.probeLanguage] : []),
+        ] })
       if (home === null) continue
       const held = job.writerId ? null : await acquireTestSetReaderTx(tx, { problemId: job.problemId, slot: snapshot.slot, ownerType: 'PLATFORM_HACK_QUALIFICATION', ownerId: job.id, expiresAt: new Date(Date.now() + 3600_000) })
       const pinned = snapshot.qualificationDependencies?.slots.find(item => item.slot === snapshot.slot)
