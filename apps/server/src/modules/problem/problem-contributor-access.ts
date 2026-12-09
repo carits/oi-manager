@@ -78,7 +78,7 @@ export async function resolveProblemContributorAccess(user: JwtPayload, problemI
   if (!id) throw new ProblemContributorAccessError(404, 'PROBLEM_NOT_FOUND', '题目不存在')
   const problem = await db.problem.findUnique({
     where: { id },
-    select: { id: true, libraryScope: true, personalOwnerUserId: true, targetPendingTransferId: true, migratedToProblemId: true, transferWriteFence: true, organizationId: true, ownerId: true, status: true, visibility: true, dataContributionEnabled: true },
+    select: { id: true, libraryScope: true, personalOwnerUserId: true, targetPendingTransferId: true, migratedToProblemId: true, transferWriteFence: true, organizationId: true, ownerId: true, status: true, visibility: true, dataContributionEnabled: true, ProblemHackConfig: { select: { enabled: true } } },
   })
   if (!problem || problem.targetPendingTransferId || problem.migratedToProblemId || !['platform','school','organization','personal'].includes(problem.libraryScope)) throw new ProblemContributorAccessError(404, 'PROBLEM_NOT_FOUND', '题目不存在')
   const manager = canModifyProblem(user, problem)
@@ -96,8 +96,8 @@ export async function resolveProblemContributorAccess(user: JwtPayload, problemI
 export async function requireProblemCapability(user: JwtPayload, problemId: string, capability: ProblemContributorCapability, db: Prisma.TransactionClient = prisma) {
   if (capability.startsWith('program.') || ['testgraph.manage','testset.manage','quality.manage'].includes(capability)) {
     const id = numericProblemId(problemId)
-    const p = id ? await db.problem.findUnique({where:{id}}) : null
-    if(p?.targetPendingTransferId && await canManageTransferAssets(user,p,db))return {problem:p,manager:true,grant:null}
+    const p = id ? await db.problem.findUnique({ where: { id }, include: { ProblemHackConfig: { select: { enabled: true } } } }) : null
+    if (p?.targetPendingTransferId && await canManageTransferAssets(user, p, db)) return { problem: p, manager: true, grant: null }
   }
   const context = await resolveProblemContributorAccess(user, problemId, db)
   const read = ['problem.view.contributor', 'data.read.mine', 'candidate.read.mine', 'program.review.read.mine'].includes(capability)
@@ -116,7 +116,8 @@ export async function requireProblemCapability(user: JwtPayload, problemId: stri
     }
     return context
   }
-  if (capability === 'data.submit' && context.problem.status === 'published' && context.problem.dataContributionEnabled) return context
+  const advancedContributionEnabled = Boolean(context.problem.dataContributionEnabled || context.problem.ProblemHackConfig?.enabled)
+  if (capability === 'data.submit' && context.problem.status === 'published' && advancedContributionEnabled) return context
   throw new ProblemContributorAccessError(403, 'PROBLEM_CAPABILITY_REQUIRED', '当前账号没有该题目的操作权限')
 }
 

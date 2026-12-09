@@ -49,7 +49,7 @@ const ASSET_LABEL: Record<AssetStatus, string> = { none: '未配置', draft: '�
 const CORPUS_LABEL: Record<Readiness['wrongCorpus']['mode'], string> = { closed: '未开放价值评估', limited: '观察模式', open: '已开放自动评估' }
 const CONTRIBUTION_MODE_LABEL: Record<'closed' | 'limited' | 'open', string> = { closed: '暂停接收', limited: '观察模式', open: '自动评估' }
 const READINESS_MESSAGE: Record<string, string> = {
-  CONTRIBUTION_DISABLED: '请由题目维护者开启数据贡献或核对定向授权。',
+  CONTRIBUTION_DISABLED: '当前题目尚未启用高级能力（Hack 与数据贡献），请由题目维护者在「检查与发布」中启用。',
   TESTDATA_NOT_READY: '请由题目维护者初始化评测配置及测试数据；贡献请求不会自动创建数据槽。',
   CHECKER_NOT_READY: '请由题目维护者准备答案检查程序。',
   CONTRIBUTION_NOT_AVAILABLE: '当前授权或题目状态不允许数据贡献，请联系题目维护者。',
@@ -226,7 +226,6 @@ export function ProblemHackPanel({ problemId, accountId, acceptedCount, language
       {readiness?.warnings.map(item => <div className={styles.notice} key={item.code}><AlertTriangle size={18} aria-hidden="true" /><span>{readinessMessage(item.code)}</span></div>)}
       {workspaceLoadError && <div className={styles.notice} role="alert"><AlertTriangle size={18} aria-hidden="true" /><span>{workspaceLoadError}；仍可以选择“个人贡献”提交。</span></div>}
       {organizationWorkspaces.length > 0 && <div className={styles.attribution}><label htmlFor={`contribution-organization-${problemId}`}><strong>贡献归属（可选）</strong><span>默认为个人贡献；选择校园用于贡献归属统计。</span></label><Select id={`contribution-organization-${problemId}`} value={contributionOrganizationId} onChange={event => setContributionOrganizationId(event.target.value)}><option value="">个人贡献</option>{organizationWorkspaces.map(item => <option key={item.organizationId} value={item.organizationId}>{item.organizationName || '未命名学校'}</option>)}</Select></div>}
-      {readiness && !readiness.canContribute && readiness.canHack && <div className={styles.notice}><AlertTriangle size={18} aria-hidden="true" /><span>普通数据贡献暂未开放，但 Hack 自带真实错误证据，仍可按技术判定流程提交。</span></div>}
       <Button variant="ghost" role="radio" aria-checked={choice === 'data'} onClick={() => setChoice('data')}>直接输入数据</Button>
       <details open={choice !== 'data' ? true : undefined}><summary>使用生成程序（高级）</summary><div className={styles.modeGrid} role="radiogroup" aria-label="生成程序语言">{([['cpp17', 'C++17'], ['python3', 'Python3']] as const).map(([value, title]) => <Button variant="ghost" key={value} type="button" role="radio" aria-checked={choice === value} onClick={() => setChoice(value)}>{title}</Button>)}</div></details>
       <div className={styles.field}><div className={styles.labelRow}><span className={styles.label}>{choice === 'data' ? '候选输入数据' : `${choice === 'cpp17' ? 'C++17' : 'Python3'} 数据生成器`}</span><label className={styles.upload}>上传文件<Input type="file" accept={choice === 'data' ? '.in,.txt,text/plain' : choice === 'cpp17' ? '.cpp,.cc,.cxx,text/plain' : '.py,text/plain'} onChange={event => readFile(event.target.files?.[0], 'candidate', choice === 'data' ? 16 * 1024 * 1024 : 256 * 1024)} /></label></div><Textarea className={styles.textarea} spellCheck={false} value={candidate} onChange={event => setCandidate(event.target.value)} placeholder={choice === 'data' ? '填写完整输入数据…' : '填写生成器源码，程序应输出一组完整测试输入…'} /></div>

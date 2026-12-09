@@ -53,7 +53,8 @@ export async function canExecuteContributorJob(db: Prisma.TransactionClient, use
     if (current.manager) return true
     if (current.grant && isProblemContributorPresetAllowed(current.grant.preset, capability)) return true
     if (capability === 'problem.view.contributor') return true
-    return capability === 'data.submit' && current.problem.status === 'published' && current.problem.dataContributionEnabled
+    const advancedContributionEnabled = Boolean(current.problem.dataContributionEnabled || current.problem.ProblemHackConfig?.enabled)
+    return capability === 'data.submit' && current.problem.status === 'published' && advancedContributionEnabled
   } catch (error) {
     if (error instanceof ProblemContributorAccessError) return false
     throw error

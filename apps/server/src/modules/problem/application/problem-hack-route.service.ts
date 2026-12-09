@@ -210,6 +210,10 @@ export async function saveProblemHackConfig(input: {
         validatorProgramVersionId: programVersionIds.validator,
         classifierProgramVersionId: programVersionIds.classifier,
       }
+      await tx.problem.update({
+        where: { id: problem.id },
+        data: { dataContributionEnabled: enabled },
+      })
       if (!current) {
         return tx.problemHackConfig.create({
           data: {

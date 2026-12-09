@@ -271,12 +271,12 @@ export function ProblemReleaseWorkbench({
       ? '正式测试数据正在安全切换，完成后即可恢复提交与评测。'
       : '基础配置尚未完成，请先补齐下方基础配置中的待处理项。'
     : capabilities.hackEnabled && capabilities.hackReady
-      ? '当前题目已就绪，支持普通提交评测、作业、比赛以及 Hack。'
+      ? '当前题目已就绪，支持普通提交评测、作业、比赛，以及 Hack 与数据贡献。'
       : capabilities.hackEnabled && !capabilities.hackReady
-        ? '当前题目可正常提交和评测；Hack 相关资产已变化，请完成重新验证后继续使用 Hack。'
+        ? '当前题目可正常提交和评测；高级能力已启用，请补充完成验证以获得完整 Hack 保障。'
         : capabilities.hackReady
-          ? '当前题目可以正常提交和评测，高级配置已就绪，可在下方主动启用 Hack。'
-          : '当前题目可以正常提交和评测，暂不支持 Hack。'
+          ? '当前题目可以正常提交和评测，高级配置已就绪，可在下方一键同时启用 Hack 与数据贡献。'
+          : '当前题目可以正常提交和评测，高级能力（Hack 与数据贡献）暂未启用。'
 
   const toggleHack = async () => {
     if (hackToggling) return
@@ -294,13 +294,13 @@ export function ProblemReleaseWorkbench({
         classifierProgramVersionId: layers.advanced.programs.classifierVersionId,
       })
       if (!result.ok) {
-        toast.error(result.error.userMessage || (nextEnabled ? '启用 Hack 失败' : '停用 Hack 失败'))
+        toast.error(result.error.userMessage || (nextEnabled ? '启用高级能力失败' : '停用高级能力失败'))
         return
       }
-      toast.success(nextEnabled ? 'Hack 已启用' : 'Hack 已停用')
+      toast.success(nextEnabled ? '高级能力（Hack 与数据贡献）已启用' : '高级能力（Hack 与数据贡献）已停用')
       await load()
     } catch (cause) {
-      toast.error(publicErrorMessage(cause, nextEnabled ? '启用 Hack 失败' : '停用 Hack 失败'))
+      toast.error(publicErrorMessage(cause, nextEnabled ? '启用高级能力失败' : '停用高级能力失败'))
     } finally {
       setHackToggling(false)
     }
@@ -395,13 +395,13 @@ export function ProblemReleaseWorkbench({
             </span>
           </div>
           <div className={styles.capabilityBox} data-tone={hackCardState}>
-            <span className={styles.capabilityLabel}>Hack 能力</span>
+            <span className={styles.capabilityLabel}>高级能力（Hack 与数据贡献）</span>
             <strong className={styles.capabilityValue}>{hackCardText}</strong>
             <span className={styles.capabilityHint}>
               {!capabilities.hackSupported
-                ? '仅传统题支持 Hack'
-                : capabilities.hackEnabled && capabilities.hackReady
-                  ? '反例验证与数据增强已就绪'
+                ? '仅传统题支持 Hack 与数据贡献'
+                : capabilities.hackEnabled
+                  ? '已同时开放 Hack 反例验证与候选数据贡献'
                   : `已完成 ${layers.advanced.passedCount}/${layers.advanced.totalCount} 项高级配置`}
             </span>
           </div>
@@ -454,7 +454,7 @@ export function ProblemReleaseWorkbench({
         <header className={styles.layerHeader}>
           <div>
             <h3>高级配置</h3>
-            <p>完成高级配置后，可安全启用 Hack 与测试数据增强能力（数据生成程序为可选项）。</p>
+            <p>完成高级配置后，可同时启用 Hack 反例验证与候选数据贡献能力（数据生成程序为可选项）。</p>
           </div>
           <span className={styles.progressPill} data-complete={layers.advanced.applicable && layers.advanced.passedCount === layers.advanced.totalCount}>
             {layers.advanced.applicable ? `${layers.advanced.passedCount}/${layers.advanced.totalCount} 项通过` : '当前题型不适用'}
@@ -475,14 +475,14 @@ export function ProblemReleaseWorkbench({
         <div className={styles.layerFooter}>
           <span className={styles.footerStatus}>
             {!capabilities.hackSupported
-              ? '当前题型不支持 Hack'
+              ? '当前题型不支持 Hack 与数据贡献'
               : capabilities.hackEnabled
-                ? (capabilities.hackReady ? 'Hack 当前已启用' : 'Hack 已启用，部分验证证据尚未通过或已过期')
+                ? (capabilities.hackReady ? '高级能力已启用（同时开放 Hack 与数据贡献）' : '高级能力已启用（同时开放 Hack 与数据贡献），部分验证证据尚未通过或已过期')
                 : capabilities.canEnableHack
-                  ? '基础配置与核心程序已就绪，可启用 Hack（系统将自动维护增强数据）'
+                  ? '基础配置与核心程序已就绪，启用后将同时开放 Hack 与数据贡献（系统自动维护增强数据）'
                   : data.problem.judgeMode === 'oi'
-                    ? 'Hack 当前不可启用，请先完成基础配置、STD、Validator、Classifier 与子任务分组规则'
-                    : 'Hack 当前不可启用，请先完成基础配置、标准程序（STD）与输入检查程序（Validator）'}
+                    ? '高级能力当前不可启用，请先完成基础配置、STD、Validator、Classifier 与子任务分组规则'
+                    : '高级能力当前不可启用，请先完成基础配置、标准程序（STD）与输入检查程序（Validator）'}
           </span>
           {capabilities.hackSupported && (
             <Button
@@ -493,7 +493,7 @@ export function ProblemReleaseWorkbench({
               disabled={hackToggling || (!capabilities.hackEnabled && !capabilities.canEnableHack)}
               onClick={() => void toggleHack()}
             >
-              {capabilities.hackEnabled ? '停用 Hack' : '启用 Hack'}
+              {capabilities.hackEnabled ? '停用高级能力' : '启用高级能力'}
             </Button>
           )}
         </div>
