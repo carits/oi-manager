@@ -212,6 +212,33 @@ async function computeReleaseAssetFingerprint(problemId: number, db: Prisma.Tran
   return { fingerprint, dependencies, programs, stableSlot }
 }
 
+/**
+ * 判断题目是否存在与当前资产指纹一致且已通过的「发布前质量检查（6 步流水线）」报告。
+ * 用于平台题库发布与收录门禁，替代手工反例探针二次检查。
+ */
+export async function hasPassedCurrentReleaseQuality(
+  problemId: number,
+  db: Prisma.TransactionClient = prisma,
+): Promise<boolean> {
+  const [{ fingerprint }, rows] = await Promise.all([
+    computeReleaseAssetFingerprint(problemId, db),
+    db.problemSemanticVerification.findMany({
+      where: { problemId, writerId: null, status: 'passed' },
+      orderBy: { createdAt: 'desc' },
+      take: 30,
+      select: { inputHash: true, inputSnapshot: true, report: true },
+    }),
+  ])
+  return rows.some(row => {
+    const snap = row.inputSnapshot as Record<string, any> | null
+    const rawReport = (row.report || null) as QualityEvaluationVerificationResult['report'] & { code?: string } | null
+    if (!snap || snap.pipelineKind !== 'release_quality_check') return false
+    if (snap.assetFingerprint !== fingerprint) return false
+    if (hashQualityEvidence(snap) !== row.inputHash) return false
+    return Boolean(rawReport && semanticReportPassed(snap.request, rawReport))
+  })
+}
+
 function collectCasesFromSpec(spec: TestSetSlotSpec) {
   const byPair = new Map<string, {
     key: string

@@ -274,7 +274,9 @@ export async function getProblemReleaseWorkbench(user: JwtPayload, problemId: nu
   ]
   const dataSection = { status: sectionStatus(dataChecks), checks: dataChecks, notes: ['Hack 验证成功不代表候选数据已采用，不代表 Evolving 已晋升 Stable，也不代表贡献奖励已结算。'] }
 
-  // 3. 平台题库发布层（保留现有严格平台收录准入政策）
+  // 3. 发布前质量检查（6 步流水线）与平台题库发布门禁
+  const releaseQuality = await getProblemReleaseQualityView(problem.id, basicReadiness.basicReady, judgeMode)
+  const releaseQualityPassed = releaseQuality.status === 'passed' && !releaseQuality.stale
   const admission = admissions[0] ? await import('./platform-problem-admission.service').then(module => module.getPlatformAdmission(user, admissions[0].id)) : null
   const admissionApplicable = problem.libraryScope !== 'personal'
   const qualificationSnapshotMatches = Boolean(qualification?.snapshot && qualificationDependenciesMatch((qualification.snapshot as any).dependencies || null, dependencies))
@@ -283,18 +285,22 @@ export async function getProblemReleaseWorkbench(user: JwtPayload, problemId: nu
   const admissionChecks = [
     check({
       problemId: problem.id,
-      code: 'PLATFORM_QUALIFICATION',
-      name: '平台收录资格',
-      passed: qualificationStatus === 'qualified' && qualificationSnapshotMatches,
-      pending: qualificationStatus === 'checking',
-      awaitingSetup: !qualification,
-      evidenceExpired: qualificationStatus === 'stale',
+      code: 'RELEASE_QUALITY_GATE',
+      name: '发布前质量检查',
+      passed: releaseQualityPassed,
+      pending: releaseQuality.running,
+      awaitingSetup: releaseQuality.status === 'not_started',
+      evidenceExpired: releaseQuality.stale,
       applicable: admissionApplicable && problem.libraryScope === 'platform',
-      purpose: '根据平台题库收录标准检查完整评测资产与 Hack 验证资格。',
+      purpose: '在评测机完成发布前质量检查并全部通过后，即可发布到平台公开题库。',
       section: 'publish',
-      actionLabel: '检查发布资格',
-      actionOperation: 'verify_qualification',
-      failureReason: qualificationStatus === 'stale' ? '评测资产已变化，需要重新检查资格' : qualification ? '平台资格检查尚未通过' : '尚未执行平台收录资格检查',
+      failureReason: releaseQuality.stale
+        ? '数据或程序已更新，请重新执行发布前质量检查'
+        : releaseQuality.status === 'failed'
+          ? '最近一次发布前质量检查未通过'
+          : releaseQuality.running
+            ? '发布前质量检查执行中'
+            : '尚未执行发布前质量检查',
     }),
     check({
       problemId: problem.id,
@@ -310,17 +316,31 @@ export async function getProblemReleaseWorkbench(user: JwtPayload, problemId: nu
   const admissionSection = { status: sectionStatus(admissionChecks), applicable: admissionApplicable, admission, qualification: qualificationDto, checks: admissionChecks }
 
   const stable = slots.find(item => item.slot === 'STABLE')
-  const publicationChecks = [...localChecks, ...evaluatorChecks, ...dataChecks, ...admissionChecks]
   const publicationApplicable = problem.libraryScope === 'platform'
-  const publicationReasons = publicationChecks.filter(item => item.status !== 'passed' && item.status !== 'not_applicable').map(item => item.failureReason || item.name)
+  const platformGateChecks = [...basicChecks, ...admissionChecks]
+  const publicationReasons: string[] = []
+  if (publicationApplicable) {
+    if (!basicReadiness.basicReady) publicationReasons.push('基础配置尚未全部通过')
+    if (basicReadiness.pending) publicationReasons.push('正式测试数据正在安全切换中')
+    if (!releaseQualityPassed) {
+      publicationReasons.push(
+        releaseQuality.stale
+          ? '数据或程序已更新，请重新执行发布前质量检查'
+          : releaseQuality.running
+            ? '发布前质量检查执行中'
+            : '请先通过发布前质量检查',
+      )
+    }
+  }
   const publicationAssets = [...programs.map(item => item.asset), ...(stable ? [{ kind: 'stable_data', id: stable.graphHash, version: `v${stable.fencingToken}`, revision: String(stable.fencingToken), sha256: stable.datasetManifestHash, fingerprint: stable.graphHash }] : []), { kind: 'judge_config', id: null, version: null, revision: config ? String(config.revision) : null, sha256: null, fingerprint: qualificationHash({ config: dependencies.config, slots: dependencies.slots.map(item => item.judgeConfigHash) }) }]
-  const publication = { status: publicationApplicable ? sectionStatus(publicationChecks) : 'not_applicable' as ReleaseStatus, applicable: publicationApplicable, canPublish: publicationApplicable && publicationReasons.length === 0 && problem.status !== 'published', reasons: publicationReasons, assetFingerprint, stableData: stable ? { graphHash: stable.graphHash, fencingToken: stable.fencingToken, version: `v${stable.fencingToken}` } : null, assets: publicationAssets, checks: publicationChecks, checkedAt: new Date().toISOString() }
+  const publicationReady = publicationApplicable && publicationReasons.length === 0
+  const publication = { status: publicationApplicable ? sectionStatus(platformGateChecks) : 'not_applicable' as ReleaseStatus, applicable: publicationApplicable, canPublish: publicationReady && problem.status !== 'published', reasons: publicationReasons, assetFingerprint, stableData: stable ? { graphHash: stable.graphHash, fencingToken: stable.fencingToken, version: `v${stable.fencingToken}` } : null, assets: publicationAssets, checks: platformGateChecks, checkedAt: new Date().toISOString() }
 
   const platformPublishLayer = {
     status: publicationApplicable ? sectionStatus(admissionChecks) : 'not_applicable' as ReleaseStatus,
     applicable: admissionApplicable,
     canPublish: publication.canPublish,
-    qualificationStatus,
+    qualificationStatus: releaseQualityPassed ? 'qualified' : qualificationStatus,
     qualificationRevision: qualification?.revision ?? 0,
     reasons: publicationReasons,
     admissionId: admission?.id ?? null,
@@ -337,7 +357,7 @@ export async function getProblemReleaseWorkbench(user: JwtPayload, problemId: nu
     hackSupported: hackCapability.hackSupported,
     canEnableHack,
     hackConfigRevision: config?.revision ?? 0,
-    platformPublishReady: publicationApplicable && publicationReasons.length === 0,
+    platformPublishReady: publicationReady,
     platformApplicable: admissionApplicable,
   }
 
@@ -350,7 +370,6 @@ export async function getProblemReleaseWorkbench(user: JwtPayload, problemId: nu
   const basicBlockingCount = basicChecks.filter(item => item.status !== 'passed' && item.status !== 'not_applicable').length
   const overviewStatus: ReleaseStatus = basicLayer.status
   const nextAction = basicChecks.find(item => item.action)?.action || null
-  const releaseQuality = await getProblemReleaseQualityView(problem.id, basicReadiness.basicReady, judgeMode)
 
   return {
     problem: { id: problem.id, libraryScope: problem.libraryScope === 'school' ? 'organization' : problem.libraryScope, status: problem.status, judgeMode, updatedAt: problem.updatedAt },

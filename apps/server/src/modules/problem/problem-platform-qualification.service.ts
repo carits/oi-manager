@@ -9,6 +9,7 @@ import { hasOiHackGroups, isHackableJudgeConfig, parseJudgeConfig, resolveJudgeM
 import { captureQualificationDependencies, qualificationDependenciesMatch, } from './problem-platform-identity'
 import { enqueuePlatformHackVerification, semanticReportPassed } from './problem-platform-data-policy.service'
 import { hashQualityEvidence } from './problem.quality-hash'
+import { hasPassedCurrentReleaseQuality } from './problem-release-quality.service'
 
 export class PlatformQualificationError extends Error {
   constructor(public readonly statusCode: number, public readonly code: string, message: string, public readonly data?: unknown) { super(message) }
@@ -181,7 +182,6 @@ export async function collectPlatformEvaluatorChecks(problemId: number, db: Pris
     { code: 'HACK_TYPE_SUPPORTED', passed: hack.hackSupported, message: '题型必须支持 Hack' },
     { code: 'HACK_EVOLVING_READY', passed: Boolean(hack.evolvingDep && !hack.evolvingDep.writerGateClosed), message: 'Hack 增强数据必须可用' },
     { code: 'HACK_GATE_READY', passed: hack.oiHackGateReady, message: 'OI Hack Gate 必须完整' },
-    { code: 'HACK_END_TO_END_VERIFIED', passed: Boolean(hack.proof), message: '需要真实 Hack 验证：正确程序不误杀、错误程序被反例识别、非法输入被拒绝' },
   ]
   return { checks, identity: hack.identity, dependencies: hack.dependencies }
 }
@@ -261,12 +261,16 @@ export async function verifyPlatformProblemQualification(user: JwtPayload, probl
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
 }
 
-/** 发布前在写入事务内复核全部依赖，禁止同时修改内容并消费旧资格。 */
+/** 发布前在写入事务内复核资产质量报告，禁止在资产变更后复用旧检查结果。 */
 export async function assertPlatformPublication(tx: Prisma.TransactionClient, problemId: number) {
+  if (await hasPassedCurrentReleaseQuality(problemId, tx)) {
+    return
+  }
   const qualification = await tx.platformProblemQualification.findUnique({ where: { problemId }, include: { History: true } })
   const snapshot = qualification?.History?.snapshot as Record<string, unknown> | undefined
-  if (qualification?.status !== 'qualified' || qualification.History?.status !== 'qualified'
-    || !snapshot?.dependencies || !qualificationDependenciesMatch(snapshot.dependencies, await captureQualificationDependencies(problemId, tx))) {
-    throw new PlatformQualificationError(409, 'PLATFORM_PUBLISH_QUALIFICATION_REQUIRED', '题目或评测资产已变化，请完成新的真实资格检查后再发布')
+  if (qualification?.status === 'qualified' && qualification.History?.status === 'qualified'
+    && snapshot?.dependencies && qualificationDependenciesMatch(snapshot.dependencies, await captureQualificationDependencies(problemId, tx))) {
+    return
   }
+  throw new PlatformQualificationError(409, 'PLATFORM_PUBLISH_QUALITY_CHECK_REQUIRED', '请先通过上方的「发布前质量检查」后再发布')
 }

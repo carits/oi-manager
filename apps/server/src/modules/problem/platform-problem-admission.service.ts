@@ -5,6 +5,7 @@ import { prisma } from '../../prisma'
 import { canModifyProblem, isPlatformManager } from './problem.access'
 import { getLocalJudgeReadiness } from './problem.judge-readiness.service'
 import { assertPlatformPublication, collectPlatformEvaluatorChecks, PlatformQualificationError } from './problem-platform-qualification.service'
+import { hasPassedCurrentReleaseQuality } from './problem-release-quality.service'
 import { freezeAdmissionAssets, prepareAdmissionCandidate } from './platform-admission-copy.service'
 import { captureQualificationDependencies, qualificationDependenciesMatch } from './problem-platform-identity'
 import { hashQualityEvidence } from './problem.quality-hash'
@@ -147,6 +148,8 @@ export async function qualifyPlatformAdmission(user: JwtPayload, id: string, exp
   const readiness = targetId ? await getLocalJudgeReadiness(targetId) : null
   const evaluator = targetId ? await collectPlatformEvaluatorChecks(targetId) : null
   const qualification = targetId ? await prisma.platformProblemQualification.findUnique({ where: { problemId: targetId } }) : null
+  const qualityPassed = targetId ? await hasPassedCurrentReleaseQuality(targetId) : false
+  const targetQualified = qualityPassed || qualification?.status === 'qualified'
   const evidenceReady = Boolean(row.requestReason?.trim() || (row.evidence && typeof row.evidence === 'object' && Object.keys(row.evidence as Record<string, unknown>).length))
   const checks = [
     { code: 'INDEPENDENT_CANDIDATE', passed: Boolean(targetId), message: targetId ? '已创建独立平台候选题' : '独立候选题尚未创建' },
@@ -154,7 +157,7 @@ export async function qualifyPlatformAdmission(user: JwtPayload, id: string, exp
     { code: 'SOURCE_EVIDENCE', passed: evidenceReady, message: evidenceReady ? '已提供来源或授权说明' : '请补充来源或授权说明' },
     { code: 'LOCAL_JUDGE_READY', passed: Boolean(readiness?.ready && !readiness.pending), message: readiness?.ready ? '目标题物理评测数据已核验' : '目标题评测数据尚未就绪' },
     ...(evaluator?.checks || []),
-    { code: 'TARGET_QUALIFIED', passed: qualification?.status === 'qualified', message: qualification?.status === 'qualified' ? '目标题已完成独立资格检查' : '请在独立候选题完成真实 Hack 资格检查' },
+    { code: 'TARGET_QUALIFIED', passed: targetQualified, message: targetQualified ? '目标题已通过发布前质量检查' : '请在独立候选题完成发布前质量检查' },
   ]
   const snapshot = { ...(row.snapshot as Record<string, unknown> || {}), qualifiedAt: new Date().toISOString(), checks,
     targetProblemId: targetId, candidateSnapshotHash: candidate.snapshotHash, evaluator: evaluator?.identity || null }

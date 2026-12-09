@@ -715,7 +715,7 @@ export async function updateProblem(user: JwtPayload, problemId: string, body: a
       if (existing.libraryScope === 'platform' && (body?.status === 'published' || (existing.status === 'published' && body?.status !== 'archived' && body?.status !== 'draft'))) {
         const contentChanges = Object.entries(body || {}).filter(([key, value]) => !['status', 'expectedUpdatedAt'].includes(key) && value !== undefined)
           .some(([key, value]) => !['title', 'description', 'statementType', 'solutionType', 'solutionMarkdown', 'solutionVisible', 'statements', 'solutions'].includes(key) && (existing as Record<string, unknown>)[key] !== value)
-        if (contentChanges) fail(409, 'PLATFORM_REQUALIFICATION_REQUIRED', '请先保存为未发布状态，完成新内容资格检查后单独发布')
+        if (contentChanges) fail(409, 'PLATFORM_REQUALIFICATION_REQUIRED', '请先撤回发布保存修改，重新通过发布前质量检查后再发布')
         const readiness = await getLocalJudgeReadiness(existing.id)
         if (!readiness.ready || readiness.pending) fail(409, 'PLATFORM_LOCAL_JUDGE_NOT_READY', '当前物理评测数据未就绪，请恢复评测节点和库存核验后再发布')
         try { await assertPlatformPublication(tx, existing.id) }

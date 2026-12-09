@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation'
 import { AlertCircle, CheckCircle2, ChevronRight, Clock, MinusCircle, Play, RefreshCw, Server } from 'lucide-react'
 import type { EndpointData, ProblemContracts } from '@oi-manager/contracts'
 import { Button } from '@/components/ui/Button'
-import { Select, Textarea } from '@/components/ui/FormControls'
+import { Select } from '@/components/ui/FormControls'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { useToast } from '@/components/ui/Toast'
 import { publicErrorMessage } from '@/lib/humanErrors'
@@ -14,7 +14,6 @@ import { saveProblemHackConfig } from '../api/problemHackConfigApi'
 import {
   getProblemReleaseWorkbench,
   runProblemReleaseQualityCheck,
-  verifyPlatformProblemQualification,
 } from '../api/problemJudgeSettingsApi'
 import styles from './ProblemReleaseWorkbench.module.css'
 
@@ -62,14 +61,6 @@ function CheckIcon({ status }: { status: Check['status'] }) {
   if (status === 'not_applicable') return <MinusCircle size={16} className={styles.iconMuted} aria-hidden="true" />
   if (status === 'pending' || status === 'evidence_expired') return <AlertCircle size={16} className={styles.iconWarning} aria-hidden="true" />
   return <AlertCircle size={16} className={styles.iconError} aria-hidden="true" />
-}
-
-function qualificationLabel(status: string | null): { text: string; variant: 'success' | 'error' | 'warning' | 'info' | 'neutral' } {
-  if (status === 'qualified') return { text: '已通过', variant: 'success' }
-  if (status === 'checking') return { text: '检查中', variant: 'info' }
-  if (status === 'stale') return { text: '需重新检查', variant: 'warning' }
-  if (status === 'rejected') return { text: '未通过', variant: 'error' }
-  return { text: '尚未检查', variant: 'neutral' }
 }
 
 function qualityStageBadge(status: QualityStage['status']): { text: string; variant: 'success' | 'error' | 'warning' | 'info' | 'neutral' } {
@@ -170,15 +161,6 @@ export function ProblemReleaseWorkbench({
   const [hackToggling, setHackToggling] = useState(false)
   const [qualityTriggering, setQualityTriggering] = useState(false)
   const [selectedQualityMode, setSelectedQualityMode] = useState<'basic' | 'advanced' | null>(null)
-  const [qualificationBusy, setQualificationBusy] = useState(false)
-  const [probeOpen, setProbeOpen] = useState(false)
-  const [probe, setProbe] = useState({
-    validInput: '',
-    invalidInput: '',
-    wrongSource: '',
-    wrongLanguage: 'cpp17' as 'cpp14' | 'cpp17' | 'python3',
-  })
-  const probeRef = useRef<HTMLDivElement | null>(null)
   const qualityRef = useRef<HTMLElement | null>(null)
 
   const load = useCallback(async (silent = false) => {
@@ -230,8 +212,8 @@ export function ProblemReleaseWorkbench({
   const isPlatform = effectiveScope === 'platform'
   const effectiveStatus = problemStatus ?? data.problem.status
   const statusInfo = problemStatusLabel(effectiveStatus, isPersonal)
-  const qualInfo = qualificationLabel(layers.platformPublish.qualificationStatus)
   const qualityBadge = qualityOverallBadge(releaseQuality.status)
+  const releaseQualityPassed = releaseQuality.status === 'passed' && !releaseQuality.stale
   const activeQualityMode: 'basic' | 'advanced' = selectedQualityMode ?? releaseQuality.recommendedMode
 
   const qualityCardState = releaseQuality.status === 'passed'
@@ -306,31 +288,6 @@ export function ProblemReleaseWorkbench({
     }
   }
 
-  const verifyQualification = async () => {
-    if (qualificationBusy) return
-    setQualificationBusy(true)
-    try {
-      const hasProbe = Boolean(probe.validInput.trim() && probe.invalidInput.trim() && probe.wrongSource.trim())
-      const result = await verifyPlatformProblemQualification(
-        problemId,
-        layers.platformPublish.qualificationRevision,
-        hasProbe ? probe : undefined,
-      )
-      if (!result.ok) {
-        toast.error(result.error.userMessage || '资格检查失败')
-        return
-      }
-      if (result.data.status === 'qualified') toast.success('平台收录资格检查已通过')
-      else if (result.data.status === 'checking') toast.success('验证任务已提交，完成后请重新检查')
-      else toast.error('平台收录资格尚未通过，请查看具体未满足项')
-      await load()
-    } catch (cause) {
-      toast.error(publicErrorMessage(cause, '资格检查失败'))
-    } finally {
-      setQualificationBusy(false)
-    }
-  }
-
   const triggerReleaseQuality = async (modeOverride?: 'basic' | 'advanced') => {
     if (qualityTriggering || releaseQuality.running) return
     const targetMode = modeOverride ?? activeQualityMode
@@ -353,22 +310,12 @@ export function ProblemReleaseWorkbench({
   }
 
   const handleOperation = (operation: string) => {
-    if (operation === 'open_hack_probe') {
-      setProbeOpen(true)
-      requestAnimationFrame(() => probeRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }))
-      return
-    }
     if (operation === 'verify_formal_data') {
       void triggerReleaseQuality('advanced')
-      return
-    }
-    if (operation === 'verify_qualification') {
-      void verifyQualification()
     }
   }
 
-  const busyOp = qualificationBusy ? 'verify_qualification' : (qualityTriggering || releaseQuality.running) ? 'verify_formal_data' : hackToggling ? 'toggle_hack' : null
-  const failedQualChecks = (sections.admission.qualification?.checks || []).filter(item => !item.passed)
+  const busyOp = (qualityTriggering || releaseQuality.running) ? 'verify_formal_data' : hackToggling ? 'toggle_hack' : null
   const canStartSelectedQuality = activeQualityMode === 'advanced'
     ? releaseQuality.canTriggerAdvanced
     : releaseQuality.canTriggerBasic
@@ -651,90 +598,26 @@ export function ProblemReleaseWorkbench({
               {isPersonal
                 ? '个人题目仅自己可见，基础配置通过后即可启用练习。'
                 : isPlatform
-                  ? '根据平台公开题库的收录标准进行资格检查与正式发布。'
-                  : '基础配置通过后即可在本组织内发布用于作业、训练与比赛；如需进入平台公开题库，请通过平台收录审核。'}
+                  ? '通过上方「发布前质量检查」后，即可将题目正式发布到平台公开题库。'
+                  : '基础配置通过后即可在本组织内发布用于作业、训练与比赛；如需进入平台公开题库，请提交平台收录。'}
             </p>
           </div>
           <StatusBadge variant={statusInfo.variant}>{statusInfo.text}</StatusBadge>
         </header>
 
-        {isPlatform && (
-          <>
-            <ul className={styles.checkList}>
-              <li className={styles.checkItem}>
-                <div className={styles.checkLead}>
-                  <CheckIcon status={layers.platformPublish.qualificationStatus === 'qualified' ? 'passed' : layers.platformPublish.qualificationStatus === 'checking' ? 'checking' : layers.platformPublish.qualificationStatus === 'stale' ? 'evidence_expired' : layers.platformPublish.qualificationStatus === 'rejected' ? 'failed' : 'pending'} />
-                  <div className={styles.checkCopy}>
-                    <span className={styles.checkName}>平台收录资格</span>
-                    <span className={styles.checkMuted}>要求基础配置、高级配置及真实 Hack 验证全部满足平台标准</span>
-                  </div>
-                </div>
-                <div className={styles.checkRight}>
-                  <StatusBadge variant={qualInfo.variant}>{qualInfo.text}</StatusBadge>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    loading={qualificationBusy}
-                    disabled={qualificationBusy || loading}
-                    onClick={() => void verifyQualification()}
-                  >
-                    {qualificationBusy ? '检查中…' : '检查发布资格'}
-                  </Button>
-                </div>
-              </li>
-            </ul>
-            {failedQualChecks.length > 0 && (
-              <div className={styles.qualDetails}>
-                <strong>最近一次资格检查未满足项：</strong>
-                <ul>
-                  {failedQualChecks.map(item => <li key={item.code}>{item.message}</li>)}
-                </ul>
-              </div>
-            )}
-            <div ref={probeRef} className={styles.probeWrap}>
-              <details open={probeOpen} onToggle={event => setProbeOpen((event.currentTarget as HTMLDetailsElement).open)}>
-                <summary className={styles.probeSummary}>平台收录 Hack 专项验证用例（反例探针）</summary>
-                <div className={styles.probeBody}>
-                  <p className={styles.probeHint}>
-                    用于平台公开题库收录的端到端验证：合法反例应使已知错误程序失败；非法输入应被 Validator 拒绝；STD 在原有数据上保持通过。验证用例不会被采用为正式数据。
-                  </p>
-                  <div className={styles.probeGrid}>
-                    <label className={styles.probeField}>
-                      <span>合法反例输入</span>
-                      <Textarea value={probe.validInput} onChange={event => setProbe(curr => ({ ...curr, validInput: event.target.value }))} rows={3} placeholder="能卡掉下方错误程序的合法输入" />
-                    </label>
-                    <label className={styles.probeField}>
-                      <span>非法输入</span>
-                      <Textarea value={probe.invalidInput} onChange={event => setProbe(curr => ({ ...curr, invalidInput: event.target.value }))} rows={3} placeholder="应被 Validator 拒绝的越界或格式错误输入" />
-                    </label>
-                  </div>
-                  <label className={styles.probeField}>
-                    <span>错误程序语言</span>
-                    <Select value={probe.wrongLanguage} onChange={event => setProbe(curr => ({ ...curr, wrongLanguage: event.target.value as typeof probe.wrongLanguage }))}>
-                      <option value="cpp17">C++17</option>
-                      <option value="cpp14">C++14</option>
-                      <option value="python3">Python 3</option>
-                    </Select>
-                  </label>
-                  <label className={styles.probeField}>
-                    <span>已知错误程序</span>
-                    <Textarea value={probe.wrongSource} onChange={event => setProbe(curr => ({ ...curr, wrongSource: event.target.value }))} rows={6} placeholder="粘贴一份会在合法反例输入上出错的程序源码" />
-                  </label>
-                  <div className={styles.probeActions}>
-                    <Button type="button" variant="outline" size="sm" loading={qualificationBusy} disabled={qualificationBusy || loading} onClick={() => void verifyQualification()}>
-                      {qualificationBusy ? '提交检查中…' : '提交并检查平台发布资格'}
-                    </Button>
-                  </div>
-                </div>
-              </details>
-            </div>
-          </>
-        )}
-
         <div className={styles.layerFooter}>
           <div className={styles.publishMeta}>
-            <span>当前状态：{statusInfo.text}</span>
+            <span>
+              {isPlatform && effectiveStatus !== 'published'
+                ? releaseQualityPassed
+                  ? '当前状态：尚未发布 · 发布前质量检查已通过，可以正式发布'
+                  : releaseQuality.running
+                    ? '当前状态：尚未发布 · 发布前质量检查执行中，完成后即可发布'
+                    : releaseQuality.stale
+                      ? '当前状态：尚未发布 · 数据或程序已更新，请重新通过上方「发布前质量检查」后再发布'
+                      : '当前状态：尚未发布 · 请先通过上方「发布前质量检查」后再发布'
+                : `当前状态：${statusInfo.text}`}
+            </span>
             {layers.platformPublish.admissionId && (
               <Link className={styles.rowActionLink} href={`/platform-admin/platform-admissions?admission=${encodeURIComponent(layers.platformPublish.admissionId)}`}>
                 <span>打开平台收录中心</span>
@@ -749,7 +632,7 @@ export function ProblemReleaseWorkbench({
                   type="button"
                   variant="primary"
                   size="sm"
-                  disabled={publicationSaving}
+                  disabled={publicationSaving || (isPlatform && !layers.platformPublish.canPublish)}
                   onClick={onPublish}
                 >
                   {isPersonal ? '启用个人题目' : '发布题目内容'}
