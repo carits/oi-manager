@@ -477,7 +477,7 @@ export function ProblemReleaseWorkbench({
             {!capabilities.hackSupported
               ? '当前题型不支持 Hack 与数据贡献'
               : capabilities.hackEnabled
-                ? (capabilities.hackReady ? '高级能力已启用（同时开放 Hack 与数据贡献）' : '高级能力已启用（同时开放 Hack 与数据贡献），部分验证证据尚未通过或已过期')
+                ? '高级能力已启用（同时开放 Hack 反例验证与候选数据贡献）'
                 : capabilities.canEnableHack
                   ? '基础配置与核心程序已就绪，启用后将同时开放 Hack 与数据贡献（系统自动维护增强数据）'
                   : data.problem.judgeMode === 'oi'
@@ -497,46 +497,6 @@ export function ProblemReleaseWorkbench({
             </Button>
           )}
         </div>
-
-        {isPlatform && (
-          <div ref={probeRef} className={styles.probeWrap}>
-            <details open={probeOpen} onToggle={event => setProbeOpen((event.currentTarget as HTMLDetailsElement).open)}>
-              <summary className={styles.probeSummary}>Hack 运行验证用例（反例探针）</summary>
-              <div className={styles.probeBody}>
-                <p className={styles.probeHint}>
-                  用于端到端验证：合法反例应使已知错误程序失败；非法输入应被 Validator 拒绝；STD 在原有数据上保持通过。验证用例不会被采用为正式数据。
-                </p>
-                <div className={styles.probeGrid}>
-                  <label className={styles.probeField}>
-                    <span>合法反例输入</span>
-                    <Textarea value={probe.validInput} onChange={event => setProbe(curr => ({ ...curr, validInput: event.target.value }))} rows={3} placeholder="能卡掉下方错误程序的合法输入" />
-                  </label>
-                  <label className={styles.probeField}>
-                    <span>非法输入</span>
-                    <Textarea value={probe.invalidInput} onChange={event => setProbe(curr => ({ ...curr, invalidInput: event.target.value }))} rows={3} placeholder="应被 Validator 拒绝的越界或格式错误输入" />
-                  </label>
-                </div>
-                <label className={styles.probeField}>
-                  <span>错误程序语言</span>
-                  <Select value={probe.wrongLanguage} onChange={event => setProbe(curr => ({ ...curr, wrongLanguage: event.target.value as typeof probe.wrongLanguage }))}>
-                    <option value="cpp17">C++17</option>
-                    <option value="cpp14">C++14</option>
-                    <option value="python3">Python 3</option>
-                  </Select>
-                </label>
-                <label className={styles.probeField}>
-                  <span>已知错误程序</span>
-                  <Textarea value={probe.wrongSource} onChange={event => setProbe(curr => ({ ...curr, wrongSource: event.target.value }))} rows={6} placeholder="粘贴一份会在合法反例输入上出错的程序源码" />
-                </label>
-                <div className={styles.probeActions}>
-                  <Button type="button" variant="outline" size="sm" loading={qualificationBusy} disabled={qualificationBusy || loading} onClick={() => void verifyQualification()}>
-                    {qualificationBusy ? '提交检查中…' : '提交并检查 Hack 验证与发布资格'}
-                  </Button>
-                </div>
-              </div>
-            </details>
-          </div>
-        )}
       </section>
 
       <section ref={qualityRef} className={styles.layerCard} aria-label="发布前质量检查">
@@ -732,6 +692,43 @@ export function ProblemReleaseWorkbench({
                 </ul>
               </div>
             )}
+            <div ref={probeRef} className={styles.probeWrap}>
+              <details open={probeOpen} onToggle={event => setProbeOpen((event.currentTarget as HTMLDetailsElement).open)}>
+                <summary className={styles.probeSummary}>平台收录 Hack 专项验证用例（反例探针）</summary>
+                <div className={styles.probeBody}>
+                  <p className={styles.probeHint}>
+                    用于平台公开题库收录的端到端验证：合法反例应使已知错误程序失败；非法输入应被 Validator 拒绝；STD 在原有数据上保持通过。验证用例不会被采用为正式数据。
+                  </p>
+                  <div className={styles.probeGrid}>
+                    <label className={styles.probeField}>
+                      <span>合法反例输入</span>
+                      <Textarea value={probe.validInput} onChange={event => setProbe(curr => ({ ...curr, validInput: event.target.value }))} rows={3} placeholder="能卡掉下方错误程序的合法输入" />
+                    </label>
+                    <label className={styles.probeField}>
+                      <span>非法输入</span>
+                      <Textarea value={probe.invalidInput} onChange={event => setProbe(curr => ({ ...curr, invalidInput: event.target.value }))} rows={3} placeholder="应被 Validator 拒绝的越界或格式错误输入" />
+                    </label>
+                  </div>
+                  <label className={styles.probeField}>
+                    <span>错误程序语言</span>
+                    <Select value={probe.wrongLanguage} onChange={event => setProbe(curr => ({ ...curr, wrongLanguage: event.target.value as typeof probe.wrongLanguage }))}>
+                      <option value="cpp17">C++17</option>
+                      <option value="cpp14">C++14</option>
+                      <option value="python3">Python 3</option>
+                    </Select>
+                  </label>
+                  <label className={styles.probeField}>
+                    <span>已知错误程序</span>
+                    <Textarea value={probe.wrongSource} onChange={event => setProbe(curr => ({ ...curr, wrongSource: event.target.value }))} rows={6} placeholder="粘贴一份会在合法反例输入上出错的程序源码" />
+                  </label>
+                  <div className={styles.probeActions}>
+                    <Button type="button" variant="outline" size="sm" loading={qualificationBusy} disabled={qualificationBusy || loading} onClick={() => void verifyQualification()}>
+                      {qualificationBusy ? '提交检查中…' : '提交并检查平台发布资格'}
+                    </Button>
+                  </div>
+                </div>
+              </details>
+            </div>
           </>
         )}
 

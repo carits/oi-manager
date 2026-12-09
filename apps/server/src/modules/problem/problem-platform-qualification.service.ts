@@ -97,7 +97,20 @@ export async function collectHackCapabilityChecks(problemId: number, db: Prisma.
   })
   const hasHistoricalProof = hackReports.length > 0 && !proof
 
-  // 也认可最新的高级发布前质量检查（在评测机通过 Validator + STD (+ OI Classifier) 的正式数据校验）
+  // 也认可最新的高级发布前质量检查（在评测机通过 Validator + STD (+ OI Classifier) 的正式数据校验）。
+  // 仅比对 STABLE 槽与绑定程序源码指纹，启用高级能力或自动初始化 Evolving 不会使正式数据验证过期。
+  const releaseQualityMatchesCurrentStable = (input: Record<string, any>) => {
+    const pinnedStable = Array.isArray(input?.qualificationDependencies?.slots)
+      ? input.qualificationDependencies.slots.find((item: any) => item?.slot === 'STABLE')
+      : null
+    const currentStable = dependencies.slots.find(item => item.slot === 'STABLE')
+    if (!pinnedStable || !currentStable) return false
+    if (pinnedStable.graphHash !== currentStable.graphHash || pinnedStable.judgeConfigHash !== currentStable.judgeConfigHash) return false
+    const stdOk = Boolean(programStates.standard.version && input?.request?.standard?.source && crypto.createHash('sha256').update(String(input.request.standard.source)).digest('hex') === programStates.standard.version.sourceSha256)
+    const valOk = Boolean(programStates.validator.version && input?.request?.validator?.source && crypto.createHash('sha256').update(String(input.request.validator.source)).digest('hex') === programStates.validator.version.sourceSha256)
+    const clsOk = mode !== 'oi' || Boolean(programStates.classifier.version && input?.request?.classifier?.source && crypto.createHash('sha256').update(String(input.request.classifier.source)).digest('hex') === programStates.classifier.version.sourceSha256)
+    return stdOk && valOk && clsOk
+  }
   const releaseQualityProof = reports.find(item => {
     const input = item.inputSnapshot as Record<string, any>, report = item.report as Record<string, any> | null
     return input?.pipelineKind === 'release_quality_check'
@@ -108,7 +121,7 @@ export async function collectHackCapabilityChecks(problemId: number, db: Prisma.
       && (mode !== 'oi' || Boolean(input?.request?.classifier))
       && hashQualityEvidence(input) === item.inputHash
       && semanticReportPassed(input.request, report as any)
-      && qualificationDependenciesMatch(input.qualificationDependencies, dependencies)
+      && releaseQualityMatchesCurrentStable(input)
   })
   const effectiveFormalDataValidated = formalDataValidated || Boolean(releaseQualityProof)
   const effectiveFormalDataStale = !effectiveFormalDataValidated && (
@@ -118,21 +131,15 @@ export async function collectHackCapabilityChecks(problemId: number, db: Prisma.
   identity.dependencies = dependencies
   identity.hackVerificationJobId = proof?.id ?? null
 
-  const hackReady = Boolean(
-    hackSupported
-    && programStates.standard.passed
-    && programStates.validator.passed
-    && (mode !== 'oi' || (programStates.classifier.passed && oiHackGateReady))
-    && effectiveFormalDataValidated
-    && proof,
-  )
-  // 启用 Hack 时后端会自动基于正式数据初始化增强数据槽，不要求用户手动初始化 Evolving。
+  // 高级配置就绪：基础程序与 OI 分组规则配置完成即可同时支持 Hack 与数据贡献；
+  // 平台公开题库仍保留独立的 Hack 端到端探针与收录资格门槛。
   const canEnableHack = Boolean(
     hackSupported
     && programStates.standard.passed
     && programStates.validator.passed
     && (mode !== 'oi' || (programStates.classifier.passed && oiHackGateReady)),
   )
+  const hackReady = canEnableHack
 
   return {
     mode,

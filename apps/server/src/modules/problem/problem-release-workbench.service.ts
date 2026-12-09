@@ -185,12 +185,10 @@ export async function getProblemReleaseWorkbench(user: JwtPayload, problemId: nu
   const evaluatorChecks = programs.flatMap(item => [item.compile, item.preflight, item.formalDataValidation])
   const evaluatorSection = { status: sectionStatus(evaluatorChecks), programs }
 
-  // 2. 高级配置层（Hack 能力与测试数据增强，Generator 不作为阻断项，底层数据槽由系统自动维护）
+  // 2. 高级配置层（只保留高级能力所需程序与分组配置；数据验证归入发布前质量检查，Hack 探针归入平台收录资格）
   const stdState = hackCapability.programStates.standard
   const valState = hackCapability.programStates.validator
   const clsState = hackCapability.programStates.classifier
-  const canTriggerFormalValidation = basicReadiness.basicReady && stdState.passed && valState.passed && (judgeMode !== 'oi' || clsState.passed)
-  const missingProgramFocus = !stdState.passed ? 'standard' : !valState.passed ? 'validator' : 'classifier'
   const advancedChecks: Check[] = [
     check({
       problemId: problem.id,
@@ -199,7 +197,7 @@ export async function getProblemReleaseWorkbench(user: JwtPayload, problemId: nu
       passed: stdState.passed,
       awaitingSetup: !stdState.configured,
       applicable: hackCapability.hackSupported,
-      purpose: '为新的 Hack 输入计算标准答案。',
+      purpose: '为新的 Hack 输入与候选数据计算标准答案。',
       section: 'testdata',
       focus: 'standard',
       actionLabel: '配置程序',
@@ -213,7 +211,7 @@ export async function getProblemReleaseWorkbench(user: JwtPayload, problemId: nu
       passed: valState.passed,
       awaitingSetup: !valState.configured,
       applicable: hackCapability.hackSupported,
-      purpose: '防止超范围、非法格式等无效输入进入评测。',
+      purpose: '防止超范围、非法格式等无效输入进入评测与数据贡献。',
       section: 'testdata',
       focus: 'validator',
       actionLabel: '配置程序',
@@ -232,7 +230,7 @@ export async function getProblemReleaseWorkbench(user: JwtPayload, problemId: nu
       focus: 'classifier',
       actionLabel: '配置程序',
       asset: clsState.version ? { kind: 'classifier', id: String(clsState.version.id), version: `v${clsState.version.versionNumber}`, sha256: clsState.version.sourceSha256 } : undefined,
-      failureReason: judgeMode !== 'oi' ? null : clsState.passed ? null : clsState.configured ? '分组判定程序未编译通过、未完成预检或未启用' : 'OI 赛制启用 Hack 需要配置分组判定程序（Classifier）',
+      failureReason: judgeMode !== 'oi' ? null : clsState.passed ? null : clsState.configured ? '分组判定程序未编译通过、未完成预检或未启用' : 'OI 赛制启用高级能力需要配置分组判定程序（Classifier）',
     }),
     ...(judgeMode === 'oi' ? [check({
       problemId: problem.id,
@@ -246,48 +244,6 @@ export async function getProblemReleaseWorkbench(user: JwtPayload, problemId: nu
       actionLabel: '配置分组',
       failureReason: hackCapability.oiHackGateReady ? null : '部分 OI 子任务尚未配置 Hack Gate 分组',
     })] : []),
-    check({
-      problemId: problem.id,
-      code: 'FORMAL_DATA_VALIDATOR',
-      name: '正式数据合法性验证',
-      passed: hackCapability.formalDataValidated,
-      awaitingSetup: !hackCapability.qualitySnapshot,
-      evidenceExpired: hackCapability.formalDataStale || Boolean(qualitySnapshot?.isStale),
-      applicable: hackCapability.hackSupported,
-      purpose: '确认当前正式测试数据全部通过 Validator 与 STD 验证。',
-      section: canTriggerFormalValidation ? 'publish' : 'testdata',
-      focus: canTriggerFormalValidation ? undefined : missingProgramFocus,
-      actionLabel: canTriggerFormalValidation ? '开始验证' : '配置程序',
-      actionOperation: canTriggerFormalValidation ? 'verify_formal_data' : null,
-      evidence: { id: hackCapability.qualitySnapshot ? String(hackCapability.qualitySnapshot.id) : null, summary: hackCapability.qualitySnapshot?.qualityStatus || null, createdAt: hackCapability.qualitySnapshot?.createdAt?.toISOString?.() || null },
-      failureReason: hackCapability.formalDataValidated
-        ? null
-        : hackCapability.formalDataStale || qualitySnapshot?.isStale
-          ? '程序或数据已更新，正式数据合法性验证证据已过期，请重新验证'
-          : canTriggerFormalValidation
-            ? '尚未完成当前正式数据的 Validator 合法性验证'
-            : '请先完成基础配置并启用 STD 与 Validator 后，再执行验证',
-    }),
-    check({
-      problemId: problem.id,
-      code: 'HACK_END_TO_END_VERIFIED',
-      name: 'Hack 运行验证',
-      passed: Boolean(hackCapability.proof),
-      awaitingSetup: !hackCapability.proof && !hackCapability.hasHistoricalProof,
-      evidenceExpired: hackCapability.hasHistoricalProof,
-      applicable: hackCapability.hackSupported,
-      purpose: '验证正确程序不被误杀、错误程序能被反例识别、非法输入会被拒绝。',
-      section: 'publish',
-      actionLabel: '查看条件',
-      actionOperation: 'open_hack_probe',
-      execution: { result: hackCapability.proof ? 'passed' : null, jobId: hackCapability.proof?.id || null, reportId: hackCapability.proof?.id || null, summary: hackCapability.proof ? '真实 Hack 验证通过' : null },
-      evidence: { id: hackCapability.proof?.id || null, summary: hackCapability.proof ? '真实 Hack 验证通过' : null, createdAt: hackCapability.proof?.createdAt?.toISOString?.() || null },
-      failureReason: hackCapability.proof
-        ? null
-        : hackCapability.hasHistoricalProof
-          ? '程序或数据已变化，历史 Hack 运行验证已过期，请重新验证'
-          : '尚未完成 Hack 端到端运行验证',
-    }),
   ]
   const applicableAdvancedChecks = advancedChecks.filter(item => item.status !== 'not_applicable')
   const advancedPassedCount = applicableAdvancedChecks.filter(item => item.status === 'passed').length
