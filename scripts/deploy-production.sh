@@ -66,10 +66,17 @@ else
 fi
 DRY_RUN=false
 CLEANUP=false
+FAST_DEPLOY="${OI_MANAGER_FAST_DEPLOY:-false}"
 for arg in "$@"; do
-  case "$arg" in --dry-run) DRY_RUN=true;; --cleanup) CLEANUP=true;; *) deploy_fail "未知参数：$arg";; esac
+  case "$arg" in
+    --dry-run) DRY_RUN=true;;
+    --cleanup) CLEANUP=true;;
+    --fast) FAST_DEPLOY=true;;
+    *) deploy_fail "未知参数：$arg";;
+  esac
 done
 export DEPLOY_DRY_RUN="$DRY_RUN"
+export DEPLOY_FAST="$FAST_DEPLOY"
 LOCK_FILE=/run/lock/oi-manager-production-deploy.lock
 mkdir -p "$(dirname "$LOCK_FILE")"
 exec 9>"$LOCK_FILE"
@@ -84,10 +91,11 @@ SHORT_COMMIT="$(printf '%.12s' "$COMMIT")"
 STAMP="$(date +%Y%m%d%H%M%S)"
 RELEASE="/opt/oi-manager/releases/$DEPLOY_BRANCH-$SHORT_COMMIT-$STAMP"
 mkdir -p /opt/oi-manager/releases/.staging
-deploy_log "发布开始：commit=$COMMIT dry-run=$DRY_RUN"
+deploy_log "发布开始：commit=$COMMIT dry-run=$DRY_RUN fast=$FAST_DEPLOY"
 if [[ "$DRY_RUN" != true ]]; then
   # 新候选工作树需要先安装依赖，再调用 Prisma CLI。
   pnpm install --frozen-lockfile --prefer-offline
+  export DEPLOY_PNPM_INSTALLED=true
 fi
 if [[ -z "${OI_MANAGER_SERVER_ENV:-}" ]]; then
   if [[ -f /data/oi-manager/config/server.env ]]; then
@@ -105,7 +113,12 @@ if [[ -z "${API_ACTIVE_UPSTREAM_FILE:-}" ]]; then
   fi
 fi
 export API_ACTIVE_UPSTREAM_FILE
-deploy_prisma_backup
+if [[ "$FAST_DEPLOY" == true ]]; then
+  export DEPLOY_BACKUP_FILE="skipped-fast"
+  deploy_log "快速发布模式：跳过全库备份与全库历史数据巡检"
+else
+  deploy_prisma_backup
+fi
 # 先构建再执行已验证的迁移，避免构建失败时旧服务面对已移除字段。
 deploy_build_artifacts
 deploy_prisma_migrate
@@ -113,7 +126,9 @@ deploy_prisma_migrate
 # 才允许把候选制品切入流量。
 # 数据迁移与历史修复不属于软件发布。发布阶段只执行只读一致性检查，
 # 避免切流前修改全库数据、扫描主机目录或与并行 Judge 拉取相互竞争。
-deploy_check_testdata
+if [[ "$FAST_DEPLOY" != true ]]; then
+  deploy_check_testdata
+fi
 deploy_stage_release "$RELEASE"
 if [[ "$DRY_RUN" != true ]]; then
   if [[ -f "$ROOT_DIR/deploy/judge-data-relay.mjs" && -f "$ROOT_DIR/deploy/oi-manager-judge-data-relay.service" ]]; then
@@ -224,6 +239,10 @@ deploy_atomic_symlink "$RELEASE/apps/server" /opt/oi-manager/slots/api-3304
 deploy_atomic_symlink "$RELEASE" /opt/oi-manager/slots/api-router
 systemctl restart oi-manager-api-router.service
 deploy_wait_readiness http://127.0.0.1:3002/api/readiness "$COMMIT" || deploy_fail "Router 重启后 readiness 失败"
+if systemctl is-active --quiet oi-manager-judge.service 2>/dev/null || systemctl is-enabled --quiet oi-manager-judge.service 2>/dev/null; then
+  systemctl restart oi-manager-judge.service
+  deploy_log "已重启本地评测机 oi-manager-judge.service 以接入新切流 API"
+fi
 deploy_atomic_symlink "$RELEASE/apps/server" /opt/oi-manager/slots/scheduler
 deploy_atomic_symlink "$RELEASE/apps/server" /opt/oi-manager/slots/executor-0
 "$ROOT_DIR/scripts/install-runtime-identity.sh" "$RELEASE" worker singleton "$RELEASE/apps/server/release-identity-worker.json"
