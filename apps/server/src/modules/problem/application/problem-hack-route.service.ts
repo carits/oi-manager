@@ -90,10 +90,14 @@ export async function saveProblemHackConfig(input: {
     validator: typeof input.body?.validatorProgramVersionId === 'string' ? input.body.validatorProgramVersionId : null,
     classifier: typeof input.body?.classifierProgramVersionId === 'string' ? input.body.classifierProgramVersionId : null,
   }
-  for (const [kind, versionId] of Object.entries(programVersionIds)) if (versionId) {
+  const judgeCompiled = { standard: false, validator: false, classifier: false }
+  for (const [kind, versionId] of Object.entries(programVersionIds) as Array<['standard' | 'validator' | 'classifier', string | null]>) if (versionId) {
     const version = await prisma.problemJudgeProgramVersion.findFirst({ where: { id: Number(versionId), problemId: String(problem.id) } })
     const program = version ? await prisma.problemJudgeProgram.findFirst({ where: { id: version.programId, problemId: problem.id, kind } }) : null
     if (!version || !program || version.lifecycleStatus !== 'active' || program.currentVersionId !== String(version.id)) fail(400, 'HACK_PROGRAM_VERSION_INVALID', `${kind} 程序版本尚未激活或无效`)
+    if (version.compileStatus === 'passed' && crypto.createHash('sha256').update(version.source).digest('hex') === version.sourceSha256) {
+      judgeCompiled[kind] = true
+    }
     if (kind === 'standard') { standardSource = version.source; standardLanguage = version.language }
     if (kind === 'validator') { validatorSource = version.source; validatorLanguage = version.language }
     if (kind === 'classifier') { classifierSource = version.source; classifierLanguage = version.language }
@@ -145,10 +149,17 @@ export async function saveProblemHackConfig(input: {
         '请先配置本地评测和测试数据',
       )
     }
+    // 已在独立评测机完成编译并通过校验的激活版本不再在主服务本地重复编译。
     try {
-      await compileJudgeProgram(standardSource, standardLanguage, '标准程序', { withTestlib: false })
-      await compileJudgeProgram(validatorSource, validatorLanguage, 'Validator')
-      if (mode === 'oi') await compileJudgeProgram(classifierSource, classifierLanguage, 'Classifier')
+      if (!judgeCompiled.standard) {
+        await compileJudgeProgram(standardSource, standardLanguage, '标准程序', { withTestlib: false })
+      }
+      if (!judgeCompiled.validator) {
+        await compileJudgeProgram(validatorSource, validatorLanguage, 'Validator')
+      }
+      if (mode === 'oi' && !judgeCompiled.classifier) {
+        await compileJudgeProgram(classifierSource, classifierLanguage, 'Classifier')
+      }
     } catch (error) {
       fail(
         422,
