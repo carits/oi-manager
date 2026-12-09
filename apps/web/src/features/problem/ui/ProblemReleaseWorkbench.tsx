@@ -206,7 +206,7 @@ export function ProblemReleaseWorkbench({
   }
   if (!data) return null
 
-  const { capabilities, layers, sections, overview, releaseQuality } = data
+  const { capabilities, layers, releaseQuality } = data
   const effectiveScope = libraryScope ?? (data.problem.libraryScope === 'personal' ? 'personal' : data.problem.libraryScope === 'platform' ? 'platform' : 'organization')
   const isPersonal = effectiveScope === 'personal'
   const isPlatform = effectiveScope === 'platform'
@@ -653,29 +653,6 @@ export function ProblemReleaseWorkbench({
           )}
         </div>
       </section>
-
-      <details className={styles.techDetails}>
-        <summary>查看技术详情与检查历史（{sections.history.length} 条记录）</summary>
-        <div className={styles.techBody}>
-          <dl className={styles.techMeta}>
-            <div><dt>最近检查时间</dt><dd>{new Date(overview.checkedAt).toLocaleString('zh-CN')}</dd></div>
-            <div><dt>资产快照指纹</dt><dd className={styles.mono}>{overview.assetFingerprint.slice(0, 16)}</dd></div>
-            <div><dt>评测赛制</dt><dd>{data.problem.judgeMode.toUpperCase()}</dd></div>
-          </dl>
-          {sections.history.length > 0 ? (
-            <ol className={styles.historyList}>
-              {sections.history.slice(0, 10).map(item => (
-                <li key={`${item.type}-${item.id}`}>
-                  <span>{item.summary}</span>
-                  <span className={styles.historyMeta}>{new Date(item.createdAt).toLocaleString('zh-CN')} · {item.status}</span>
-                </li>
-              ))}
-            </ol>
-          ) : (
-            <p className={styles.checkMuted}>暂无历史检查记录。</p>
-          )}
-        </div>
-      </details>
     </div>
   )
 }

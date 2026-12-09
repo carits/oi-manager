@@ -9,7 +9,7 @@ import { normalizeOjPlatformKey } from '@/lib/oj-platforms'
 import { ProblemPrimaryIdentity, type ProblemPrimaryIdentityValue } from './ProblemPrimaryIdentity'
 import { readEditorBindings } from '../model/problemEditorBindings'
 import { contentBaseline, savedContentBasis } from '../model/problemContentBaseline'
-import { parseProblemManagementLocation, problemManagementHref, testdataViewForFocus, type ProblemManagementSection } from '../model/problemManagementRouting'
+import { parseProblemManagementLocation, problemManagementHref, type ProblemManagementSection } from '../model/problemManagementRouting'
 import { useCallback, useState, useEffect, useRef } from 'react'
 import collisionStyles from './ProblemForm.collision.module.css'
 import unifiedStyles from './ProblemForm.unified.module.css'
@@ -24,7 +24,6 @@ import { useUnsavedChanges } from '@/components/navigation/UnsavedChangesProvide
 import { ProblemContentVersions, type ProblemContentVersion } from './ProblemContentVersions'
 import { ProblemPublishingSettings, type ProblemOjBinding } from './ProblemPublishingSettings'
 import { ProblemAttachments } from './ProblemAttachments'
-import { ProblemTechnicalDetails, type ProblemTechnicalRow } from './ProblemTechnicalDetails'
 import { ProblemSamplePreview } from './ProblemSamplePreview'
 import { ProblemTagPanel } from './ProblemTagPanel'
 import { ProblemReleaseWorkbench } from './ProblemReleaseWorkbench'
@@ -84,7 +83,6 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const toast = useToast()
-  const [technicalRows, setTechnicalRows] = useState<ProblemTechnicalRow[]>([])
   const [saving, setSaving] = useState(false)
   const [autoSaveStatus, setAutoSaveStatus] = useState<'idle' | 'dirty' | 'saving' | 'saved' | 'failed'>('idle')
   const savedFingerprintRef = useRef<string | null>(null)
@@ -616,7 +614,7 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
               <JudgeSettingsTab ref={judgeSettingsRef} problemId={problemId || ''} timeLimit={form.timeLimit} memoryLimit={form.memoryLimit}
                 managementSection={activeTab === 'content' || activeTab === 'tags' || activeTab === 'publish' ? 'judge' : activeTab}
                 active={activeTab !== 'content' && activeTab !== 'tags' && activeTab !== 'publish'} focus={location.focus}
-                onApplied={() => void reconcileAppliedVersion()} libraryScope={libraryScope} onTechnicalRows={setTechnicalRows}
+                onApplied={() => void reconcileAppliedVersion()} libraryScope={libraryScope}
                 onDataFocus={focus => {
                   if (problemId) router.push(problemManagementHref(pathPrefix, problemId, { section: 'testdata', focus, returnTo: location.returnTo, newDraft: searchParams.get('new') === '1' }), { scroll: false })
                 }}
@@ -636,7 +634,6 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
                 />
               )}
             </section>
-            <ProblemTechnicalDetails key={activeTab === 'testdata' ? testdataViewForFocus(location.focus) : activeTab} rows={activeTab === 'testdata' || activeTab === 'judge' ? technicalRows : []} section={activeTab} />
           </div>
         </div>
       </div>
