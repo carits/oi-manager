@@ -231,9 +231,9 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
   const versions = (programKind: string) => programs.filter(item => item.kind === programKind).flatMap(item => item.versions.filter(version => item.currentVersionId === version.id && version.lifecycleStatus === 'active').map(version => ({ ...version, programName: item.name })))
   const generationVersions = { standard: versions('standard'), validator: versions('validator'), generator: versions('generator'), classifier: versions('classifier') }
   const { generator: currentGenerator } = generationVersions
-  const soleStandard = generationVersions.standard.length === 1 ? generationVersions.standard[0].id : ''
-  const soleValidator = generationVersions.validator.length === 1 ? generationVersions.validator[0].id : ''
-  const soleGenerator = generationVersions.generator.length === 1 ? generationVersions.generator[0].id : ''
+  const soleStandard = generationVersions.standard[0]?.id || ''
+  const soleValidator = generationVersions.validator[0]?.id || ''
+  const soleGenerator = generationVersions.generator[0]?.id || ''
   const standardAvailable = generationVersions.standard.some(version => version.id === standardId)
   const validatorAvailable = generationVersions.validator.some(version => version.id === validatorId)
   const generatorAvailable = generationVersions.generator.some(version => version.id === generatorId)
@@ -632,46 +632,45 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
             const enabled = generationVersions[kind]
             const editing = editingProgramKind === kind
             const opened = openProgramKinds.includes(kind)
-            const current = enabled.length === 1 ? enabled[0] : undefined
-            const target = current && programsOfKind.find(item => item.currentVersionId === current.id)
-            const editSeed: JudgeProgramEditSeed | undefined = target && current
-              ? { program: { id: Number(target.id), kind: target.kind, name: target.name }, language: current.language, protocol: current.protocol, source: current.source, protocolConfig: current.protocolConfig }
+            const activeVersion = enabled[0]
+            const fallbackProgram = programsOfKind[0]
+            const latestVersion = activeVersion || fallbackProgram?.versions[0]
+            const target = activeVersion
+              ? (programsOfKind.find(item => item.currentVersionId === activeVersion.id) || fallbackProgram)
+              : fallbackProgram
+            const editSeed: JudgeProgramEditSeed | undefined = target && latestVersion
+              ? { program: { id: Number(target.id), kind: target.kind, name: target.name }, language: latestVersion.language, protocol: latestVersion.protocol, source: latestVersion.source, protocolConfig: latestVersion.protocolConfig }
               : undefined
             const actionLabel = opened ? '继续编辑' : editSeed ? '编辑' : '新增'
+            const statusText = activeVersion
+              ? `已启用 · ${judgeProgramLanguageLabel(activeVersion.language)}`
+              : latestVersion
+                ? `未启用 · ${judgeProgramLanguageLabel(latestVersion.language)}`
+                : '未配置'
             return <section className={styles.programGroup} key={kind} aria-label={label} data-management-focus={kind}>
               <div className={styles.programHeader}>
-                <div><h4>{label}</h4>{enabled.length === 1
-                  ? <span className={styles.muted}>{'第 ' + enabled[0].versionNumber + ' 版 · ' + judgeProgramLanguageLabel(enabled[0].language)}</span>
-                  : <span className={styles.muted}>{enabled.length ? enabled.length + ' 个已启用版本' : '未启用'}</span>}</div>
-                {programCapabilities.canCreatePrograms && !editing &&
-                  <Button variant="outline" aria-label={actionLabel + label} onClick={() => {
-                    if (!opened) setOpenProgramKinds(current => [...current, kind])
-                    setEditingProgramKind(kind)
-                  }}>{actionLabel === '新增' ? '添加' : actionLabel}</Button>}
+                <div><h4>{label}</h4><span className={styles.muted}>{statusText}</span></div>
+                <div className={styles.actions}>
+                  {!activeVersion && !editing && target && latestVersion && ['draft', 'compiled'].includes(latestVersion.lifecycleStatus) && (
+                    <Button variant="outline" disabled={Boolean(programAction)} onClick={() => transitionVersion(target, latestVersion)}>
+                      {latestVersion.lifecycleStatus === 'draft' ? '编译' : '运行规则检查'}
+                    </Button>
+                  )}
+                  {!activeVersion && !editing && target && latestVersion && latestVersion.lifecycleStatus === 'verified' && programCapabilities.canActivate && (
+                    <Button variant="primary" disabled={Boolean(programAction)} onClick={() => void activate(target, latestVersion)}>启用</Button>
+                  )}
+                  {programCapabilities.canCreatePrograms && !editing && (
+                    <Button variant="outline" aria-label={actionLabel + label} onClick={() => {
+                      if (!opened) setOpenProgramKinds(current => [...current, kind])
+                      setEditingProgramKind(kind)
+                    }}>{actionLabel === '新增' ? '添加' : actionLabel}</Button>
+                  )}
+                </div>
               </div>
               {opened && <div hidden={!editing}><JudgeProgramEditor key={problemId} kind={kind} editSeed={editSeed} onClose={() => {
                 setOpenProgramKinds(current => current.filter(openKind => openKind !== kind))
                 setEditingProgramKind(current => current === kind ? null : current)
               }} problemId={problemId} subtasks={graph?.subtasks || []} onChanged={load} canActivate={programCapabilities.canActivate} /></div>}
-              {programsOfKind.length > 0 && <details><summary>版本</summary>{programsOfKind.map(program => <div className={styles.programBlock} key={program.id}>
-                <div className={styles.program}><strong>{program.name}</strong><span>{program.currentVersionId ? '已启用' : '未启用'}</span></div>
-                {(program.versionTotal || 0) > (program.versionPageSize || 20) && <div className={styles.actions}>
-                  <span>历史版本 · 第 {program.versionPage || 1} 页</span>
-                  {[-1, 1].map(delta => <Button key={delta} variant="ghost" disabled={(program.versionPage || 1) + delta < 1 || ((program.versionPage || 1) + delta - 1) * (program.versionPageSize || 20) >= (program.versionTotal || 0)} onClick={() => {
-                    void listJudgePrograms(problemId, (program.versionPage || 1) + delta, program.id).then(rows => setPrograms(current => current.map(item => item.id === program.id && rows[0] ? toProgramView(rows[0]) : item))).catch(error => toast.error(publicErrorMessage(error, '版本历史加载失败')))
-                  }}>{delta < 0 ? '上一页' : '下一页'}</Button>)}
-                </div>}
-                {program.versions.map(version => {
-                  const enabledVersion = program.currentVersionId === version.id
-                  return <div className={styles.version} key={version.id}>
-                    <div><span>版本 {version.versionNumber} · {judgeProgramLanguageLabel(version.language)} · {enabledVersion ? '已启用' : '未启用'}</span></div>
-                    <div className={styles.actions}>
-                      {['draft', 'compiled'].includes(version.lifecycleStatus) && <Button variant="outline" disabled={Boolean(programAction)} onClick={() => transitionVersion(program, version)}>{version.lifecycleStatus === 'draft' ? '编译' : '运行规则检查'}</Button>}
-                      {version.lifecycleStatus === 'verified' && !enabledVersion && programCapabilities?.canActivate && <Button variant="primary" disabled={Boolean(programAction)} onClick={() => void activate(program, version)}>启用</Button>}
-                    </div>
-                  </div>
-                })}
-              </div>)}</details>}
             </section>
           })}
         {programCapabilities?.canReadPrograms === false && <p className={styles.muted}>当前账号无权查看评测程序</p>}
@@ -691,15 +690,6 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
             <option value="generator">使用生成器生成输入</option>
           </Select>
         </label>
-        {([['standard', standardId, setStandardId], ['validator', validatorId, setValidatorId], ['generator', generatorId, setGeneratorId]] as const)
-          .filter(([kind]) => (kind !== 'generator' || sourceMode === 'generator') && (!generationWorkspace || generationVersions[kind].length > 1))
-          .map(([kind, selected, select]) =>
-            <label key={kind}>本次使用的{judgeProgramKindLabel(kind)}
-              <Select value={selected} onChange={event => select(event.target.value)}>
-                <option value="">选择已启用版本</option>
-                {generationVersions[kind].map(version => <option key={version.id} value={version.id}>{version.programName + ' · 第 ' + version.versionNumber + ' 版'}</option>)}
-              </Select>
-            </label>)}
         {sourceMode === 'input' && <label>导入输入文件<Input type="file" multiple accept=".in" onChange={event => { void importInputs(Array.from(event.target.files || [])); event.target.value = '' }} /></label>}
       </div>
       {generationWorkspace && <p className={styles.pipeline} aria-live="polite">

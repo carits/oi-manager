@@ -364,17 +364,17 @@ export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChang
         }
         pending = { action: 'materialize', id: specId, fingerprint: submitted, codeFingerprint }
         const materialized = await materializeValidatorSpec(problemId, specId)
-        if (!materialized.ok) { failOrWait(materialized.error, pending, '程序版本未生成'); return }
+        if (!materialized.ok) { failOrWait(materialized.error, pending, '程序未生成'); return }
         created = materialized.data
       } else {
         const payload = { requestId, name: name || judgeProgramKindLabel(kind), language, protocol, templateId: templateId || undefined, templateVersion: selectedTemplateVersion ?? undefined, source, fixtures, protocolConfig }
-        if (program && program.kind === kind && program.name === payload.name) {
+        if (program && program.kind === kind) {
           const response = await createJudgeProgramVersion(problemId, program.id, payload)
-          if (!response.ok) { failOrWait(response.error, pending, '程序版本未保存'); return }
+          if (!response.ok) { failOrWait(response.error, pending, '程序未保存'); return }
           created = { program, version: response.data }
         } else {
           const response = await createJudgeProgram(problemId, { ...payload, kind })
-          if (!response.ok) { failOrWait(response.error, pending, '程序版本未保存'); return }
+          if (!response.ok) { failOrWait(response.error, pending, '程序未保存'); return }
           created = response.data
         }
       }
@@ -416,8 +416,8 @@ export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChang
           : verification?.status === 'completed' && verification.mode === 'preflight'
             ? canActivate ? <Button variant="primary" loading={busy} disabled={editorDisabled} onClick={activate}>确认并启用</Button> : null
             : verification?.status === 'failed'
-              ? <Button variant="primary" loading={busy} disabled={editorDisabled || (verification.mode === 'preflight' && !preflightReady)} onClick={() => runCheck(verification.mode)}>重新验证原版本</Button>
-              : !verification ? <Button variant="primary" loading={busy} disabled={editorDisabled} onClick={() => runCheck('compile')}>编译已保存版本</Button> : null}
+              ? <Button variant="primary" loading={busy} disabled={editorDisabled || (verification.mode === 'preflight' && !preflightReady)} onClick={() => runCheck(verification.mode)}>重新验证</Button>
+              : !verification ? <Button variant="primary" loading={busy} disabled={editorDisabled} onClick={() => runCheck('compile')}>编译</Button> : null}
   </div>
 
   return <section className={styles.editorPanel} aria-label={judgeProgramKindLabel(kind) + "编辑"}>
