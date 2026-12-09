@@ -76,7 +76,7 @@ function qualityOverallBadge(status: Workbench['releaseQuality']['status']): { t
   if (status === 'passed') return { text: '已通过', variant: 'success' }
   if (status === 'failed') return { text: '未通过', variant: 'error' }
   if (status === 'running') return { text: '检查中', variant: 'info' }
-  if (status === 'stale') return { text: '报告已过期', variant: 'warning' }
+  if (status === 'stale') return { text: '检查已过期', variant: 'warning' }
   return { text: '尚未检查', variant: 'neutral' }
 }
 
@@ -450,7 +450,7 @@ export function ProblemReleaseWorkbench({
         <header className={styles.layerHeader}>
           <div>
             <h3>发布前质量检查</h3>
-            <p>一键提交至独立评测机自动执行 6 步质量流水线，验证正式数据、标程与检查程序无明显问题。</p>
+            <p>一键提交至独立评测机自动执行质量检查，验证正式数据、标程与检查程序无明显问题。</p>
           </div>
           <StatusBadge variant={qualityBadge.variant}>{qualityBadge.text}</StatusBadge>
         </header>
@@ -479,7 +479,7 @@ export function ProblemReleaseWorkbench({
         </div>
 
         <ol className={styles.pipelineList}>
-          {releaseQuality.stages.map(stage => {
+          {releaseQuality.stages.filter(stage => stage.code !== 'quality_report').map(stage => {
             const badge = qualityStageBadge(stage.status)
             return (
               <li key={stage.code} className={styles.pipelineStep} data-status={stage.status}>
@@ -501,7 +501,7 @@ export function ProblemReleaseWorkbench({
           <span className={styles.footerStatus}>
             <Server size={14} className={styles.inlineIcon} aria-hidden="true" />
             {releaseQuality.running
-              ? '评测机正在沙箱中执行检查，完成后将自动生成报告…'
+              ? '评测机正在沙箱中执行检查，完成后将自动更新结果…'
               : !releaseQuality.canTriggerBasic
                 ? '请先完成上方 5 项基础配置后，再发起发布前质量检查。'
                 : activeQualityMode === 'advanced' && !releaseQuality.canTriggerAdvanced
@@ -525,67 +525,30 @@ export function ProblemReleaseWorkbench({
           </Button>
         </div>
 
-        {releaseQuality.report && (
-          <div className={styles.reportCard} data-tone={qualityCardState}>
-            <div className={styles.reportHeader}>
-              <div>
-                <h4>质量检查报告</h4>
-                <p className={styles.reportSub}>
-                  {releaseQuality.checkedAt ? `检查时间：${new Date(releaseQuality.checkedAt).toLocaleString('zh-CN')}` : ''}
-                  {releaseQuality.judgeId ? ` · 执行评测机：${releaseQuality.judgeId}` : ''}
-                  {` · 资产指纹：${releaseQuality.assetFingerprint.slice(0, 12)}`}
-                </p>
-              </div>
-              <StatusBadge variant={qualityBadge.variant}>{qualityBadge.text}</StatusBadge>
-            </div>
-
-            <div className={styles.reportMetrics}>
-              <div className={styles.reportMetric}>
-                <span>检查阶段</span>
-                <strong>{releaseQuality.report.executedStages}</strong>
-              </div>
-              <div className={styles.reportMetric} data-tone="passed">
-                <span>通过</span>
-                <strong>{releaseQuality.report.passedStages}</strong>
-              </div>
-              <div className={styles.reportMetric} data-tone={releaseQuality.report.failedStages > 0 ? 'failed' : 'neutral'}>
-                <span>失败</span>
-                <strong>{releaseQuality.report.failedStages}</strong>
-              </div>
-            </div>
-
-            <p className={styles.reportConsistency}>{releaseQuality.report.stdConsistencyNote}</p>
-
-            {releaseQuality.failures.length > 0 && (
-              <div className={styles.failureBox}>
-                <strong className={styles.failureHeading}>失败详情（共 {releaseQuality.failures.length} 项）</strong>
-                <ul className={styles.failureList}>
-                  {releaseQuality.failures.map((item, idx) => {
-                    const href = item.actionHref.replace(/^\/problems\//, `${hrefPrefix}/problems/`)
-                    return (
-                      <li key={`${item.stageCode}-${item.caseIndex ?? idx}`} className={styles.failureItem}>
-                        <div className={styles.failureContent}>
-                          <div className={styles.failureTitle}>
-                            <span>{item.title}</span>
-                            {item.inputName && <code className={styles.failureFile}>{item.inputName}</code>}
-                            {item.timeMs != null && <span className={styles.failureMeta}>{item.timeMs} ms</span>}
-                          </div>
-                          <p className={styles.failureDetail}>{item.detail}</p>
-                        </div>
-                        <Link className={styles.rowActionLink} href={href}>
-                          <span>{item.actionLabel}</span>
-                          <ChevronRight size={14} aria-hidden="true" />
-                        </Link>
-                      </li>
-                    )
-                  })}
-                </ul>
-              </div>
-            )}
-
-            <p className={styles.reportVerdict} data-allow={releaseQuality.report.allowPublish}>
-              {releaseQuality.report.summary}
-            </p>
+        {releaseQuality.failures.length > 0 && (
+          <div className={styles.failureBox}>
+            <strong className={styles.failureHeading}>失败详情（共 {releaseQuality.failures.length} 项）</strong>
+            <ul className={styles.failureList}>
+              {releaseQuality.failures.map((item, idx) => {
+                const href = item.actionHref.replace(/^\/problems\//, `${hrefPrefix}/problems/`)
+                return (
+                  <li key={`${item.stageCode}-${item.caseIndex ?? idx}`} className={styles.failureItem}>
+                    <div className={styles.failureContent}>
+                      <div className={styles.failureTitle}>
+                        <span>{item.title}</span>
+                        {item.inputName && <code className={styles.failureFile}>{item.inputName}</code>}
+                        {item.timeMs != null && <span className={styles.failureMeta}>{item.timeMs} ms</span>}
+                      </div>
+                      <p className={styles.failureDetail}>{item.detail}</p>
+                    </div>
+                    <Link className={styles.rowActionLink} href={href}>
+                      <span>{item.actionLabel}</span>
+                      <ChevronRight size={14} aria-hidden="true" />
+                    </Link>
+                  </li>
+                )
+              })}
+            </ul>
           </div>
         )}
       </section>
