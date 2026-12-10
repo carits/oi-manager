@@ -1,7 +1,7 @@
 import type { JwtPayload } from '@oi-manager/shared'
 import { prisma } from '../../../prisma'
 import { fileService } from '../../../lib/storage'
-import { canModifyProblem, canViewProblem } from '../../problem/problem.access'
+import { canModifyProblem, canViewProblemAsync } from '../../problem/problem.access'
 import { canAccessContest, canManageContest } from '../../contest/contest.helpers'
 import type { FileCategory, OwnerType } from '../../../config/storage'
 
@@ -54,7 +54,7 @@ async function hasOwnerPermission(user: JwtPayload, ownerType: OwnerType, ownerI
   switch (ownerType) {
     case 'problem': {
       const problem = await prisma.problem.findUnique({ where: { id: Number(ownerId) } })
-      return Boolean(problem && (action === 'view' ? canViewProblem(user, problem) : canModifyProblem(user, problem)))
+      return Boolean(problem && (action === 'view' ? await canViewProblemAsync(user, problem) : canModifyProblem(user, problem)))
     }
     case 'contest': {
       const contestId = Number(ownerId)

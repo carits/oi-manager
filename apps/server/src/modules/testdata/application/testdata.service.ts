@@ -5,7 +5,7 @@ import path from 'node:path'
 import { inspectTestdataPairs, testdataFileRole } from '@oi-manager/contracts'
 import yaml from 'js-yaml'
 import { replaceTestSetSlot, resolveConfigSpec, TestSetSlotConflict } from '../../problem/problem.testset-slot.service'
-import { canModifyProblem, canViewProblem } from '../../problem/problem.access'
+import { canModifyProblem, canViewProblemAsync } from '../../problem/problem.access'
 import { upsertTestdataObjectRecord } from './testdata-domain.service'
 import { parseContributorUserId, resolveProblemTestdataContributors } from './testdata-contributor.service'
 import { prisma } from '../../../prisma'
@@ -100,7 +100,7 @@ export async function authorizeTestdata(user: AuthUser, problemId: string, actio
   const problem = await prisma.problem.findUnique({ where: { id: numericProblemId } })
   if (!problem) fail(404)
   if (problem.targetPendingTransferId && await canManageTransferAssets(user,problem)) return problem
-  if (!canViewProblem(user, problem)) fail(404)
+  if (!await canViewProblemAsync(user, problem)) fail(404)
   if (action === 'read' && problem.libraryScope === 'personal' && problem.personalOwnerUserId === user.userId) return problem
   if (!canModifyProblem(user, problem)) fail(403)
   return problem

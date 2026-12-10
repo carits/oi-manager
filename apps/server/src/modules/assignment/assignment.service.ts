@@ -317,7 +317,14 @@ async function createPracticeAssignment(userId: number, body: any) {
     : []
   if (memberships.length !== recipientMembershipIds.length) throw new AssignmentError(422, 'INVALID_ASSIGNMENT_ROSTER', '名单包含不属于当前学校的有效学生')
   const problemIds = normalizedProblems.map((item: any) => item.problemId)
-  const account = await globalAccount(userId)
+  const [account, orgGrants] = await Promise.all([
+    globalAccount(userId),
+    problemIds.length
+      ? prisma.platformProblemAccessGrant.findMany({ where: { organizationId, problemId: { in: problemIds } }, select: { problemId: true } })
+      : Promise.resolve([]),
+  ])
+  const grantedPlatformProblemIds = new Set(orgGrants.map(item => item.problemId))
+  const isAdmin = account?.role === 'super_admin' || account?.role === 'platform_admin'
   const sources = await prisma.problem.findMany({
     where: { id: { in: problemIds }, status: { not: 'archived' } },
     include: { TestSetSlots: { where: { slot: 'STABLE' } }, ProblemStatement: { where: { type: 'statement', isVisible: true }, orderBy: [{ language: 'asc' }, { createdAt: 'asc' }], select: { id: true, format: true, language: true, content: true, fileUrl: true } } },
@@ -326,7 +333,15 @@ async function createPracticeAssignment(userId: number, body: any) {
   const normalized: any[] = []
   for (const [index, row] of normalizedProblems.entries()) {
     const problem = sourceById.get(row.problemId)
-    if (!problem || (account?.role !== 'super_admin' && problem.ownerId !== userId && !(problem.libraryScope === 'platform' && problem.status === 'published') && !(problem.libraryScope === 'school' && problem.organizationId === organizationId && problem.status === 'published'))) {
+    const platformUsable = Boolean(
+      problem && problem.libraryScope === 'platform' && problem.status === 'published'
+      && (problem.visibility === 'public' || grantedPlatformProblemIds.has(problem.id)),
+    )
+    const schoolUsable = Boolean(
+      problem && problem.libraryScope === 'school' && problem.organizationId === organizationId
+      && (problem.status === 'published' || problem.ownerId === userId),
+    )
+    if (!problem || (!isAdmin && !platformUsable && !schoolUsable)) {
       throw new AssignmentError(422, 'ASSIGNMENT_PROBLEM_UNAVAILABLE', `第 ${index + 1} 道题不可用`)
     }
     const stable = problem.TestSetSlots[0]
@@ -578,10 +593,28 @@ async function prepareAssignmentProblems(userId: number, assignment: AssignmentS
       throw new AssignmentError(422, 'ASSIGNMENT_PROBLEM_NOT_READY', `题目 ${problem.problemId} 暂不可用于发布：${dataGate.message}`, { problemId: problem.id, reasonCode: dataGate.reasonCodes[0] || 'UNKNOWN' })
     }
   }
-  const account = await globalAccount(userId)
+  const [account, orgGrants, existingLinked] = await Promise.all([
+    globalAccount(userId),
+    prisma.platformProblemAccessGrant.findMany({
+      where: { organizationId: assignment.organizationId, problemId: { in: problems.map(item => item.id) } },
+      select: { problemId: true },
+    }),
+    prisma.assignmentProblem.findMany({ where: { assignmentId: assignment.id }, select: { problemId: true } }),
+  ])
+  const grantedIds = new Set(orgGrants.map(item => item.problemId))
+  const existingLinkedIds = new Set(existingLinked.map(item => item.problemId))
+  const isAdmin = account?.role === 'super_admin' || account?.role === 'platform_admin'
   const normalized = rows.map((row: any, index: number): PreparedAssignmentProblem => {
     const problem = problemMap.get(Number(row.problemId))
-    if (!problem || (account?.role !== 'super_admin' && problem.ownerId !== userId && !(problem.libraryScope === 'platform' && problem.status === 'published') && !(problem.libraryScope === 'school' && problem.organizationId === assignment.organizationId && problem.status === 'published'))) {
+    const platformUsable = Boolean(
+      problem && problem.libraryScope === 'platform' && problem.status === 'published'
+      && (problem.visibility === 'public' || grantedIds.has(problem.id) || existingLinkedIds.has(problem.id)),
+    )
+    const schoolUsable = Boolean(
+      problem && problem.libraryScope === 'school' && problem.organizationId === assignment.organizationId
+      && (problem.status === 'published' || problem.ownerId === userId),
+    )
+    if (!problem || (!isAdmin && !platformUsable && !schoolUsable)) {
       throw new AssignmentError(422, 'ASSIGNMENT_PROBLEM_UNAVAILABLE', `第 ${index + 1} 道题不可用`)
     }
     const stable = problem.TestSetSlots[0]
@@ -730,10 +763,28 @@ export async function replaceAssignmentProblems(userId: number, assignmentId: nu
       throw new AssignmentError(422, 'ASSIGNMENT_PROBLEM_NOT_READY', `题目 ${problem.problemId} 暂不可用于发布：${dataGate.message}`, { problemId: problem.id, reasonCode: dataGate.reasonCodes[0] || 'UNKNOWN' })
     }
   }
-  const account = await globalAccount(userId)
+  const [account, orgGrants, existingLinked] = await Promise.all([
+    globalAccount(userId),
+    prisma.platformProblemAccessGrant.findMany({
+      where: { organizationId: assignment.organizationId, problemId: { in: problems.map(item => item.id) } },
+      select: { problemId: true },
+    }),
+    prisma.assignmentProblem.findMany({ where: { assignmentId: assignment.id }, select: { problemId: true } }),
+  ])
+  const grantedIds = new Set(orgGrants.map(item => item.problemId))
+  const existingLinkedIds = new Set(existingLinked.map(item => item.problemId))
+  const isAdmin = account?.role === 'super_admin' || account?.role === 'platform_admin'
   const normalized = rows.map((row: any, index: number) => {
     const problem = problemMap.get(Number(row.problemId))
-    if (!problem || (account?.role !== 'super_admin' && problem.ownerId !== userId && !(problem.libraryScope === 'platform' && problem.status === 'published') && !(problem.libraryScope === 'school' && problem.organizationId === assignment.organizationId && problem.status === 'published'))) {
+    const platformUsable = Boolean(
+      problem && problem.libraryScope === 'platform' && problem.status === 'published'
+      && (problem.visibility === 'public' || grantedIds.has(problem.id) || existingLinkedIds.has(problem.id)),
+    )
+    const schoolUsable = Boolean(
+      problem && problem.libraryScope === 'school' && problem.organizationId === assignment.organizationId
+      && (problem.status === 'published' || problem.ownerId === userId),
+    )
+    if (!problem || (!isAdmin && !platformUsable && !schoolUsable)) {
       throw new AssignmentError(422, 'ASSIGNMENT_PROBLEM_UNAVAILABLE', `第 ${index + 1} 道题不可用`)
     }
     const stable = problem.TestSetSlots[0]

@@ -1425,6 +1425,7 @@ model Problem {
   SemanticVerifications                ProblemSemanticVerification[]
   PlatformAdmissionCandidate           PlatformAdmissionCandidate?
   ApprovedPlatformAdmission            PlatformProblemAdmission?       @relation("PlatformAdmissionApproved")
+  AccessGrants                         PlatformProblemAccessGrant[]
 
   @@unique([libraryKey, platform, problemId])
   @@index([personalOwnerUserId, status])
@@ -3209,6 +3210,7 @@ model Organization {
   JudgeProgramReviewAttributions ProblemJudgeProgramReview[]           @relation("JudgeProgramReviewAttributionOrganization")
   GuardianLinks             GuardianLink[]
   PlatformProblemAdmissions PlatformProblemAdmission[]
+  PlatformProblemAccessGrants PlatformProblemAccessGrant[]
 
   @@index([type, status])
 }
@@ -5701,6 +5703,7 @@ model User {
   EvaluatedProblemTags          ProblemTagEvaluationRecord[]   @relation("ProblemTagEvaluationEvaluator")
   PlatformProblemAdmissions     PlatformProblemAdmission[]      @relation("PlatformAdmissionApplicant")
   ReviewedPlatformAdmissions    PlatformProblemAdmission[]      @relation("PlatformAdmissionReviewer")
+  GrantedPlatformProblemAccess  PlatformProblemAccessGrant[]    @relation("PlatformProblemAccessGrantor")
 
   @@index([createdAt])
   @@index([role])
@@ -6695,4 +6698,21 @@ model ProblemTransferBatchItem {
 
   @@unique([batchId, sourceProblemId])
   @@index([status, claimUntil, batchId])
+}
+
+model PlatformProblemAccessGrant {
+  id             Int          @id @default(autoincrement())
+  problemId      Int
+  organizationId Int
+  grantedById    Int?
+  note           String?      @db.VarChar(500)
+  createdAt      DateTime     @default(now())
+
+  Problem        Problem      @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  Organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  GrantedBy      User?        @relation("PlatformProblemAccessGrantor", fields: [grantedById], references: [id], onDelete: SetNull)
+
+  @@unique([problemId, organizationId])
+  @@index([organizationId, problemId])
+  @@index([problemId])
 }

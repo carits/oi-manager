@@ -286,8 +286,41 @@ export const ReleaseQualityCheckResultSchema = z.object({
   mode: ReleaseQualityModeSchema,
   assetFingerprint: z.string(),
 });
+export const ProblemVisibilitySchema = z.enum(['public', 'private']);
+export const ProblemVisibilityUpdateInputSchema = z.object({
+  visibility: ProblemVisibilitySchema,
+  expectedUpdatedAt: DateTimeWireSchema,
+});
+export const ProblemVisibilityUpdateResultSchema = z.object({
+  id: z.number().int().positive(),
+  libraryScope: ProblemLibraryScopeSchema,
+  status: z.string(),
+  visibility: ProblemVisibilitySchema,
+  updatedAt: DateTimeWireSchema,
+});
+export const ProblemAccessGrantItemSchema = z.object({
+  id: z.number().int().positive(),
+  problemId: z.number().int().positive(),
+  organizationId: z.number().int().positive(),
+  organizationName: z.string(),
+  grantedById: z.number().int().positive().nullable(),
+  grantedByUsername: z.string().nullable(),
+  note: z.string().nullable(),
+  createdAt: DateTimeWireSchema,
+});
+export const ProblemAccessGrantListSchema = z.object({
+  grants: z.array(ProblemAccessGrantItemSchema),
+  availableOrganizations: z.array(z.object({
+    id: z.number().int().positive(),
+    name: z.string(),
+  })),
+});
+export const ProblemAccessGrantCreateInputSchema = z.object({
+  organizationId: z.coerce.number().int().positive(),
+  note: z.string().trim().max(500).optional(),
+});
 export const ReleaseWorkbenchSchema = z.object({
-  problem: z.object({ id: z.number().int().positive(), libraryScope: ProblemLibraryScopeSchema, status: z.string(), judgeMode: z.enum(['acm', 'oi']), updatedAt: DateTimeWireSchema }),
+  problem: z.object({ id: z.number().int().positive(), libraryScope: ProblemLibraryScopeSchema, status: z.string(), visibility: ProblemVisibilitySchema, judgeMode: z.enum(['acm', 'oi']), updatedAt: DateTimeWireSchema }),
   overview: z.object({ status: ReleaseStatusSchema, blockingCount: z.number().int().nonnegative(), nextAction: ReleaseActionSchema.nullable(), checkedAt: DateTimeWireSchema, assetFingerprint: z.string() }),
   capabilities: ProblemCapabilitiesSchema,
   layers: z.object({
@@ -700,6 +733,8 @@ export const ProblemAdminListItemSchema = z.object({
   title: z.string(),
   difficulty: z.string().nullable(),
   status: z.string(),
+  visibility: ProblemVisibilitySchema.optional(),
+  libraryScope: ProblemLibraryScopeSchema.optional(),
   ojBindings: z.string().nullable(),
   ownerName: z.string().optional(),
   createdAt: DateTimeWireSchema,
@@ -2127,6 +2162,32 @@ export const ProblemContracts = {
     body: ProblemJudgeModeTransitionInputSchema,
     data: ProblemTestSetWriterSchema,
   }),
+  updateVisibility: defineApiEndpoint({
+    key: "problem.visibility.update",
+    method: "PATCH",
+    scope: "context",
+    body: ProblemVisibilityUpdateInputSchema,
+    data: ProblemVisibilityUpdateResultSchema,
+  }),
+  listAccessGrants: defineApiEndpoint({
+    key: "problem.access-grants.list",
+    method: "GET",
+    scope: "context",
+    data: ProblemAccessGrantListSchema,
+  }),
+  grantAccess: defineApiEndpoint({
+    key: "problem.access-grants.grant",
+    method: "POST",
+    scope: "context",
+    body: ProblemAccessGrantCreateInputSchema,
+    data: ProblemAccessGrantItemSchema,
+  }),
+  revokeAccess: defineApiEndpoint({
+    key: "problem.access-grants.revoke",
+    method: "DELETE",
+    scope: "context",
+    data: z.object({ revoked: z.literal(true) }),
+  }),
 } as const;
 
 export type ProblemJudgeConfig = z.infer<typeof ProblemJudgeConfigSchema>;
@@ -2190,3 +2251,7 @@ export type DataGenerationJobDetail = z.infer<typeof DataGenerationJobDetailSche
 export type ProblemCandidatePool = z.infer<typeof ProblemCandidatePoolSchema>;
 export type CandidateSelectorPreview = z.infer<typeof CandidateSelectorPreviewSchema>;
 export type ProblemWrongCorpus = z.infer<typeof ProblemWrongCorpusSchema>;
+export type ProblemVisibility = z.infer<typeof ProblemVisibilitySchema>;
+export type ProblemVisibilityUpdateResult = z.infer<typeof ProblemVisibilityUpdateResultSchema>;
+export type ProblemAccessGrantItem = z.infer<typeof ProblemAccessGrantItemSchema>;
+export type ProblemAccessGrantList = z.infer<typeof ProblemAccessGrantListSchema>;

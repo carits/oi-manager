@@ -1,4 +1,4 @@
-import { canUseProblem, findAccessibleProblem } from '../../problem/problem.access'
+import { canUseProblem, canUseProblemAsync, findAccessibleProblem } from '../../problem/problem.access'
 import { prisma } from '../../../prisma'
 import yaml from 'js-yaml'
 import { logger } from '../../../lib/logger'
@@ -126,7 +126,7 @@ export async function submitLocalCode(context: SubmissionCommandContext, input: 
           requestedBy: String(context.userId),
           afterSubmissionCreated: async (tx, created) => {
             const current = await tx.problem.findUnique({ where: { id: internalId } })
-            if (!current || !canUseProblem(context.authUser, current) || current.transferWriteFence) {
+            if (!current || !await canUseProblemAsync(context.authUser, current, tx) || current.transferWriteFence) {
               throw new SubmissionCommandError(409, 'PROBLEM_NO_LONGER_AVAILABLE', '题目已变更，请重新打开题目')
             }
             const queued = await tx.submission.findUniqueOrThrow({ where: { id: created.id }, select: { testSetFencingToken: true, testSetGraphHash: true } })

@@ -1,15 +1,74 @@
+import type { Prisma } from '@prisma/client'
 import type { JwtPayload } from '@oi-manager/shared'
 import type { NextFunction, Response } from 'express'
 import { prisma } from '../../prisma'
 import type { AuthRequest } from '../../middleware/auth'
 import { requestHasOrganizationCapability } from '../authorization/capabilities'
-import { canUseProblem, canViewProblem, canModifyProblem, type ProblemAccessAction } from './problem.authorization'
+import { canUseProblem, canViewProblem, canModifyProblem, isPlatformManager, type ProblemAccessAction, type ProblemAccessRecord } from './problem.authorization'
 import { findPrimaryUsableProblem } from './problem.identity'
 import { resolveProblemContributorAccess, ProblemContributorAccessError } from './problem-contributor-access'
 export * from './problem.authorization'
 const isOrganizationContext = (user: JwtPayload) => Boolean(user.organizationId)
-export async function canReadProblem(user: JwtPayload, problem: Parameters<typeof canViewProblem>[1]) {
-  if (canViewProblem(user, problem)) return true
+
+export async function hasPlatformProblemAccessGrant(
+  user: JwtPayload,
+  problemId: number,
+  client: Prisma.TransactionClient = prisma,
+): Promise<boolean> {
+  if (!user.organizationId || !requestHasOrganizationCapability(user, 'problem.create')) return false
+  const grant = await client.platformProblemAccessGrant.findUnique({
+    where: { problemId_organizationId: { problemId, organizationId: user.organizationId } },
+    select: { id: true },
+  })
+  return Boolean(grant)
+}
+
+export async function getGrantedPlatformProblemIds(
+  user: JwtPayload,
+  problemIds: number[],
+  client: Prisma.TransactionClient = prisma,
+): Promise<Set<number>> {
+  if (!problemIds.length || !user.organizationId || !requestHasOrganizationCapability(user, 'problem.create')) {
+    return new Set()
+  }
+  const grants = await client.platformProblemAccessGrant.findMany({
+    where: { organizationId: user.organizationId, problemId: { in: [...new Set(problemIds)] } },
+    select: { problemId: true },
+  })
+  return new Set(grants.map(item => item.problemId))
+}
+
+function needsPlatformGrantCheck(user: JwtPayload, problem: ProblemAccessRecord): boolean {
+  return problem.libraryScope === 'platform'
+    && problem.status === 'published'
+    && problem.visibility !== 'public'
+    && !isPlatformManager(user.accountRole)
+    && Boolean(user.organizationId)
+    && requestHasOrganizationCapability(user, 'problem.create')
+}
+
+export async function canViewProblemAsync(
+  user: JwtPayload,
+  problem: ProblemAccessRecord,
+  client: Prisma.TransactionClient = prisma,
+): Promise<boolean> {
+  if (!needsPlatformGrantCheck(user, problem)) return canViewProblem(user, problem)
+  const hasPlatformGrant = await hasPlatformProblemAccessGrant(user, problem.id, client)
+  return canViewProblem(user, problem, { hasPlatformGrant })
+}
+
+export async function canUseProblemAsync(
+  user: JwtPayload,
+  problem: ProblemAccessRecord,
+  client: Prisma.TransactionClient = prisma,
+): Promise<boolean> {
+  if (!needsPlatformGrantCheck(user, problem)) return canUseProblem(user, problem)
+  const hasPlatformGrant = await hasPlatformProblemAccessGrant(user, problem.id, client)
+  return canUseProblem(user, problem, { hasPlatformGrant })
+}
+
+export async function canReadProblem(user: JwtPayload, problem: ProblemAccessRecord) {
+  if (await canViewProblemAsync(user, problem)) return true
   try {
     await resolveProblemContributorAccess(user, String(problem.id))
     return true
@@ -19,11 +78,14 @@ export async function canReadProblem(user: JwtPayload, problem: Parameters<typeo
   }
 }
 
-
 export async function findAccessibleProblem(user: JwtPayload, id: number, action: ProblemAccessAction = 'view') {
   const problem = await prisma.problem.findUnique({ where: { id } })
   if (!problem) return null
-  const allowed = action === 'use' ? canUseProblem(user, problem) : action === 'view' ? canViewProblem(user, problem) : canModifyProblem(user, problem)
+  const allowed = action === 'use'
+    ? await canUseProblemAsync(user, problem)
+    : action === 'view'
+      ? await canViewProblemAsync(user, problem)
+      : canModifyProblem(user, problem)
   if (!allowed && action === 'view') {
     try { await resolveProblemContributorAccess(user, String(id)); return problem }
     catch (error) { if (!(error instanceof ProblemContributorAccessError)) throw error }

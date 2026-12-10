@@ -3,18 +3,26 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { AlertCircle, CheckCircle2, ChevronRight, Clock, MinusCircle, Play, RefreshCw, Server } from 'lucide-react'
-import type { EndpointData, ProblemContracts } from '@oi-manager/contracts'
+import { AlertCircle, CheckCircle2, ChevronRight, Clock, MinusCircle, Play, RefreshCw, Server, ShieldCheck, Trash2 } from 'lucide-react'
+import type { EndpointData, ProblemAccessGrantList, ProblemContracts, ProblemVisibility } from '@oi-manager/contracts'
 import { Button } from '@/components/ui/Button'
-import { Select } from '@/components/ui/FormControls'
+import { ConfirmModal } from '@/components/ui/ConfirmModal'
+import { Input, Select } from '@/components/ui/FormControls'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { useToast } from '@/components/ui/Toast'
 import { publicErrorMessage } from '@/lib/humanErrors'
 import { saveProblemHackConfig } from '../api/problemHackConfigApi'
 import {
+  grantProblemAccess,
+  listProblemAccessGrants,
+  revokeProblemAccess,
+  updateProblemVisibility,
+} from '../api/problemEditorApi'
+import {
   getProblemReleaseWorkbench,
   runProblemReleaseQualityCheck,
 } from '../api/problemJudgeSettingsApi'
+import { getPublishStatusPresentation, getVisibilityPresentation } from '../model/problemVisibilityPresentation'
 import styles from './ProblemReleaseWorkbench.module.css'
 
 type Workbench = EndpointData<typeof ProblemContracts.getReleaseWorkbench>
@@ -26,10 +34,14 @@ type Props = {
   active?: boolean
   libraryScope?: 'platform' | 'organization' | 'personal'
   problemStatus?: string
+  problemVisibility?: ProblemVisibility
+  expectedUpdatedAt?: string
   canPublish?: boolean
+  canManageVisibility?: boolean
   publicationSaving?: boolean
   onPublish?: () => void
   onRequestUnpublish?: () => void
+  onVisibilityChanged?: (next: { visibility: ProblemVisibility; updatedAt: string }) => void
 }
 
 function checkStatusLabel(item: Check): string {
@@ -78,17 +90,6 @@ function qualityOverallBadge(status: Workbench['releaseQuality']['status']): { t
   if (status === 'running') return { text: '检查中', variant: 'info' }
   if (status === 'stale') return { text: '检查已过期', variant: 'warning' }
   return { text: '尚未检查', variant: 'neutral' }
-}
-
-function problemStatusLabel(status: string, isPersonal: boolean): { text: string; variant: 'success' | 'neutral' | 'warning' } {
-  if (isPersonal) {
-    if (status === 'active') return { text: '已启用', variant: 'success' }
-    if (status === 'archived') return { text: '已停用', variant: 'warning' }
-    return { text: '草稿', variant: 'neutral' }
-  }
-  if (status === 'published') return { text: '已发布', variant: 'success' }
-  if (status === 'archived') return { text: '已归档', variant: 'warning' }
-  return { text: '尚未发布', variant: 'neutral' }
 }
 
 function CheckListRow({
@@ -147,10 +148,14 @@ export function ProblemReleaseWorkbench({
   active = true,
   libraryScope,
   problemStatus,
+  problemVisibility,
+  expectedUpdatedAt,
   canPublish = false,
+  canManageVisibility = false,
   publicationSaving = false,
   onPublish,
   onRequestUnpublish,
+  onVisibilityChanged,
 }: Props) {
   const toast = useToast()
   const pathname = usePathname()
@@ -161,6 +166,13 @@ export function ProblemReleaseWorkbench({
   const [hackToggling, setHackToggling] = useState(false)
   const [qualityTriggering, setQualityTriggering] = useState(false)
   const [selectedQualityMode, setSelectedQualityMode] = useState<'basic' | 'advanced' | null>(null)
+  const [visibilitySaving, setVisibilitySaving] = useState(false)
+  const [pendingVisibilityTarget, setPendingVisibilityTarget] = useState<ProblemVisibility | null>(null)
+  const [grantsData, setGrantsData] = useState<ProblemAccessGrantList | null>(null)
+  const [grantsLoading, setGrantsLoading] = useState(false)
+  const [selectedOrgId, setSelectedOrgId] = useState('')
+  const [grantNote, setGrantNote] = useState('')
+  const [grantBusy, setGrantBusy] = useState(false)
   const qualityRef = useRef<HTMLElement | null>(null)
 
   const load = useCallback(async (silent = false) => {
@@ -175,9 +187,24 @@ export function ProblemReleaseWorkbench({
     }
   }, [problemId])
 
+  const loadAccessGrants = useCallback(async () => {
+    if (!canManageVisibility) return
+    setGrantsLoading(true)
+    try {
+      setGrantsData(await listProblemAccessGrants(problemId))
+    } catch {
+      // 非平台题或无权限时静默忽略
+    } finally {
+      setGrantsLoading(false)
+    }
+  }, [canManageVisibility, problemId])
+
   useEffect(() => {
-    if (active) void load()
-  }, [active, load])
+    if (active) {
+      void load()
+      if (canManageVisibility) void loadAccessGrants()
+    }
+  }, [active, load, canManageVisibility, loadAccessGrants])
 
   const qualityRunning = Boolean(data?.releaseQuality?.running)
   useEffect(() => {
@@ -211,10 +238,80 @@ export function ProblemReleaseWorkbench({
   const isPersonal = effectiveScope === 'personal'
   const isPlatform = effectiveScope === 'platform'
   const effectiveStatus = problemStatus ?? data.problem.status
-  const statusInfo = problemStatusLabel(effectiveStatus, isPersonal)
+  const effectiveVisibility: ProblemVisibility = problemVisibility ?? data.problem.visibility
+  const statusInfo = getPublishStatusPresentation(effectiveStatus, effectiveScope)
+  const visibilityInfo = getVisibilityPresentation(effectiveVisibility, effectiveStatus, effectiveScope)
   const qualityBadge = qualityOverallBadge(releaseQuality.status)
   const releaseQualityPassed = releaseQuality.status === 'passed' && !releaseQuality.stale
   const activeQualityMode: 'basic' | 'advanced' = selectedQualityMode ?? releaseQuality.recommendedMode
+
+  const confirmVisibilitySwitch = async () => {
+    if (!pendingVisibilityTarget || visibilitySaving) return
+    const target = pendingVisibilityTarget
+    const version = expectedUpdatedAt || data.problem.updatedAt
+    setVisibilitySaving(true)
+    try {
+      const result = await updateProblemVisibility(problemId, {
+        visibility: target,
+        expectedUpdatedAt: version,
+      })
+      if (!result.ok) {
+        toast.error(result.error.userMessage || '可见范围修改失败')
+        return
+      }
+      onVisibilityChanged?.({ visibility: result.data.visibility, updatedAt: result.data.updatedAt })
+      toast.success(target === 'public' ? '已设为公开题库' : '已设为仅授权使用')
+      setPendingVisibilityTarget(null)
+      await load(true)
+      if (target === 'private') await loadAccessGrants()
+    } catch (cause) {
+      toast.error(publicErrorMessage(cause, '可见范围修改失败'))
+    } finally {
+      setVisibilitySaving(false)
+    }
+  }
+
+  const handleGrantOrg = async () => {
+    const orgId = Number(selectedOrgId)
+    if (!orgId || grantBusy) return
+    setGrantBusy(true)
+    try {
+      const result = await grantProblemAccess(problemId, {
+        organizationId: orgId,
+        ...(grantNote.trim() ? { note: grantNote.trim() } : {}),
+      })
+      if (!result.ok) {
+        toast.error(result.error.userMessage || '添加组织授权失败')
+        return
+      }
+      toast.success(`已授权「${result.data.organizationName}」使用此题`)
+      setSelectedOrgId('')
+      setGrantNote('')
+      await loadAccessGrants()
+    } catch (cause) {
+      toast.error(publicErrorMessage(cause, '添加组织授权失败'))
+    } finally {
+      setGrantBusy(false)
+    }
+  }
+
+  const handleRevokeOrg = async (organizationId: number, organizationName: string) => {
+    if (grantBusy) return
+    setGrantBusy(true)
+    try {
+      const result = await revokeProblemAccess(problemId, organizationId)
+      if (!result.ok) {
+        toast.error(result.error.userMessage || '移除组织授权失败')
+        return
+      }
+      toast.success(`已取消「${organizationName}」的使用授权`)
+      await loadAccessGrants()
+    } catch (cause) {
+      toast.error(publicErrorMessage(cause, '移除组织授权失败'))
+    } finally {
+      setGrantBusy(false)
+    }
+  }
 
   const qualityCardState = releaseQuality.status === 'passed'
     ? 'ready'
@@ -553,15 +650,15 @@ export function ProblemReleaseWorkbench({
         )}
       </section>
 
-      <section className={styles.layerCard} aria-label={isPersonal ? '个人题目启用' : isPlatform ? '平台题库发布' : '题目发布'}>
+      <section className={styles.layerCard} aria-label={isPersonal ? '个人题目启用' : '发布状态'}>
         <header className={styles.layerHeader}>
           <div>
-            <h3>{isPersonal ? '个人题目启用' : isPlatform ? '平台题库发布' : '组织题库发布'}</h3>
+            <h3>{isPersonal ? '个人题目启用' : '发布状态'}</h3>
             <p>
               {isPersonal
                 ? '个人题目仅自己可见，基础配置通过后即可启用练习。'
                 : isPlatform
-                  ? '通过上方「发布前质量检查」后，即可将题目正式发布到平台公开题库。'
+                  ? '发布状态决定题目是否正式启用（不自动改变可见范围）。通过上方「发布前质量检查」后即可正式发布。'
                   : '基础配置通过后即可在本组织内发布用于作业、训练与比赛；如需进入平台公开题库，请提交平台收录。'}
             </p>
           </div>
@@ -573,13 +670,15 @@ export function ProblemReleaseWorkbench({
             <span>
               {isPlatform && effectiveStatus !== 'published'
                 ? releaseQualityPassed
-                  ? '当前状态：尚未发布 · 发布前质量检查已通过，可以正式发布'
+                  ? '当前状态：草稿 · 发布前质量检查已通过，可以正式发布'
                   : releaseQuality.running
-                    ? '当前状态：尚未发布 · 发布前质量检查执行中，完成后即可发布'
+                    ? '当前状态：草稿 · 发布前质量检查执行中，完成后即可发布'
                     : releaseQuality.stale
-                      ? '当前状态：尚未发布 · 数据或程序已更新，请重新通过上方「发布前质量检查」后再发布'
-                      : '当前状态：尚未发布 · 请先通过上方「发布前质量检查」后再发布'
-                : `当前状态：${statusInfo.text}`}
+                      ? '当前状态：草稿 · 数据或程序已更新，请重新通过上方「发布前质量检查」后再发布'
+                      : '当前状态：草稿 · 请先通过上方「发布前质量检查」后再发布'
+                : isPlatform && effectiveStatus === 'published'
+                  ? '题目已正式启用，可按下方可见范围与授权规则用于教学、训练和比赛。'
+                  : `当前状态：${statusInfo.text}`}
             </span>
             {layers.platformPublish.admissionId && (
               <Link className={styles.rowActionLink} href={`/platform-admin/platform-admissions?admission=${encodeURIComponent(layers.platformPublish.admissionId)}`}>
@@ -616,6 +715,142 @@ export function ProblemReleaseWorkbench({
           )}
         </div>
       </section>
+
+      {isPlatform && (
+        <section className={styles.layerCard} aria-label="可见范围">
+          <header className={styles.layerHeader}>
+            <div>
+              <h3>可见范围</h3>
+              <p>{visibilityInfo.detail}</p>
+            </div>
+            <StatusBadge variant={visibilityInfo.variant}>{visibilityInfo.text}</StatusBadge>
+          </header>
+
+          <div className={styles.layerFooter}>
+            <div className={styles.publishMeta}>
+              <span>
+                当前设置：{effectiveVisibility === 'public' ? '公开题库' : '仅授权使用'}
+                {effectiveStatus === 'draft' && effectiveVisibility === 'public' ? '（草稿状态尚未生效，发布后将进入公开题库）' : ''}
+              </span>
+            </div>
+            {canManageVisibility && (
+              <div className={styles.publishActions}>
+                {effectiveVisibility === 'private' ? (
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    loading={visibilitySaving}
+                    disabled={visibilitySaving || (effectiveStatus === 'published' && !releaseQualityPassed)}
+                    onClick={() => setPendingVisibilityTarget('public')}
+                  >
+                    设为公开题库
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    loading={visibilitySaving}
+                    disabled={visibilitySaving}
+                    onClick={() => setPendingVisibilityTarget('private')}
+                  >
+                    设为仅授权使用
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
+
+          {canManageVisibility && effectiveVisibility === 'private' && (
+            <div className={styles.grantsSection}>
+              <div className={styles.grantsHeader}>
+                <ShieldCheck size={16} aria-hidden="true" />
+                <strong>已授权使用的组织</strong>
+                <span className={styles.checkMuted}>
+                  仅以下组织内具备建题权限的教师可在平台题库搜索和引用本题；普通用户与未授权组织不可见。
+                </span>
+              </div>
+              {grantsLoading && !grantsData ? (
+                <p className={styles.checkMuted}>正在加载组织授权列表…</p>
+              ) : (
+                <>
+                  {grantsData && grantsData.grants.length > 0 ? (
+                    <ul className={styles.grantList}>
+                      {grantsData.grants.map(grant => (
+                        <li key={grant.id} className={styles.grantItem}>
+                          <div>
+                            <span className={styles.grantOrgName}>{grant.organizationName}</span>
+                            {grant.note && <span className={styles.grantNote}> · {grant.note}</span>}
+                          </div>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            icon={<Trash2 size={14} />}
+                            disabled={grantBusy}
+                            onClick={() => void handleRevokeOrg(grant.organizationId, grant.organizationName)}
+                          >
+                            移除授权
+                          </Button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className={styles.checkMuted}>暂未授权任何外部组织（当前仅平台管理员可见和使用）。</p>
+                  )}
+                  {grantsData && grantsData.availableOrganizations.length > 0 && (
+                    <div className={styles.grantForm}>
+                      <Select
+                        aria-label="选择要授权的组织"
+                        value={selectedOrgId}
+                        disabled={grantBusy}
+                        onChange={event => setSelectedOrgId(event.target.value)}
+                      >
+                        <option value="">选择组织添加授权…</option>
+                        {grantsData.availableOrganizations.map(org => (
+                          <option key={org.id} value={String(org.id)}>{org.name}</option>
+                        ))}
+                      </Select>
+                      <Input
+                        aria-label="授权备注"
+                        value={grantNote}
+                        disabled={grantBusy}
+                        maxLength={120}
+                        placeholder="备注（可选，例如：联考使用）"
+                        onChange={event => setGrantNote(event.target.value)}
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        loading={grantBusy}
+                        disabled={grantBusy || !selectedOrgId}
+                        onClick={() => void handleGrantOrg()}
+                      >
+                        添加组织授权
+                      </Button>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+        </section>
+      )}
+
+      <ConfirmModal
+        isOpen={pendingVisibilityTarget !== null}
+        onClose={() => { if (!visibilitySaving) setPendingVisibilityTarget(null) }}
+        onConfirm={() => void confirmVisibilitySwitch()}
+        title={pendingVisibilityTarget === 'public' ? '确认设为公开题库？' : '确认设为仅授权使用？'}
+        message={
+          pendingVisibilityTarget === 'public'
+            ? '设为公开题库后，题目将在平台公开题库中展示，符合平台访问政策的用户可以搜索和发现。'
+            : '修改后，题目将从平台公开题库中移除，但不会撤回发布，也不会自动取消已有作业、训练和比赛中的题目引用。'
+        }
+        confirmText={pendingVisibilityTarget === 'public' ? '确认公开' : '确认设为仅授权使用'}
+      />
     </div>
   )
 }

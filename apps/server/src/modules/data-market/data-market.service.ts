@@ -9,7 +9,7 @@ import { prisma } from '../../prisma'
 import { findContestForLicense, listContestIdsForLicenseScopes } from '../contest/contest-query.facade'
 import { postCaritsTransaction } from '../carits/application/carits-ledger.service'
 import { notificationService } from '../notification/notification.service'
-import { canModifyProblem, canViewProblem, isPlatformManager, problemViewWhere } from '../problem/problem.access'
+import { canModifyProblem, canViewProblemAsync, isPlatformManager, problemViewWhere } from '../problem/problem.access'
 import { acquireProblemMutationLock, acquireTestSetReader, releaseTestSetReader, TestSetSlotBusyError } from '../problem/problem.testset-slot.service'
 import { getTestdataBlobStore, problemBlobKey } from '../storage/blob-store'
 import { hasOrganizationCapability, resolveOrganizationAuthorization, resolveOrganizationAuthorizationsForUser } from '../authorization/capabilities'
@@ -195,7 +195,7 @@ export async function listDataProducts(user: JwtPayload, query: Record<string, u
 }
 export async function getDataProduct(user: JwtPayload, id: number) {
   const product = await includeProduct(id)
-  if (!product || !canViewProblem(user, product.Problem)) policyFail(404, 'DATA_PRODUCT_NOT_FOUND', '数据商品不存在')
+  if (!product || !await canViewProblemAsync(user, product.Problem)) policyFail(404, 'DATA_PRODUCT_NOT_FOUND', '数据商品不存在')
   return productDto(product)
 }
 async function purchaseScope(user: JwtPayload, licenseType: DataLicenseType, body: any) {
@@ -260,7 +260,7 @@ export async function purchaseDataProduct(user: JwtPayload, productId: number, b
           return DataMarketContracts.purchase.data.parse(purchaseDto(existing))
         }
         const product = await tx.dataProduct.findUnique({ where: { id: productId }, include: productInclude })
-        if (!product || !canViewProblem(user, product.Problem)) policyFail(404, 'DATA_PRODUCT_NOT_FOUND', '数据商品不存在')
+        if (!product || !await canViewProblemAsync(user, product.Problem)) policyFail(404, 'DATA_PRODUCT_NOT_FOUND', '数据商品不存在')
         if (product.status !== 'ACTIVE') policyFail(409, 'DATA_PRODUCT_NOT_AVAILABLE', '数据商品当前不可购买')
         if (product.updatePolicy !== 'CURRENT_SLOT') policyFail(409, 'DATA_PRODUCT_POLICY_RETIRED', '该商品使用已停售的旧版访问承诺，已有购买权益保留，请选择当前数据访问权商品')
         await acquireProblemMutationLock(tx, product.problemId)

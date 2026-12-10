@@ -426,37 +426,72 @@ async function participantDisplayNames(session: { organizationId: number | null;
     avatar: byProfile.get(user.id)?.avatar || user.avatar || null,
   }]))
 }
-async function upsertSessionProblems(tx: Prisma.TransactionClient, sessionId: number, groups: StageGroupInput[]) {
+async function upsertSessionProblems(
+  tx: Prisma.TransactionClient,
+  session: { id: number; organizationId: number | null },
+  actorUserId: number,
+  groups: StageGroupInput[],
+) {
+  const sessionId = session.id
   const ids = [...new Set(groups.flatMap(group => group.problems.map(reference => reference.problemId)))]
-  const problems = await tx.problem.findMany({
-    where: { id: { in: ids }, status: 'published' },
-    select: {
-      ...problemSelect,
-      solutionMarkdown: true,
-      solutionPdfUrl: true,
-      solutionVisible: true,
-      ProblemStatement: {
-        where: { isVisible: true },
-        orderBy: { createdAt: 'asc' },
-        select: { id: true, type: true, format: true, language: true, content: true, fileUrl: true },
-      },
-      ProblemAttachment: {
-        orderBy: { uploadedAt: 'asc' },
-        select: { id: true, fileName: true, fileSize: true, fileUrl: true, description: true },
-      },
-      ProblemSolution: {
-        where: { status: 'PUBLISHED' },
-        orderBy: [{ recommended: 'desc' }, { createdAt: 'asc' }],
-        select: {
-          id: true,
-          title: true,
-          visibilityPolicy: true,
-          CurrentVersion: { select: { id: true, title: true, contentMarkdown: true, language: true } },
+  const [actor, existingLinks, orgGrants, problems] = await Promise.all([
+    tx.user.findUnique({ where: { id: actorUserId }, select: { role: true } }),
+    ids.length
+      ? tx.trainingSessionProblem.findMany({ where: { sessionId, problemId: { in: ids } }, select: { problemId: true } })
+      : Promise.resolve([]),
+    ids.length && session.organizationId
+      ? tx.platformProblemAccessGrant.findMany({ where: { organizationId: session.organizationId, problemId: { in: ids } }, select: { problemId: true } })
+      : Promise.resolve([]),
+    tx.problem.findMany({
+      where: { id: { in: ids }, status: 'published', targetPendingTransferId: null, migratedToProblemId: null },
+      select: {
+        ...problemSelect,
+        libraryScope: true,
+        visibility: true,
+        organizationId: true,
+        solutionMarkdown: true,
+        solutionPdfUrl: true,
+        solutionVisible: true,
+        ProblemStatement: {
+          where: { isVisible: true },
+          orderBy: { createdAt: 'asc' },
+          select: { id: true, type: true, format: true, language: true, content: true, fileUrl: true },
+        },
+        ProblemAttachment: {
+          orderBy: { uploadedAt: 'asc' },
+          select: { id: true, fileName: true, fileSize: true, fileUrl: true, description: true },
+        },
+        ProblemSolution: {
+          where: { status: 'PUBLISHED' },
+          orderBy: [{ recommended: 'desc' }, { createdAt: 'asc' }],
+          select: {
+            id: true,
+            title: true,
+            visibilityPolicy: true,
+            CurrentVersion: { select: { id: true, title: true, contentMarkdown: true, language: true } },
+          },
         },
       },
-    },
-  })
+    }),
+  ])
   if (problems.length !== ids.length) throw new TrainingEngineError(422, 'TRAINING_PROBLEM_UNAVAILABLE', '题目不存在、未发布或不能用于训练')
+  const isPlatformAdmin = actor?.role === 'platform_admin' || actor?.role === 'super_admin'
+  const existingLinkedIds = new Set(existingLinks.map(item => item.problemId))
+  const grantedPlatformIds = new Set(orgGrants.map(item => item.problemId))
+  for (const problem of problems) {
+    if (existingLinkedIds.has(problem.id)) continue
+    if (problem.libraryScope === 'platform') {
+      if (!isPlatformAdmin && problem.visibility !== 'public' && !grantedPlatformIds.has(problem.id)) {
+        throw new TrainingEngineError(422, 'TRAINING_PROBLEM_UNAVAILABLE', '题目不存在、未发布或当前组织无权使用')
+      }
+    } else if (problem.libraryScope === 'school' || problem.libraryScope === 'organization') {
+      if (!session.organizationId || problem.organizationId !== session.organizationId) {
+        throw new TrainingEngineError(422, 'TRAINING_PROBLEM_UNAVAILABLE', '题目不属于当前组织，不能用于训练')
+      }
+    } else {
+      throw new TrainingEngineError(422, 'TRAINING_PROBLEM_UNAVAILABLE', '个人题目不能直接加入训练计划')
+    }
+  }
   const byId = new Map(problems.map(problem => [problem.id, problem]))
   const result = new Map<number, any>()
   for (const problemId of ids) {
@@ -546,7 +581,7 @@ async function materializeStage(
   requestKey: string,
   startImmediately: boolean,
 ) {
-  const sessionProblems = await upsertSessionProblems(tx, session.id, input.groups)
+  const sessionProblems = await upsertSessionProblems(tx, session, actorUserId, input.groups)
   const stage = await tx.trainingSessionRound.create({
     data: {
       sessionId: session.id,
@@ -1100,7 +1135,7 @@ export async function updateTrainingStage(userId: number, sessionId: number, sta
         }
       }
     }
-    const problems = await upsertSessionProblems(tx, sessionId, input.groups)
+    const problems = await upsertSessionProblems(tx, managed, userId, input.groups)
     const previousMembers = await tx.trainingRoundMember.findMany({
       where: { roundId: stageId, status: 'confirmed', participantId: { not: null } },
       select: { participantId: true, groupId: true },

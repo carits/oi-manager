@@ -14,7 +14,7 @@ import {
 import { prisma } from '../../prisma'
 import { createQueuedSubmissionWithRun } from '../judge/application/judge-run.service'
 import { normalizeSubmissionIo } from '../judge/domain/submission-io'
-import { canModifyProblem, canViewProblem } from '../problem/problem.access'
+import { canModifyProblem, canViewProblemAsync } from '../problem/problem.access'
 import { resolveContributionOrganization } from '../contribution/application/contribution.service'
 import { CONTRIBUTION_ECONOMY_V2_EFFECTIVE_AT } from '../contribution/application/contribution-reward.service'
 import { compareSolutionFingerprints, createSolutionContentFingerprint, similarityRisk, type SolutionContentFingerprint } from './solution-similarity'
@@ -167,7 +167,7 @@ function snapshotHash(fields: DraftFields, statementHash: string, slot: string, 
 
 async function requireProblem(user: JwtPayload, problemId: number) {
   const problem = await prisma.problem.findUnique({ where: { id: problemId } })
-  if (!problem || !canViewProblem(user, problem)) fail(404, 'PROBLEM_NOT_FOUND', '题目不存在')
+  if (!problem || !await canViewProblemAsync(user, problem)) fail(404, 'PROBLEM_NOT_FOUND', '题目不存在')
   return problem
 }
 
@@ -964,7 +964,7 @@ export async function listProblemSolutions(user: JwtPayload, problemId: number) 
 
 export async function getProblemSolution(user: JwtPayload, solutionId: number, versionId?: number) {
   const solution = await prisma.problemSolution.findUnique({ where: { id: solutionId }, include: { Problem: true, CurrentVersion: true, Versions: { orderBy: { version: 'desc' } }, Author: { select: { id: true, username: true } } } })
-  if (!solution || !canViewProblem(user, solution.Problem)) fail(404, 'SOLUTION_NOT_FOUND', '题解不存在')
+  if (!solution || !await canViewProblemAsync(user, solution.Problem)) fail(404, 'SOLUTION_NOT_FOUND', '题解不存在')
   const manager = canModifyProblem(user, solution.Problem)
   if (!versionId) {
     if (!solution.CurrentVersion || !await canReadSolution(user, { problemId: solution.problemId, visibilityPolicy: solution.CurrentVersion.visibilityPolicy }, manager)) fail(404, 'SOLUTION_NOT_FOUND', '题解不存在')
@@ -981,7 +981,7 @@ export async function createCorrectionContribution(user: JwtPayload, solutionId:
     where: { id: solutionId },
     include: { Problem: true, CurrentVersion: true },
   })
-  if (!solution || !solution.currentVersionId || !solution.CurrentVersion || !canViewProblem(user, solution.Problem)) fail(404, 'SOLUTION_NOT_FOUND', '题解不存在')
+  if (!solution || !solution.currentVersionId || !solution.CurrentVersion || !await canViewProblemAsync(user, solution.Problem)) fail(404, 'SOLUTION_NOT_FOUND', '题解不存在')
   const base = solution.CurrentVersion
   return createSolutionContribution(user, solution.problemId, {
     title: base.title,

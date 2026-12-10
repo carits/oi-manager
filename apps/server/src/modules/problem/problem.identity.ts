@@ -2,6 +2,7 @@ import type { Prisma } from '@prisma/client'
 import { normalizeOjPlatformKey, type JwtPayload } from '@oi-manager/shared'
 import { prisma } from '../../prisma'
 import { canUseProblem, canViewProblem } from './problem.authorization'
+import { getGrantedPlatformProblemIds } from './problem.access'
 
 export class ProblemIdentityError extends Error {
   constructor(public readonly statusCode: number, public readonly code: string, message: string, public readonly data?: unknown) {
@@ -59,8 +60,13 @@ export async function findPrimaryProblemIdentities(
       ] },
       select: identitySelect,
     })
+    const privatePlatformIds = rows
+      .filter(row => row.libraryScope === 'platform' && row.status === 'published' && row.visibility !== 'public')
+      .map(row => row.id)
+    const grantedIds = await getGrantedPlatformProblemIds(user, privatePlatformIds, client)
     for (const row of rows) {
-      if (!canViewProblem(user, row) && !canUseProblem(user, row)) continue
+      const options = { hasPlatformGrant: grantedIds.has(row.id) }
+      if (!canViewProblem(user, row, options) && !canUseProblem(user, row, options)) continue
       const normalizedPlatform = normalizeOjPlatformKey(row.platform)
       if (!normalizedPlatform || typeof row.problemId !== 'string') continue
       const key = primaryIdentityKey({ platform: normalizedPlatform, problemId: row.problemId })
@@ -68,20 +74,21 @@ export async function findPrimaryProblemIdentities(
       group.push(row)
       matches.set(key, group)
     }
+    return new Map([...unique.keys()].map(key => {
+      const group = matches.get(key) || []
+      const usable = group.filter(row => canUseProblem(user, row, { hasPlatformGrant: grantedIds.has(row.id) }))
+      // 历史数据可能同时存在大小写不同的平台记录。配置完整的唯一记录优先；
+      // 仍有多个可用记录时必须显式报告冲突，避免把旧空配置当成正式题目。
+      const configured = usable.filter(row => typeof row.judgeConfig === 'string' && row.judgeConfig.trim().length > 0)
+      const selected = configured.length === 1 ? configured : usable
+      const result: PrimaryProblemMatch = !group.length ? { kind: 'not_found' }
+        : selected.length > 1 ? { kind: 'identity_conflict' }
+        : selected.length === 1 ? { kind: 'found', problem: selected[0], usable: true }
+        : { kind: 'found', problem: group[0], usable: false }
+      return [key, result]
+    }))
   }
-  return new Map([...unique.keys()].map(key => {
-    const group = matches.get(key) || []
-    const usable = group.filter(row => canUseProblem(user, row))
-    // 历史数据可能同时存在大小写不同的平台记录。配置完整的唯一记录优先；
-    // 仍有多个可用记录时必须显式报告冲突，避免把旧空配置当成正式题目。
-    const configured = usable.filter(row => typeof row.judgeConfig === 'string' && row.judgeConfig.trim().length > 0)
-    const selected = configured.length === 1 ? configured : usable
-    const result: PrimaryProblemMatch = !group.length ? { kind: 'not_found' }
-      : selected.length > 1 ? { kind: 'identity_conflict' }
-      : selected.length === 1 ? { kind: 'found', problem: selected[0], usable: true }
-      : { kind: 'found', problem: group[0], usable: false }
-    return [key, result]
-  }))
+  return new Map([...unique.keys()].map(key => [key, { kind: 'not_found' as const }]))
 }
 
 export async function findPrimaryUsableProblem(user: JwtPayload, rawPlatform: unknown, rawNumber: unknown, client: Prisma.TransactionClient = prisma) {
@@ -90,7 +97,11 @@ export async function findPrimaryUsableProblem(user: JwtPayload, rawPlatform: un
   if (result.kind === 'identity_conflict') throw new ProblemIdentityError(409, 'PROBLEM_IDENTITY_CONFLICT', '相同平台和题号存在多个可访问记录，系统未自动选择')
   if (result.kind !== 'found' || !result.usable) return null
   const problem = await client.problem.findUnique({ where: { id: result.problem.id } })
-  return problem && canUseProblem(user, problem) ? problem : null
+  if (!problem) return null
+  const grantedIds = problem.libraryScope === 'platform' && problem.visibility !== 'public'
+    ? await getGrantedPlatformProblemIds(user, [problem.id], client)
+    : new Set<number>()
+  return canUseProblem(user, problem, { hasPlatformGrant: grantedIds.has(problem.id) }) ? problem : null
 }
 
 /** Write-time collision detection only; never used as a lookup fallback. Does not repair legacy rows. */

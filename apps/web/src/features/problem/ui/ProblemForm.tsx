@@ -15,6 +15,7 @@ import collisionStyles from './ProblemForm.collision.module.css'
 import unifiedStyles from './ProblemForm.unified.module.css'
 import { Button } from '@/components/ui/Button'
 import { Input, Select } from '@/components/ui/FormControls'
+import { StatusBadge } from '@/components/ui/StatusBadge'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useToast } from '@/components/ui/Toast'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
@@ -27,6 +28,7 @@ import { ProblemAttachments } from './ProblemAttachments'
 import { ProblemSamplePreview } from './ProblemSamplePreview'
 import { ProblemTagPanel } from './ProblemTagPanel'
 import { ProblemReleaseWorkbench } from './ProblemReleaseWorkbench'
+import { getPublishStatusPresentation, getVisibilityPresentation } from '../model/problemVisibilityPresentation'
 import { createProblem, getProblemEditorDetail, updateProblem } from '../api/problemEditorApi'
 import type { ProblemAttachment, ProblemEditorMutation, ProblemEditorDetail } from '@oi-manager/contracts'
 import {
@@ -557,12 +559,19 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
     <Button type="button" variant="ghost" onClick={() => router.push(`${pathPrefix}/problems`)}>返回题库</Button>
   </div>
 
+  const publishBadge = getPublishStatusPresentation(form.status, libraryScope)
+  const visibilityBadge = getVisibilityPresentation(form.visibility, form.status, libraryScope)
+
   return (
     <div className={unifiedStyles.u2}>
       <div className={unifiedStyles.u3}>
         <Button variant="ghost" onClick={() => requestNavigation(location.returnTo || `${pathPrefix}/problems/${problemId}`)} className={unifiedStyles.u4}>返回</Button>
         <header className={unifiedStyles.managementHeader}>
-          <h2 className={unifiedStyles.u6}>{form.title || '题目管理'}</h2>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.625rem' }}>
+            <h2 className={unifiedStyles.u6}>{form.title || '题目管理'}</h2>
+            <StatusBadge variant={publishBadge.variant}>发布状态：{publishBadge.text}</StatusBadge>
+            <StatusBadge variant={visibilityBadge.variant}>可见范围：{visibilityBadge.text}</StatusBadge>
+          </div>
           {editorError && <p role="alert">{editorError}</p>}
         </header>
         <div className={unifiedStyles.managementLayout}>
@@ -627,10 +636,21 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
                   active={activeTab === 'publish'}
                   libraryScope={libraryScope}
                   problemStatus={form.status}
+                  problemVisibility={form.visibility === 'public' ? 'public' : 'private'}
+                  expectedUpdatedAt={editorVersionRef.current || undefined}
                   canPublish={canPublish}
+                  canManageVisibility={libraryScope === 'platform' && role === 'admin'}
                   publicationSaving={saving}
                   onPublish={() => void changePublication(libraryScope === 'personal' ? 'active' : 'published')}
                   onRequestUnpublish={() => setPublicationConfirm(true)}
+                  onVisibilityChanged={({ visibility, updatedAt }) => {
+                    editorVersionRef.current = updatedAt
+                    if (contentBasisRef.current) {
+                      contentBasisRef.current = { ...contentBasisRef.current, visibility, updatedAt }
+                    }
+                    setForm(current => ({ ...current, visibility }))
+                    judgeSettingsRef.current?.acceptContentVersion(updatedAt)
+                  }}
                 />
               )}
             </section>

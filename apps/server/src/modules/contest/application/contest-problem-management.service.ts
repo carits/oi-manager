@@ -34,7 +34,7 @@ export async function addManagedContestProblem(params: {
 
   const schoolId = contest.organizationId ||
     (contest.scope === 'campus' && contest.Team?.scope === 'campus' ? contest.Team.organizationId : null)
-  if (problem.libraryScope === 'organization' && schoolId !== problem.organizationId) {
+  if ((problem.libraryScope === 'school' || problem.libraryScope === 'organization') && schoolId !== problem.organizationId) {
     throw new ContestProblemManagementError(404, 'PROBLEM_NOT_FOUND', '题目不存在')
   }
   const dataGate = evaluateProblemDataSubmission(await getProblemDataStatus(params.user, problem.id, 'practice'))

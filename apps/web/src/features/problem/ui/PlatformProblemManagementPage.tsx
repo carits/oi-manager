@@ -12,6 +12,8 @@ import { useResource } from '@/hooks/useResource'
 import type { LibraryDirectory } from '../model/problemLibraries'
 import { ProblemTransferCenter } from './ProblemTransferCenter'
 import { Button } from '@/components/ui/Button'
+import { StatusBadge } from '@/components/ui/StatusBadge'
+import { getPublishStatusPresentation, getVisibilityPresentation } from '../model/problemVisibilityPresentation'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useUrlQuery } from '@/hooks/useUrlQuery'
 import { useAuth } from '@/features/auth'
@@ -114,6 +116,7 @@ function PlatformProblemCatalog() {
   const selectedPlatform = searchParams.get('publicPlatform') || ''
   const searchKeyword = searchParams.get('publicQ') || ''
   const statusFilter = (searchParams.get('publicStatus') || '') as '' | 'draft' | 'published' | 'archived'
+  const visibilityFilter = (searchParams.get('publicVisibility') || '') as '' | 'public' | 'private'
   const readinessFilter = (searchParams.get('publicReadiness') || '') as '' | 'ready' | 'not_ready' | 'pending'
   const [problemListError, setProblemListError] = useState('')
   const listSequence = useRef(0)
@@ -170,6 +173,7 @@ function PlatformProblemCatalog() {
         ...(selectedPlatform ? { platform: selectedPlatform } : {}),
         ...(searchKeyword ? { keyword: searchKeyword } : {}),
         ...(statusFilter ? { status: statusFilter } : {}),
+        ...(visibilityFilter ? { visibility: visibilityFilter } : {}),
         ...(readinessFilter ? { judgeReadiness: readinessFilter } : {}),
       })
       if (request !== listSequence.current) return
@@ -184,7 +188,7 @@ function PlatformProblemCatalog() {
     } finally {
       if (request === listSequence.current) setPublicLoading(false)
     }
-  }, [publicPage, publicPageSize, selectedPlatform, searchKeyword, statusFilter, readinessFilter])
+  }, [publicPage, publicPageSize, selectedPlatform, searchKeyword, statusFilter, visibilityFilter, readinessFilter])
 
 
 
@@ -362,6 +366,7 @@ function PlatformProblemCatalog() {
                 <TableHeaderCell className={unifiedStyles.u6}>标题</TableHeaderCell>
                 {showPlatform && <TableHeaderCell className={unifiedStyles.u6}>来源</TableHeaderCell>}
                 <TableHeaderCell className={unifiedStyles.u6}>发布状态</TableHeaderCell>
+                <TableHeaderCell className={unifiedStyles.u6}>可见范围</TableHeaderCell>
                 <TableHeaderCell className={unifiedStyles.u6}>本地评测</TableHeaderCell>
                 <TableHeaderCell className={unifiedStyles.u6}>操作</TableHeaderCell>
               </TableRow>
@@ -369,6 +374,8 @@ function PlatformProblemCatalog() {
             <TableBody>
               {problems.map((problem) => {
                 let source = problem.platform ? `${ojPlatformDisplayName(problem.platform)} / ${problem.problemId}` : '-'
+                const publishBadge = getPublishStatusPresentation(problem.status, problem.libraryScope || 'platform')
+                const visBadge = getVisibilityPresentation(problem.visibility, problem.status, problem.libraryScope || 'platform')
                 return (
                   <TableRow key={problem.id} className={unifiedStyles.u5}>
                     <TableCell className={unifiedStyles.u7}>{problem.problemId}</TableCell>
@@ -376,7 +383,8 @@ function PlatformProblemCatalog() {
                       <Button variant="ghost" type="button" onClick={() => router.push(`/platform-admin/problems/${problem.id}`)} className={unifiedStyles.u8}>{problem.title}</Button>
                     </TableCell>
                     {showPlatform && <TableCell className={unifiedStyles.u9}>{source}</TableCell>}
-                    <TableCell>{problem.status === 'published' ? '已发布' : problem.status === 'draft' ? '草稿' : problem.status === 'archived' ? '已停用' : '状态待确认'}</TableCell>
+                    <TableCell><StatusBadge variant={publishBadge.variant}>{publishBadge.text}</StatusBadge></TableCell>
+                    <TableCell><StatusBadge variant={visBadge.variant}>{visBadge.text}</StatusBadge></TableCell>
                     <TableCell><Button variant="ghost" onClick={() => router.push(problemManagementHref('/platform-admin', String(problem.id), { section: 'publish', focus: 'checks' }))}>{problem.judgeReadiness === 'ready' ? '已就绪' : problem.judgeReadiness === 'pending' ? '等待数据更新' : problem.judgeReadiness === 'not_ready' ? '条件未齐全' : problem.judgeConfigurationPresent ? '检查就绪情况' : '尚未配置'}</Button></TableCell>
                     <TableCell className={unifiedStyles.u7}>
                       <div className={unifiedStyles.u10}>
@@ -577,8 +585,9 @@ function PlatformProblemCatalog() {
                   className={unifiedStyles.u37} />
               </div>
               <label>本地评测<Select aria-label="筛选本地评测就绪情况" value={readinessFilter} onChange={event => updateQuery({ publicReadiness: event.target.value || null, publicPage: null })}><option value="">全部就绪情况</option><option value="ready">已就绪</option><option value="not_ready">条件未齐全</option><option value="pending">等待数据更新</option></Select></label>
-              <label>发布状态<Select aria-label="筛选发布状态" value={statusFilter} onChange={event => updateQuery({ publicStatus: event.target.value || null, publicPage: null })}><option value="">全部状态</option><option value="draft">草稿</option><option value="published">已发布</option><option value="archived">已停用</option></Select></label>
-              <Button variant="ghost" onClick={() => updateQuery({ publicPlatform: null, publicQ: null, publicStatus: null, publicReadiness: null, publicPage: null })}
+              <label>发布状态<Select aria-label="筛选发布状态" value={statusFilter} onChange={event => updateQuery({ publicStatus: event.target.value || null, publicPage: null })}><option value="">全部状态</option><option value="draft">草稿</option><option value="published">已发布</option><option value="archived">已归档</option></Select></label>
+              <label>可见范围<Select aria-label="筛选可见范围" value={visibilityFilter} onChange={event => updateQuery({ publicVisibility: event.target.value || null, publicPage: null })}><option value="">全部可见范围</option><option value="public">公开题库</option><option value="private">仅授权使用</option></Select></label>
+              <Button variant="ghost" onClick={() => updateQuery({ publicPlatform: null, publicQ: null, publicStatus: null, publicVisibility: null, publicReadiness: null, publicPage: null })}
                 className={unifiedStyles.u28}>
                 重置
               </Button>

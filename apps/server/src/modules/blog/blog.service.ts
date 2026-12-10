@@ -13,7 +13,7 @@ import {
 } from '@prisma/client'
 import { prisma } from '../../prisma'
 import { parsePagination, paginatedResponse } from '../../lib/pagination'
-import { canModifyProblem, canViewProblem } from '../problem/problem.access'
+import { canModifyProblem, canViewProblemAsync } from '../problem/problem.access'
 import { createSolutionContribution, SolutionDomainError } from '../solution/solution.service'
 import { findContestForBlogReview } from '../contest/contest-query.facade'
 
@@ -202,7 +202,7 @@ function publicProblem(problem: { libraryScope: string; status: string; visibili
 }
 
 async function canReadSolution(db: Db, user: JwtPayload, solution: any) {
-  if (!canViewProblem(user, solution.Solution.Problem)) return false
+  if (!await canViewProblemAsync(user, solution.Solution.Problem)) return false
   if (canModifyProblem(user, solution.Solution.Problem) || solution.Solution.authorUserId === user.userId) return true
   if (solution.visibilityPolicy === SolutionVisibilityPolicy.PUBLIC) return true
   if (solution.visibilityPolicy === SolutionVisibilityPolicy.MANAGER_ONLY) return false
@@ -239,7 +239,7 @@ async function resolveReference(db: Db, user: JwtPayload, input: DraftReferenceI
   const shared = { relationType: input.relationType, displayMode: input.displayMode, positionKey: input.positionKey || null }
   if (input.type === 'PROBLEM') {
     const problem = await db.problem.findUnique({ where: { id: input.problemId! } })
-    if (!problem || !canViewProblem(user, problem)) fail(404, 'BLOG_REFERENCE_NOT_FOUND', '引用的题目不存在或不可访问')
+    if (!problem || !await canViewProblemAsync(user, problem)) fail(404, 'BLOG_REFERENCE_NOT_FOUND', '引用的题目不存在或不可访问')
     const accessMode = publicProblem(problem) ? BlogVisibility.PUBLIC : problem.organizationId ? BlogVisibility.ORGANIZATION : BlogVisibility.PRIVATE
     return {
       ...shared,

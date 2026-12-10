@@ -9,10 +9,14 @@ import {
   archiveProblem,
   createProblem,
   getProblemDetail,
+  grantProblemAccess,
+  listProblemAccessGrants,
   listProblems,
   listSchoolProblemCreators,
   ProblemCrudError,
+  revokeProblemAccess,
   updateProblem,
+  updateProblemVisibility,
 } from './application/problem-crud.service'
 
 export const problemCrudRouter = Router()
@@ -79,6 +83,44 @@ problemCrudRouter.put('/:id', authenticate, asyncHandler(async (req, res) => {
     const body = parseContractBody(ProblemContracts.update, req.body)
     const data = await updateProblem(req.user!, req.params.id, body)
     return sendContractData(res, ProblemContracts.update, data)
+  } catch (error) {
+    return sendProblemCrudError(error, res)
+  }
+}))
+
+problemCrudRouter.patch('/:id/visibility', authenticate, asyncHandler(async (req, res) => {
+  try {
+    const body = parseContractBody(ProblemContracts.updateVisibility, req.body)
+    const data = await updateProblemVisibility(req.user!, req.params.id, body)
+    return sendContractData(res, ProblemContracts.updateVisibility, data)
+  } catch (error) {
+    return sendProblemCrudError(error, res)
+  }
+}))
+
+problemCrudRouter.get('/:id/access-grants', authenticate, asyncHandler(async (req, res) => {
+  try {
+    const data = await listProblemAccessGrants(req.user!, req.params.id)
+    return sendContractData(res, ProblemContracts.listAccessGrants, data)
+  } catch (error) {
+    return sendProblemCrudError(error, res)
+  }
+}))
+
+problemCrudRouter.post('/:id/access-grants', authenticate, asyncHandler(async (req, res) => {
+  try {
+    const body = parseContractBody(ProblemContracts.grantAccess, req.body)
+    const data = await grantProblemAccess(req.user!, req.params.id, body)
+    return sendContractData(res, ProblemContracts.grantAccess, data, 201)
+  } catch (error) {
+    return sendProblemCrudError(error, res)
+  }
+}))
+
+problemCrudRouter.delete('/:id/access-grants/:organizationId', authenticate, asyncHandler(async (req, res) => {
+  try {
+    const data = await revokeProblemAccess(req.user!, req.params.id, req.params.organizationId)
+    return sendContractData(res, ProblemContracts.revokeAccess, data)
   } catch (error) {
     return sendProblemCrudError(error, res)
   }

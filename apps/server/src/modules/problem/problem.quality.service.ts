@@ -11,7 +11,7 @@ import { executionQueueCandidates, captureExecutionHome, executionHomePredicate,
 import type { ProblemConfig } from '@carits/oi-manager-judge-protocol'
 import { prisma } from '../../prisma'
 import { getTestdataBlobStore, problemBlobKey } from '../storage/blob-store'
-import { canModifyProblem, canViewProblem, isPlatformManager } from './problem.access'
+import { canModifyProblem, canViewProblemAsync, isPlatformManager } from './problem.access'
 import { acquireProblemMutationLock, acquireTestSetReader, acquireTestSetReaderTx, buildDatasetManifest, releaseTestSetReader, releaseTestSetReaderTx, testSetSlotAbsolutePath, loadPromotionCapture } from './problem.testset-slot.service'
 import { judgeCanReadDataset, persistDatasetManifest, replicatedJudgeData, judgeLocalDataMode, judgeLocalDataPath, replicaFreshAfter } from '../judge/application/judge-data-replica.service'
 import { portableProblemConfig } from '../judge/application/judge-portable-config'
@@ -278,7 +278,7 @@ function importanceOf(config: unknown): PinnedFeature['importance'] {
 
 async function visibleProblem(user: JwtPayload, problemId: number) {
   const problem = await prisma.problem.findUnique({ where: { id: problemId } })
-  if (!problem || !canViewProblem(user, problem)) fail(404, 'PROBLEM_NOT_FOUND', '题目不存在或无权访问')
+  if (!problem || !await canViewProblemAsync(user, problem)) fail(404, 'PROBLEM_NOT_FOUND', '题目不存在或无权访问')
   return problem
 }
 

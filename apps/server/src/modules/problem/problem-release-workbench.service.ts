@@ -372,7 +372,14 @@ export async function getProblemReleaseWorkbench(user: JwtPayload, problemId: nu
   const nextAction = basicChecks.find(item => item.action)?.action || null
 
   return {
-    problem: { id: problem.id, libraryScope: problem.libraryScope === 'school' ? 'organization' : problem.libraryScope, status: problem.status, judgeMode, updatedAt: problem.updatedAt },
+    problem: {
+      id: problem.id,
+      libraryScope: problem.libraryScope === 'school' ? 'organization' : problem.libraryScope,
+      status: problem.status,
+      visibility: problem.visibility === 'public' ? 'public' as const : 'private' as const,
+      judgeMode,
+      updatedAt: problem.updatedAt,
+    },
     overview: { status: overviewStatus, blockingCount: basicBlockingCount, nextAction, checkedAt: new Date().toISOString(), assetFingerprint },
     capabilities,
     layers: {

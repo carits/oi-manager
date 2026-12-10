@@ -18,6 +18,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useAuth } from '@/features/auth'
 import { currentWorkspacePrefix } from '@/lib/workspacePath'
 import { problemManagementHref, safeProblemReturnTo } from '../model/problemManagementRouting'
+import { getPublishStatusPresentation, getVisibilityPresentation } from '../model/problemVisibilityPresentation'
 import { MarkdownRenderer } from '@/components/ui/MarkdownRenderer'
 import { useToast } from '@/components/ui/Toast'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
@@ -68,6 +69,7 @@ interface Problem {
   memoryLimit: number | null
   status: string
   visibility: string
+  libraryScope?: 'platform' | 'organization' | 'personal'
   ownerId: number
   ownerType: string
   ownerName: string
@@ -513,8 +515,15 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
   const sourceHref = sourcePlatform === 'carits' ? `${pathPrefix}/problems/${problem.id}`
     : sourceBinding?.url || getOjProblemUrl(problem.platform, problem.problemId) || undefined
   const secondaryBindings = ojBindings.filter(item => item !== sourceBinding)
+  const publishMeta = getPublishStatusPresentation(problem.status, problem.libraryScope)
+  const visibilityMeta = getVisibilityPresentation(problem.visibility, problem.status, problem.libraryScope)
+  const showVisibilityMeta = canModify() || problem.libraryScope !== 'platform' || problem.visibility !== 'public' || problem.status !== 'published'
   const metadata: ActivityMetadataItem[] = [
     { label: '难度', value: formatProblemDifficulty(problem.difficulty) },
+    ...(showVisibilityMeta ? [
+      { label: '发布状态', value: publishMeta.text },
+      { label: '可见范围', value: visibilityMeta.text },
+    ] : []),
     ...(problem.timeLimit ? [{ label: '时间限制', value: `${problem.timeLimit} ms` }] : []),
     ...(problem.memoryLimit ? [{ label: '空间限制', value: `${problem.memoryLimit} MB` }] : []),
   ]

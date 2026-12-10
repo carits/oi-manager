@@ -659,6 +659,65 @@
   color: var(--text-secondary);
 }
 
+.grantsSection {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+  display: grid;
+  gap: var(--space-2);
+}
+
+.grantsHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+}
+
+.grantList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.grantItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 0.45rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle, var(--bg-card));
+  font-size: var(--text-sm);
+}
+
+.grantOrgName {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.grantNote {
+  color: var(--text-secondary);
+}
+
+.grantForm {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(160px, 1fr) auto;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+@media (max-width: 768px) {
+  .grantForm {
+    grid-template-columns: 1fr;
+  }
+}
+
 .techMeta dd {
   margin: 0.2rem 0 0;
   color: var(--text-primary);

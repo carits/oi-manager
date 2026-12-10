@@ -13,6 +13,7 @@ import { Pencil, Plus, RotateCcw, Search } from 'lucide-react'
 import { useAuth } from '@/features/auth'
 import { useResource } from '@/hooks/useResource'
 import { libraryLabel, libraryTargetForWorkspace, visibleWorkspaceLibraries, type LibraryDirectory, type LibraryScope } from '../model/problemLibraries'
+import { getPublishStatusPresentation, getVisibilityPresentation } from '../model/problemVisibilityPresentation'
 import { ProblemTransferCenter } from './ProblemTransferCenter'
 import { problemManagementHref } from '../model/problemManagementRouting'
 import { OJ_PLATFORMS, ojPlatformDisplayName } from '@/lib/oj-platforms'
@@ -39,6 +40,8 @@ interface Problem {
   difficulty?: string | null
   platforms?: string[]
   status: 'draft' | 'active' | 'published' | 'archived'
+  visibility?: 'public' | 'private'
+  libraryScope?: 'platform' | 'organization' | 'personal'
   ownerId: string
   ownerName: string
   createdAt: string
@@ -62,14 +65,17 @@ const statusOptions = [
   { value: '', label: '全部状态' },
   { value: 'draft', label: '草稿' },
   { value: 'published', label: '已发布' },
-  { value: 'archived', label: '已停用' },
+  { value: 'archived', label: '已归档' },
 ]
 
-const statusBadge = (status: Problem['status']) => {
-  if (status === 'active') return <StatusBadge variant="success">已启用</StatusBadge>
-  if (status === 'published') return <StatusBadge variant="success">已发布</StatusBadge>
-  if (status === 'archived') return <StatusBadge variant="neutral">已停用</StatusBadge>
-  return <StatusBadge variant="warning">草稿</StatusBadge>
+const statusBadge = (status: Problem['status'], scope: LibraryScope) => {
+  const info = getPublishStatusPresentation(status, scope)
+  return <StatusBadge variant={info.variant}>{info.text}</StatusBadge>
+}
+
+const visibilityBadge = (problem: Problem, fallbackScope: LibraryScope) => {
+  const info = getVisibilityPresentation(problem.visibility, problem.status, problem.libraryScope || fallbackScope)
+  return <StatusBadge variant={info.variant}>{info.text}</StatusBadge>
 }
 
 const difficultyBadge = (difficulty?: string | null) => {
@@ -98,7 +104,8 @@ export function ProblemList({ role }: ProblemListProps) {
   const platform = searchParams.get('platform') || ''
   const judgeReadiness = searchParams.get('judgeReadiness') || ''
   const parsedKeyword = parseProblemSearchInput(keyword)
-  const status = library !== 'platform' ? searchParams.get('status') || '' : ''
+  const status = (library !== 'platform' || role === 'admin') ? searchParams.get('status') || '' : ''
+  const visibility = (library === 'platform' && role === 'admin') ? searchParams.get('visibility') || '' : ''
   const ownerId = library === 'organization' ? searchParams.get('ownerId') || '' : ''
   const [searchInput, setSearchInput] = useState(keyword)
   const pathPrefix = organizationId ? `/org/${organizationId}` : role === 'admin' ? '/platform-admin' : '/personal'
@@ -110,6 +117,7 @@ export function ProblemList({ role }: ProblemListProps) {
   if (keyword) query.set('keyword', keyword)
   if (platform) query.set('platform', platform)
   if (status) query.set('status', status)
+  if (visibility) query.set('visibility', visibility)
   if (ownerId) query.set('ownerId', ownerId)
   if (role === 'admin' && judgeReadiness) query.set('judgeReadiness', judgeReadiness)
   for (const key of [...tagFilterKeys, ...difficultyFilterKeys]) {
@@ -156,6 +164,7 @@ export function ProblemList({ role }: ProblemListProps) {
       library: nextLibrary, view: null,
       platform: null,
       status: null,
+      visibility: null,
       ownerId: null,
       judgeReadiness: null,
       page: null,
@@ -164,7 +173,7 @@ export function ProblemList({ role }: ProblemListProps) {
 
   const resetFilters = () => {
     setSearchInput('')
-    navigate({ keyword: null, platform: null, status: null, ownerId: null, judgeReadiness: null, page: null, includeDescendants: null, ...Object.fromEntries([...tagFilterKeys, ...difficultyFilterKeys].map(key => [key, null])) })
+    navigate({ keyword: null, platform: null, status: null, visibility: null, ownerId: null, judgeReadiness: null, page: null, includeDescendants: null, ...Object.fromEntries([...tagFilterKeys, ...difficultyFilterKeys].map(key => [key, null])) })
   }
 
   return (
@@ -190,9 +199,16 @@ export function ProblemList({ role }: ProblemListProps) {
               {OJ_PLATFORMS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
             </Select>
           )}
-          {library !== 'platform' && (
-            <Select className={[(styles.search), collisionStyles.u2].filter(Boolean).join(' ')}  aria-label="题目状态" value={status} onChange={event => navigate({ status: event.target.value || null, page: null })}>
+          {(library !== 'platform' || role === 'admin') && (
+            <Select className={[(styles.search), collisionStyles.u2].filter(Boolean).join(' ')} aria-label="发布状态" value={status} onChange={event => navigate({ status: event.target.value || null, page: null })}>
               {statusOptions.map(option => option.value === 'published' && library === 'personal' ? { value: 'active', label: '已启用' } : option).map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </Select>
+          )}
+          {role === 'admin' && library === 'platform' && (
+            <Select className={styles.search} aria-label="可见范围" value={visibility} onChange={event => navigate({ visibility: event.target.value || null, page: null })}>
+              <option value="">全部可见范围</option>
+              <option value="public">公开题库</option>
+              <option value="private">仅授权使用</option>
             </Select>
           )}
           {library === 'organization' && creators.data && creators.data.length > 0 && (
@@ -220,7 +236,7 @@ export function ProblemList({ role }: ProblemListProps) {
           />
         </ToolbarGroup>
         <ToolbarGroup>
-          {(keyword || platform || status || ownerId || judgeReadiness || [...tagFilterKeys, ...difficultyFilterKeys].some(key => searchParams.has(key))) && <Button variant="secondary" icon={<RotateCcw size={16} />} onClick={resetFilters}>重置</Button>}
+          {(keyword || platform || status || visibility || ownerId || judgeReadiness || [...tagFilterKeys, ...difficultyFilterKeys].some(key => searchParams.has(key))) && <Button variant="secondary" icon={<RotateCcw size={16} />} onClick={resetFilters}>重置</Button>}
           <Button icon={<Search size={16} />} onClick={() => navigate({ keyword: searchInput.trim() || null, page: null })}>搜索</Button>
         </ToolbarGroup>
       </Toolbar>
@@ -261,10 +277,15 @@ export function ProblemList({ role }: ProblemListProps) {
                 : null,
           }] : []),
           { key: 'title', label: '标题' },
-          ...(library !== 'platform' ? [
-            { key: 'status', label: '状态', width: '100px', render: (problem: Problem) => statusBadge(problem.status) },
-            ...(library === 'organization' ? [{ key: 'ownerName', label: '创建人', width: '140px' }] : []),
-            ...(library === 'organization' ? [{ key: 'publishedAt', label: '发布时间', width: '150px', render: (problem: Problem) => problem.publishedAt ? new Date(problem.publishedAt).toLocaleDateString('zh-CN') : '-' }] : []),
+          ...((library !== 'platform' || role === 'admin') ? [
+            { key: 'status', label: '发布状态', width: '110px', render: (problem: Problem) => statusBadge(problem.status, library) },
+          ] : []),
+          ...((library !== 'platform' || role === 'admin' || role === 'teacher') ? [
+            { key: 'visibility', label: '可见范围', width: '130px', render: (problem: Problem) => visibilityBadge(problem, library) },
+          ] : []),
+          ...(library === 'organization' ? [
+            { key: 'ownerName', label: '创建人', width: '140px' },
+            { key: 'publishedAt', label: '发布时间', width: '150px', render: (problem: Problem) => problem.publishedAt ? new Date(problem.publishedAt).toLocaleDateString('zh-CN') : '-' },
           ] : []),
           { key: 'difficulty', label: '难度', width: '160px', render: problem => difficultyBadge(problem.difficulty) },
         ]}
