@@ -14,6 +14,17 @@ import logger from '../../lib/logger'
 const ACTIVE_STATUSES = ['SUBMITTED', 'REVIEWING', 'NEEDS_WORK', 'QUALIFYING'] as const
 const ADMISSION_STATUSES = ['NOT_APPLIED', 'SUBMITTED', 'REVIEWING', 'NEEDS_WORK', 'QUALIFYING', 'APPROVED', 'REJECTED', 'WITHDRAWN'] as const
 
+export const ADMISSION_STATUS_LABELS: Record<string, string> = {
+  NOT_APPLIED: '未申请',
+  SUBMITTED: '待审核',
+  REVIEWING: '审核中',
+  NEEDS_WORK: '待修改',
+  QUALIFYING: '资格检查中',
+  APPROVED: '已通过',
+  REJECTED: '已拒绝',
+  WITHDRAWN: '已撤回',
+}
+
 type AdmissionStatus = typeof ADMISSION_STATUSES[number]
 export class PlatformAdmissionError extends Error {
   constructor(public readonly statusCode: number, public readonly code: string, message: string, public readonly data?: unknown) { super(message) }
@@ -45,7 +56,7 @@ function assertRevision(row: any, expectedRevision?: number) {
   if (expectedRevision === undefined) fail(428, 'PLATFORM_ADMISSION_VERSION_REQUIRED', '请先刷新收录申请，再执行操作')
   if (expectedRevision !== row.revision) fail(409, 'PLATFORM_ADMISSION_STALE', '申请已被其他人修改，请刷新后重试')
 }
-function assertStatus(row: any, statuses: readonly AdmissionStatus[]) { if (!statuses.includes(row.status as AdmissionStatus)) fail(409, 'PLATFORM_ADMISSION_INVALID_STATE', `当前状态 ${row.status} 不允许执行该操作`) }
+function assertStatus(row: any, statuses: readonly AdmissionStatus[]) { if (!statuses.includes(row.status as AdmissionStatus)) fail(409, 'PLATFORM_ADMISSION_INVALID_STATE', `当前状态（${ADMISSION_STATUS_LABELS[row.status] || row.status}）不允许执行该操作`) }
 
 async function transition(row: { id: string; revision: number; status: string }, user: JwtPayload, action: string, data: Prisma.PlatformProblemAdmissionUncheckedUpdateManyInput) {
   const result = await prisma.$transaction(async tx => {
@@ -139,11 +150,11 @@ export async function reviewPlatformAdmission(user: JwtPayload, id: string, inpu
 export async function qualifyPlatformAdmission(user: JwtPayload, id: string, expectedRevision?: number) {
   requirePlatformManager(user)
   const row = await loadAdmission(id); assertRevision(row, expectedRevision); assertStatus(row, ['REVIEWING', 'QUALIFYING'])
-  if (!row.Candidate) fail(409, 'PLATFORM_ADMISSION_SNAPSHOT_REQUIRED', '该旧申请没有完整冻结资产，请撤回后重新申请')
-  const claimed = await transition(row, user, 'preparing', { status: 'QUALIFYING', reviewNote: '正在准备独立候选资产' })
+  if (!row.Candidate) fail(409, 'PLATFORM_ADMISSION_SNAPSHOT_REQUIRED', '该申请缺少完整数据记录，请撤回后重新申请')
+  const claimed = await transition(row, user, 'preparing', { status: 'QUALIFYING', reviewNote: '正在准备独立候选题' })
   let candidate
   try { candidate = await prepareAdmissionCandidate(user, id) }
-  catch { fail(409, 'PLATFORM_ADMISSION_COPY_PENDING', '候选资产未完成交付，已保留检查点；请在候选题检查程序、数据和节点状态后重试') }
+  catch { fail(409, 'PLATFORM_ADMISSION_COPY_PENDING', '候选题数据准备尚未完成，请在候选题检查程序、数据和评测节点状态后重试') }
   const targetId = candidate.targetProblemId
   const readiness = targetId ? await getLocalJudgeReadiness(targetId) : null
   const evaluator = targetId ? await collectPlatformEvaluatorChecks(targetId) : null
@@ -153,9 +164,9 @@ export async function qualifyPlatformAdmission(user: JwtPayload, id: string, exp
   const evidenceReady = Boolean(row.requestReason?.trim() || (row.evidence && typeof row.evidence === 'object' && Object.keys(row.evidence as Record<string, unknown>).length))
   const checks = [
     { code: 'INDEPENDENT_CANDIDATE', passed: Boolean(targetId), message: targetId ? '已创建独立平台候选题' : '独立候选题尚未创建' },
-    { code: 'ASSETS_DELIVERED', passed: candidate.stage === 'awaiting_target_qualification', message: candidate.stage === 'awaiting_target_qualification' ? '资产复制和正式图切换已完成' : '请在候选题完成程序验证、审核和数据交付，再继续检查' },
+    { code: 'ASSETS_DELIVERED', passed: candidate.stage === 'awaiting_target_qualification', message: candidate.stage === 'awaiting_target_qualification' ? '题目内容与测试数据准备已完成' : '请在候选题完成程序验证、审核和数据准备后继续检查' },
     { code: 'SOURCE_EVIDENCE', passed: evidenceReady, message: evidenceReady ? '已提供来源或授权说明' : '请补充来源或授权说明' },
-    { code: 'LOCAL_JUDGE_READY', passed: Boolean(readiness?.ready && !readiness.pending), message: readiness?.ready ? '目标题物理评测数据已核验' : '目标题评测数据尚未就绪' },
+    { code: 'LOCAL_JUDGE_READY', passed: Boolean(readiness?.ready && !readiness.pending), message: readiness?.ready ? '目标题评测数据已就绪' : '目标题评测数据尚未就绪' },
     ...(evaluator?.checks || []),
     { code: 'TARGET_QUALIFIED', passed: targetQualified, message: targetQualified ? '目标题已通过发布前质量检查' : '请在独立候选题完成发布前质量检查' },
   ]
@@ -174,10 +185,10 @@ export async function approvePlatformAdmission(user: JwtPayload, id: string, exp
   const snapshot = row.snapshot as Record<string, any> | null
   const targetId = row.Candidate?.targetProblemId
   if (!targetId || row.Candidate?.stage !== 'awaiting_target_qualification' || !snapshot?.checks?.length || snapshot.checks.some((check: any) => check.passed !== true)) {
-    fail(409, 'PLATFORM_ADMISSION_NOT_QUALIFIED', '独立候选题尚未完成全部资产交付和资格检查')
+    fail(409, 'PLATFORM_ADMISSION_NOT_QUALIFIED', '独立候选题尚未完成数据准备和资格检查')
   }
   const readiness = await getLocalJudgeReadiness(targetId)
-  if (!readiness.ready || readiness.pending) fail(409, 'PLATFORM_ADMISSION_NOT_QUALIFIED', '目标题物理评测数据尚未就绪')
+  if (!readiness.ready || readiness.pending) fail(409, 'PLATFORM_ADMISSION_NOT_QUALIFIED', '目标题评测数据尚未就绪')
   const updated = await prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT id FROM "Problem" WHERE id = ${targetId} FOR UPDATE`
     try { await assertPlatformPublication(tx, targetId) } catch (error) {
@@ -185,7 +196,7 @@ export async function approvePlatformAdmission(user: JwtPayload, id: string, exp
       throw error
     }
     const changed = await tx.platformProblemAdmission.updateMany({ where: { id, revision: row.revision, status: 'QUALIFYING' },
-      data: { status: 'APPROVED', revision: { increment: 1 }, approvedProblemId: targetId, reviewedById: user.userId, reviewedAt: new Date(), reviewNote: '独立平台题已完成交付和资格核验' } })
+      data: { status: 'APPROVED', revision: { increment: 1 }, approvedProblemId: targetId, reviewedById: user.userId, reviewedAt: new Date(), reviewNote: '独立平台题已完成准备和资格核验' } })
     if (changed.count !== 1) fail(409, 'PLATFORM_ADMISSION_STALE', '申请已被其他人修改，请刷新后重试')
     await tx.platformAuditLog.create({ data: { action: 'platform_admission_approved', targetType: 'PlatformProblemAdmission', targetId: id,
       metadata: { actorUserId: user.userId, targetProblemId: targetId, snapshotHash: row.Candidate!.snapshotHash, previousRevision: row.revision } } })
@@ -198,5 +209,5 @@ export async function withdrawPlatformAdmission(user: JwtPayload, id: string, ex
   const row = await loadAdmission(id); await assertApplicantAccess(user, row); assertRevision(row, expectedRevision)
   if (row.applicantUserId !== user.userId) fail(403, 'PLATFORM_ADMISSION_APPLICANT_REQUIRED', '只有申请人可以撤回申请')
   assertStatus(row, ACTIVE_STATUSES)
-  return serialize(await transition(row, user, 'withdrawn', { status: 'WITHDRAWN', reviewNote: '申请人已撤回；冻结资产不再用于收录' }))
+  return serialize(await transition(row, user, 'withdrawn', { status: 'WITHDRAWN', reviewNote: '申请人已撤回申请' }))
 }

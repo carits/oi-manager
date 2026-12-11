@@ -146,6 +146,6 @@ export function ProblemFormalDataPanel({ problemId, active, onTechnicalRows }: {
       {snapshot?.evidence?.warnings?.map((issue, index) => <p key={index}>{qualityIssueMessage(issue.code)}</p>)}
       <div className={styles.actions}><Button variant="outline" disabled={busy || Boolean(unknownId) || !['captured', 'validation_failed'].includes(selected.status) || Boolean(evaluation && ['QUEUED', 'RUNNING'].includes(evaluation.status))} onClick={check}>检查本次数据</Button><Button variant="primary" disabled={busy || Boolean(unknownId) || !ready} onClick={() => setConfirm(true)}>更新正式数据</Button></div>
     </>}
-    <ConfirmDialog isOpen={confirm} onClose={() => setConfirm(false)} onConfirm={apply} title="更新正式评测数据？" message="仅采用本次捕获且检查通过的数据。正在进行的评测会完成后再安全写入，不会混入后续修改。" confirmText="确认更新" loading={busy} />
+    <ConfirmDialog isOpen={confirm} onClose={() => setConfirm(false)} onConfirm={apply} title="更新正式评测数据？" message="仅采用本次锁定且检查通过的数据；正在进行的评测完成后生效。" confirmText="确认更新" loading={busy} />
   </section>
 }

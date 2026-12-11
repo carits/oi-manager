@@ -499,7 +499,7 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
       <div className={unifiedStyles.u1}>
         <div role="alert">
           <strong>{problemError || '题目不存在或当前账号无权访问'}</strong>
-          <p>如果这是临时网络问题，可以重新加载；不会把加载失败误判为题目被删除。</p>
+          <p>如遇网络异常，请点击重新加载重试。</p>
           <Button variant="secondary" onClick={() => void fetchProblem()}>重新加载</Button>
         </div>
       </div>
@@ -877,11 +877,6 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
                     >
                       {aiLoading === 'format' ? '格式化中...' : alreadyFormatted ? '✨ 已格式化' : '✨ 格式化'}
                     </Button>
-                    {alreadyFormatted && (
-                      <div className={unifiedStyles.u51}>
-                        该版本已格式化
-                      </div>
-                    )}
                   </>
                 )
               })()}
@@ -930,7 +925,6 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
         isOpen={submitOpen}
         onClose={() => setSubmitOpen(false)}
         title={`提交代码 · ${ojPlatformDisplayName(problem.platform)} ${problem.problemId}`}
-        description="代码会使用本站当前正式数据评测；失败时草稿仍会保留。"
         language={submitLanguage}
         languageOptions={languageChoices.languageOptions}
         languageMessage={languageChoices.languageMessage}

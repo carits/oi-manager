@@ -37,7 +37,7 @@ export default function TeamContestList({ teamId, schoolId, organizationId, base
   return <div className={styles.panel}>
     {resource.state.state === 'error' && <LoadError compact message={resource.state.error.userMessage} requestId={resource.state.error.requestId} onRetry={resource.retry} />}
     <div className={styles.toolbar}><div className={styles.summary}><strong>{label}安排</strong><span>共 {contests.length} 场</span>{ongoingCount > 0 && <span className={styles.liveCount}>进行中 {ongoingCount}</span>}</div>{isAdmin && <div className={styles.createButton}><Button onClick={() => setShowCreateModal(true)}>创建{label}</Button></div>}</div>
-    {ordered.length === 0 ? <div className={styles.empty}><strong>暂无{label}</strong><span>{isAdmin ? '可通过右上角创建新的' + label : '当前没有可参与的' + label}</span></div> : <div className={activityStyles.list}>{ordered.map(contest => {
+    {ordered.length === 0 ? <div className={styles.empty}><strong>暂无{label}</strong></div> : <div className={activityStyles.list}>{ordered.map(contest => {
       const href = mode === 'contest'
         ? basePath + '/' + contest.id
         : basePath + '/' + teamId + '/' + detailPath + '/' + contest.id

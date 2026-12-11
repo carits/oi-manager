@@ -65,12 +65,14 @@ export function OrganizationBrandingFields({ avatarFileId, logoFileId, bannerFil
   }
   return <fieldset className={styles.fields}>
     <legend>组织品牌</legend>
-    <p>选择图片后可调整位置、缩放并预览；确认后上传。头像用正方形，横向 LOGO 可裁切或完整留白。</p>
-    <p>支持 JPG、PNG、静态 WebP；原图不超过 20 MB。头像边长至少 128 像素；横向 LOGO 宽度至少 128、高度至少 64 像素；宽、高均不超过 4096 像素。处理后的图片不超过 4 MB。</p>
+    <details className={styles.details}>
+      <summary>支持 JPG、PNG、静态 WebP（≤ 20 MB）</summary>
+      <p>头像边长至少 128 像素；横向 LOGO 宽度至少 128、高度至少 64 像素；宽、高均不超过 4096 像素。处理后的图片不超过 4 MB。</p>
+    </details>
     <div className={styles.grid}>
       <div className={styles.field}>
         <strong>{avatarUrl ? '更换头像' : '上传头像'}</strong>
-        <span>用于工作区和组织卡片；输出为 512×512。</span>
+        <span>用于工作区和组织卡片</span>
         {(previews.avatar || avatarUrl) && <img className={styles.avatar} src={previews.avatar || avatarUrl || ''} alt="组织头像预览" />}
         <Button type="button" variant="secondary" onClick={() => avatarInput.current?.click()}>选择头像图片</Button>
         <Input ref={avatarInput} hidden aria-label="头像图片文件" type="file" accept="image/jpeg,image/png,image/webp" onChange={event => {
@@ -81,7 +83,7 @@ export function OrganizationBrandingFields({ avatarFileId, logoFileId, bannerFil
       </div>
       <div className={styles.field}>
         <strong>{logoUrl ? '更换横向 LOGO' : '上传横向 LOGO'}</strong>
-        <span>用于组织专属入口和导航；默认完整保留原图；画布比例可在 1.8:1～8:1 内自由调整，也可拖动裁切。</span>
+        <span>用于组织专属入口和导航</span>
         {(previews.logo || logoUrl) && <img className={styles.logo} src={previews.logo || logoUrl || ''} alt="横向 LOGO 预览" />}
         <Button type="button" variant="secondary" onClick={() => logoInput.current?.click()}>选择横向 LOGO 图片</Button>
         <Input ref={logoInput} hidden aria-label="横向 LOGO 图片文件" type="file" accept="image/jpeg,image/png,image/webp" onChange={event => {
@@ -92,7 +94,7 @@ export function OrganizationBrandingFields({ avatarFileId, logoFileId, bannerFil
       </div>
       {enableBanner && <div className={styles.field}>
         <strong>{bannerUrl ? '更换横向横幅' : '上传横向横幅'}</strong>
-        <span>用于组织首页横幅；支持 1.8:1～8:1 比例，超出范围会提示调整。</span>
+        <span>用于组织首页横幅</span>
         {(previews.banner || bannerUrl) && <img className={styles.logo} src={previews.banner || bannerUrl || ''} alt="横向横幅预览" />}
         <Button type="button" variant="secondary" onClick={() => bannerInput.current?.click()}>选择横向横幅图片</Button>
         <Input ref={bannerInput} hidden aria-label="横向横幅图片文件" type="file" accept="image/jpeg,image/png,image/webp" onChange={event => {

@@ -1052,8 +1052,13 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
         <div data-management-focus="import" hidden={activeTab !== 'testdata'}>
           {dataStatus && <section aria-label="本地评测状态" className={unifiedStyles.settingsCard}>
             <div className={unifiedStyles.sectionHeading}>本地评测</div>
-            <p role="status">{dataStatusStale ? '状态待确认' : ({ ready: '可评测', unconfigured: '未配置', incomplete: '待完善', checking: '检查中', unavailable: '暂不可用', error: '数据异常', unknown: '状态待确认' } as Record<string, string>)[dataStatus.local.state]} · {dataStatusStale ? '最近一次状态读取失败，请重新读取' : dataStatus.local.message}</p>
-            {dataStatus.local.activeSummary && <p className={unifiedStyles.u5}>正式测试点 {dataStatus.local.activeSummary.formalCaseCount} 组 · 样例 {dataStatus.local.activeSummary.sampleCount} 组</p>}
+            <p role="status">
+              {dataStatusStale
+                ? '状态待确认 · 最近一次状态读取失败，请重新读取'
+                : dataStatus.local.state === 'ready'
+                  ? '可评测'
+                  : `${({ ready: '可评测', unconfigured: '未配置', incomplete: '待完善', checking: '检查中', unavailable: '暂不可用', error: '数据异常', unknown: '状态待确认' } as Record<string, string>)[dataStatus.local.state]}${dataStatus.local.message ? ` · ${dataStatus.local.message}` : ''}`}
+            </p>
             {dataStatus.update && <p className={unifiedStyles.u5}>本次更新：{dataStatus.update.message}；当前正式数据{dataStatus.update.currentDataUnaffected ? '未改变' : '已更新'}</p>}
           </section>}
           {uploadAttempt && <section aria-label="待上传文件">
@@ -1104,7 +1109,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
         }}
         title="确认导入并启用数据？"
         message={pendingImport
-          ? `当前${pendingImport.kind === 'sample' ? '样例' : '正式'}数据 ${pendingImport.currentPairCount} 组；本次识别 ${pendingImport.pairCount} 组，共 ${pendingImport.files.length} 个文件。${pendingImport.duplicatePairCount !== undefined ? `其中重复 ${pendingImport.duplicatePairCount} 组，预计新增 ${Math.max(0, pendingImport.pairCount - pendingImport.duplicatePairCount)} 组。` : '重复内容将由服务端按摘要自动识别。'}${pendingImport.issueCount ? `另有 ${pendingImport.issueCount} 项无法自动配对，确认后会拒绝本批，不会改变当前正式数据。` : '系统会自动校验并启用；历史提交不会重评。'}`
+          ? `当前${pendingImport.kind === 'sample' ? '样例' : '正式'}数据 ${pendingImport.currentPairCount} 组；本次识别 ${pendingImport.pairCount} 组，共 ${pendingImport.files.length} 个文件。${pendingImport.duplicatePairCount !== undefined ? `其中重复 ${pendingImport.duplicatePairCount} 组，预计新增 ${Math.max(0, pendingImport.pairCount - pendingImport.duplicatePairCount)} 组。` : '重复内容将自动去重。'}${pendingImport.issueCount ? `另有 ${pendingImport.issueCount} 项无法自动配对，确认后会拒绝本批，不会改变当前正式数据。` : '系统会自动校验并启用；历史提交不会重评。'}`
           : ''}
         confirmText={uploading ? '处理中…' : '导入并启用'}
         loading={uploading}
@@ -1123,7 +1128,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
         onClose={() => { if (!transitioningMode) setPendingJudgeMode(null) }}
         onConfirm={confirmModeTransition}
         title={`切换为 ${pendingJudgeMode?.toUpperCase() || ''} 评测模式？`}
-        message="模式切换会创建新的不可变正式测试版本，并自动关闭 Hack。已固定旧版本的比赛、训练和作业不会变化；切换后需要重新确认 Hack 配置。"
+        message="切换赛制会生成新版本正式测试数据并自动关闭反例贡献；已有比赛、训练和作业不受影响，切换后需重新确认配置。"
         confirmText={transitioningMode ? '更新中…' : '确认更新'}
         danger
       />

@@ -437,7 +437,7 @@ function AddAccountModal({ isOpen, onClose, onSuccess }: {
           <Input
             value={username}
             onChange={e => setUsername(e.target.value)}
-            placeholder="平台上的用户名"
+            placeholder="请输入用户名"
             className={unifiedStyles.u32}
           />
         </div>
@@ -474,7 +474,7 @@ function AddAccountModal({ isOpen, onClose, onSuccess }: {
               type="password"
               value={password}
               onChange={e => setPassword(e.target.value)}
-              placeholder="平台登录密码（AES 加密存储）"
+              placeholder="请输入平台登录密码（加密保存）"
               className={unifiedStyles.u32}
             />
           </div>
@@ -533,7 +533,7 @@ const CONFIG_FIELDS: Array<{ group: string; fields: ConfigField[] }> = [
     { key: 'maxWaitDurationMinutes', label: '最长等待时长', type: 'number' as const, unit: '分钟' },
   ]},
   { group: '封禁保护', fields: [
-    { key: 'rateLimitThreshold', label: '403/429 连续阈值', type: 'number' as const },
+    { key: 'rateLimitThreshold', label: '连续访问受限阈值', type: 'number' as const },
     { key: 'banSuspicionCooldownHours', label: '封禁怀疑冷却时间', type: 'number' as const, unit: '小时' },
     { key: 'autoVerifyIntervalMinutes', label: '自动验证时间', type: 'number' as const, unit: '分钟' },
   ]},

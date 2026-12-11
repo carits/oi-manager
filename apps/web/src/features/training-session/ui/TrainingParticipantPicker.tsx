@@ -160,13 +160,11 @@ export function TrainingParticipantPicker({
           </Button>
         </div>
       })}</div>
-      <p className={`${styles.muted} ${compact ? styles.compactHint : ''}`}>点击团队卡片会把团队成员加入当前组；下方搜索可继续补充单个学生。</p>
     </div>}
 
     <label className={styles.field}>搜索学生<div className={styles.searchField}><Search size={16} /><Input value={query} disabled={!candidateScopeReady || readOnly} placeholder={candidateScopeReady ? '输入姓名或用户名' : '请先选择训练团队'} maxLength={100} onChange={event => setQuery(event.target.value)} /></div></label>
-    <div className={styles.stageCandidateList}>
+    {(!candidateScopeReady || Boolean(query.trim())) && <div className={styles.stageCandidateList}>
       {!candidateScopeReady ? <p className={styles.muted}>请先选择训练团队，再添加学生。</p>
-        : !query.trim() ? <p className={`${styles.muted} ${compact ? styles.compactHint : ''}`}>输入姓名或用户名后显示匹配学生。</p>
         : loadingCandidates ? <p className={styles.muted}>正在搜索学生…</p>
           : displayedCandidates.length ? displayedCandidates.map(candidate => {
             const state = getCandidateState?.(candidate) || {
@@ -182,6 +180,6 @@ export function TrainingParticipantPicker({
             </div>
           }) : <p className={styles.muted}>没有匹配的学生。</p>}
       {!loadingCandidates && candidates.length > candidateDisplayLimit && <Button type="button" size="sm" variant="ghost" onClick={() => setCandidateDisplayLimit(limit => limit + ROSTER_RENDER_BATCH)}>显示更多学生（剩余 {candidates.length - candidateDisplayLimit} 人）</Button>}
-    </div>
+    </div>}
   </div>
 }

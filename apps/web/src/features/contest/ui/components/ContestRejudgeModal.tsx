@@ -83,9 +83,9 @@ export function ContestRejudgeModal({
   }, [isOpen, ready, scope, problemId, userId, contestId])
 
   const scopeCards = useMemo(() => [
-    { value: 'all' as const, icon: ClipboardList, title: '全部比赛', meta: '全部用户 · 全部题目', description: '重新评测本场比赛中的所有本地提交' },
-    { value: 'problem' as const, icon: ListChecks, title: '指定题目', meta: '全部用户 · 一个题目', description: '只重新评测所选题目的提交' },
-    { value: 'user_problem' as const, icon: UserRound, title: '指定用户 + 题目', meta: '一个用户 · 一个题目', description: '只重新评测指定用户在指定题目上的提交' },
+    { value: 'all' as const, icon: ClipboardList, title: '全部比赛', meta: '全部用户 · 全部题目' },
+    { value: 'problem' as const, icon: ListChecks, title: '指定题目', meta: '全部用户 · 一个题目' },
+    { value: 'user_problem' as const, icon: UserRound, title: '指定用户 + 题目', meta: '一个用户 · 一个题目' },
   ], [])
 
   const submit = async () => {
@@ -118,14 +118,13 @@ export function ContestRejudgeModal({
     }>
       <div className={styles.content}>
         <div className={styles.context}><span className={styles.contextLabel}>当前比赛</span><strong>{trainingTitle}</strong></div>
-        <p className={styles.lead}>选择要重新运行的提交范围。排队中和评测中的提交不会重复加入队列。</p>
 
         <div className={styles.scopeGrid} role="radiogroup" aria-label="重测范围">
           {scopeCards.map(card => {
             const Icon = card.icon
             const selected = scope === card.value
             return <Button variant="ghost" key={card.value} type="button" role="radio" aria-checked={selected} className={`${styles.scopeCard} ${selected ? styles.scopeCardSelected : ''}`} onClick={() => { setScope(card.value); if (card.value !== 'user_problem') setUserId('') }}>
-              <span className={styles.scopeIcon}><Icon size={19} /></span><span className={styles.scopeCopy}><strong>{card.title}</strong><small>{card.meta}</small><span>{card.description}</span></span>{selected && <span className={styles.check}><Check size={15} /></span>}
+              <span className={styles.scopeIcon}><Icon size={19} /></span><span className={styles.scopeCopy}><strong>{card.title}</strong><small>{card.meta}</small></span>{selected && <span className={styles.check}><Check size={15} /></span>}
             </Button>
           })}
         </div>

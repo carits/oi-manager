@@ -76,7 +76,7 @@ export default function CampusManagementPage() {
     { value: 'wallet', label: terms.organization + '资产' },
   ]
   return <PageFrame>
-    <PageHeader title={terms.organizationManagement} description={'管理成员、加入方式、' + terms.organization + '品牌和资产；' + terms.learner + '管理保留在左侧独立入口。'} />
+    <PageHeader title={terms.organizationManagement} />
     <Tabs label={terms.organizationManagement + "分区"} value={activeTab} onChange={setTab} items={items} />
     {countError && <LoadError compact message={`待处理数量可能不是最新：${countError}`} onRetry={() => setRefreshVersion(value => value + 1)} />}
     <div className={styles.content}>

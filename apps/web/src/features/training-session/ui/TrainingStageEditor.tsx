@@ -209,7 +209,7 @@ export function TrainingStageEditor(props: Props) {
       </section>
 
       <section className={styles.setupSection}>
-        <div><h3>本阶段可见性</h3><p>选择“继承训练设置”即可跟随训练默认值，单独选择后只影响本阶段。</p></div>
+        <div><h3>本阶段可见性</h3></div>
         <div className={styles.settingsGrid}>
           <label className={styles.field}>题目来源显示<Select disabled={readOnly} value={visibility.problemIdVisible === null ? 'inherit' : visibility.problemIdVisible ? 'always' : 'after'} onChange={event => onVisibilityChange({ ...visibility, problemIdVisible: event.target.value === 'inherit' ? null : event.target.value === 'always' })}><option value="inherit">继承训练设置</option><option value="always">始终显示</option><option value="after">阶段结束后显示</option></Select></label>
           <label className={styles.field}>题解显示<Select disabled={readOnly} value={visibility.solutionReleasePolicy === null ? 'inherit' : visibility.solutionReleasePolicy} onChange={event => onVisibilityChange({ ...visibility, solutionReleasePolicy: event.target.value === 'inherit' ? null : event.target.value as TrainingStageVisibility['solutionReleasePolicy'] })}><option value="inherit">继承训练设置</option><option value="NEVER">不开放</option><option value="AFTER_STAGE">阶段结束后显示</option><option value="ALWAYS">始终显示</option></Select></label>
@@ -300,7 +300,7 @@ export function TrainingStageEditor(props: Props) {
       </section>
 
       {activeGroup && <section className={styles.setupSection + ' ' + styles.problemSetupSection}>
-        <div><h3>{activeGroup.name}题目</h3><p>题序和别名只属于当前分组，切换分组不会覆盖其他组。</p></div>
+        <div><h3>{activeGroup.name}题目</h3></div>
         {readOnly ? <div role="tabpanel" aria-label={activeGroup.name + '题目'} className={styles.stageReadOnlyProblems}>
           {referencesForTrainingGroup(activeGroup, catalog).map((reference, index) => <div key={reference.problem.id}><span>{index + 1}</span><span className={styles.stageReadOnlyProblemContent}>{reference.alias ? <><strong>{reference.alias}</strong><ProblemReferenceLink problem={reference.problem} showIdentity={false} /></> : <ProblemReferenceLink problem={reference.problem} showIdentity={false} />}</span></div>)}
           {!activeGroup.problemIds.length && <p className={styles.muted}>本组没有保存的题目。</p>}

@@ -173,7 +173,7 @@ async function requireProblem(user: JwtPayload, problemId: number) {
 
 async function resolveTargetTestSet(problemId: number) {
   const slot = await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId, slot: 'STABLE' } } })
-  if (!slot) fail(409, 'SOLUTION_TEST_SET_REQUIRED', '题目尚无可用于验证的 Stable 数据')
+  if (!slot) fail(409, 'SOLUTION_TEST_SET_REQUIRED', '题目尚无可用于验证的正式测试数据')
   return slot
 }
 
@@ -231,7 +231,7 @@ async function assertSubmissionEligibility(user: JwtPayload, contribution: { pro
     userId: user.userId, problemInternalId: String(contribution.problemId),
     CurrentJudgeRun: { is: { status: 'FINALIZED', testSetSlot: 'STABLE', result: 'accepted', score: { gte: 100 } } },
   }, select: { id: true } })
-  if (!solved) fail(403, 'SOLUTION_AUTHOR_NOT_QUALIFIED', '完整题解投稿者需要先在 Stable 数据上 AC，或由教师/题目管理员投稿')
+  if (!solved) fail(403, 'SOLUTION_AUTHOR_NOT_QUALIFIED', '需要先通过本题后才能投稿完整题解，或由教师/题目管理员投稿')
 }
 
 async function createSnapshot(user: JwtPayload, contributionId: number, resubmit: boolean) {
@@ -279,7 +279,7 @@ async function queueVerification(contributionRevisionId: number) {
       prisma.solutionVerification.create({ data: {
         contributionRevisionId: revision.id, verifiedTestSetSlot: 'STABLE',
         verifiedTestSetGraphHash: revision.targetTestSetGraphHash, status: 'INFRA_ERROR',
-        errorMessage: 'Stable 数据已变化，请重新送审以使用当前数据', completedAt: new Date(),
+        errorMessage: '正式测试数据已变化，请重新送审以使用当前数据', completedAt: new Date(),
       } }),
       prisma.solutionContribution.update({ where: { id: revision.contributionId }, data: { status: 'NEEDS_REVISION' } }),
     ])

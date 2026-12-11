@@ -26,7 +26,6 @@ export function AssignmentProblemCatalog({ problems, onOpen, renderStatus, rende
       score: renderScore?.(problem, index),
     }))}
     heading="题目列表"
-    subtitle="按作业顺序排列"
     statusHeading={statusHeading}
     resultHeading={resultHeading}
     showStatus={Boolean(renderStatus)}

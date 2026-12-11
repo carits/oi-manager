@@ -128,7 +128,7 @@ export function MetricRankingWorkspace({ scope, metric }: MetricRankingWorkspace
           )}
           {metric === 'rating' && (
             <label className={styles.selectField}>
-              <span className="sr-only">选择 Rating Track</span>
+              <span className="sr-only">选择 Rating 赛制</span>
               <Select value={ratingTrack} onChange={event => updateQuery({ track: event.target.value === 'OI' ? null : event.target.value })}>
                 <option value="OI">OI Rating</option>
                 <option value="IOI">IOI Rating</option>

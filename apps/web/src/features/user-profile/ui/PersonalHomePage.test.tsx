@@ -112,7 +112,7 @@ describe('个人首页与个人档案统一', () => {
     expect(html).toContain('href="/personal/problems"')
   })
   it('成长记录无数据不补默认分数，有记录按赛道呈现', () => {
-    expect(renderToString(<ProfileGrowth overview={overview()} />)).toContain('参加计分比赛后')
+    expect(renderToString(<ProfileGrowth overview={overview()} />)).toContain('暂无计分比赛记录')
     const data = overview()
     data.ratings = [{
       track: 'OI', scope: 'GLOBAL', organizationId: null, organizationName: null, rating: 1520, peakRating: 1520, ratedContestCount: 2, provisional: true,

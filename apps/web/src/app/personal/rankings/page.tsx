@@ -24,7 +24,7 @@ export default function PersonalRankingsPage() {
   return (
     <PageFrame>
       <div className={styles.content}>
-        <PageHeader title="个人排行榜" description="仅展示个人工作区的公开用户名资料。" />
+        <PageHeader title="个人排行榜" />
         <SegmentedControl label="排名指标" value={activeTab} onChange={setTab} items={[{ value: 'rating', label: 'Rating' }, { value: 'solved', label: '做题量' }, { value: 'contribution', label: '贡献' }]} />
         {activeTab === 'rating' && <PersonalRatingDashboard />}
         <PersonalRankingsTab type={activeTab} />

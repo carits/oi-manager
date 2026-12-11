@@ -37,10 +37,10 @@ export default function TeacherContestsPage() {
 
   return (
     <PageFrame>
-      <PageHeader title='比赛' description='在团队和全校范围之间切换，维护对应比赛。' />
+      <PageHeader title='比赛' />
       <AsyncRegion state={resource.state} onRetry={resource.retry} emptyText='暂无可管理的比赛范围' skeletonRows={5}>
         {() => <>
-          <Toolbar><ToolbarGroup><label htmlFor='contest-scope' className={styles.summary}>比赛范围</label><Select id='contest-scope' className={styles.scopeSelect} value={activeScope} onChange={event => setScope(event.target.value)}>{scopeOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</Select></ToolbarGroup><span className={styles.summary}>不同范围的数据彼此独立</span></Toolbar>
+          <Toolbar><ToolbarGroup><label htmlFor='contest-scope' className={styles.summary}>比赛范围</label><Select id='contest-scope' className={styles.scopeSelect} value={activeScope} onChange={event => setScope(event.target.value)}>{scopeOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</Select></ToolbarGroup></Toolbar>
           {scopeType === 'organization' && scopeId ? <TeamContestList organizationId={scopeId} basePath={pathPrefix} isAdmin mode='contest' /> : scopeType === 'team' && scopeId ? <TeamContestList teamId={scopeId} basePath={pathPrefix} isAdmin mode='contest' /> : null}
         </>}
       </AsyncRegion>

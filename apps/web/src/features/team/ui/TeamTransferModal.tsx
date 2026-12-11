@@ -56,12 +56,9 @@ export function TeamTransferModal({ isOpen, onClose, teamId, selectedTarget, onS
       title="转移团队所有权"
       size="md"
       footer={
-        <div className={styles.modalActionBar}>
-          <span>这是高风险操作，请确认目标成员无误。</span>
-          <div className={styles.modalActions}>
-            <Button variant="secondary" onClick={onClose}>取消</Button>
-            <Button variant="danger" icon={<Crown size={16} />} onClick={handleTransfer}>确认转移</Button>
-          </div>
+        <div className={styles.modalActions}>
+          <Button variant="secondary" onClick={onClose}>取消</Button>
+          <Button variant="danger" icon={<Crown size={16} />} onClick={handleTransfer}>确认转移</Button>
         </div>
       }
     >

@@ -609,12 +609,12 @@ function ContestFormEditor({ isOpen, onClose, teamId, schoolId, organizationId, 
               {saveReceipts.length > 0 && <details><summary>已确认完成 {saveReceipts.length} 个步骤，不代表整笔保存成功</summary><ul>{saveReceipts.map((receipt, index) => <li key={index}>{receipt}</li>)}</ul></details>}
               <Button onClick={exportDraft}>导出当前草稿</Button>
               {recoveryHref && <Button variant="secondary" onClick={() => window.open(recoveryHref, '_blank', 'noopener,noreferrer')}>新窗口核对比赛</Button>}
-              {recoveryBlocked && <p>已停止直接重试。核对后请重新打开编辑器；完整事务与幂等恢复接入前，不自动重放部分完成的操作。</p>}
+              {recoveryBlocked && <p>已停止直接重试，请核对比赛状态后重新打开编辑。</p>}
             </section>}
 
             <section className={unifiedStyles.formSection}>
               <div className={unifiedStyles.formSectionHeading}>
-                <div><h3>基本信息</h3><p>名称、公告与比赛时间可以一次完成。</p></div>
+                <div><h3>基本信息</h3></div>
               </div>
               <div className={unifiedStyles.formGrid}>
                 <label className={unifiedStyles.fullField}><span className={unifiedStyles.u5}>标题 *</span><Input value={title} disabled={saving} onChange={event => setTitle(event.target.value)} placeholder={`${entityName}名称`} /></label>
@@ -642,7 +642,7 @@ function ContestFormEditor({ isOpen, onClose, teamId, schoolId, organizationId, 
 
             {mode === 'contest' && <section className={unifiedStyles.formSection}>
               <div className={unifiedStyles.formSectionHeading}>
-                <div><h3>赛制与 Rating</h3><p>这些配置彼此相关，放在同一处直接调整。</p></div>
+                <div><h3>赛制与 Rating</h3></div>
               </div>
               <div className={unifiedStyles.formGrid}>
                 <label><span className={unifiedStyles.u5}>赛制</span>
@@ -668,7 +668,7 @@ function ContestFormEditor({ isOpen, onClose, teamId, schoolId, organizationId, 
 
             <section className={unifiedStyles.formSection}>
               <div className={unifiedStyles.formSectionHeading}>
-                <div><h3>{mode === 'contest' ? '比赛题目' : '题目列表'}</h3><p>直接维护题目列表；系统会在后台自动确认题目。</p></div>
+                <div><h3>{mode === 'contest' ? '比赛题目' : '题目列表'}</h3></div>
               </div>
               <ProblemListEditor
                 disabled={saving || recoveryBlocked}
@@ -699,7 +699,7 @@ function ContestFormEditor({ isOpen, onClose, teamId, schoolId, organizationId, 
 
             <section className={unifiedStyles.formSection}>
               <div className={unifiedStyles.formSectionHeading}>
-                <div><h3>可见性</h3><p>这些选项可以并列配置，不需要单独一步。</p></div>
+                <div><h3>可见性</h3></div>
               </div>
               <div className={unifiedStyles.formGrid}>
                 <label><span className={unifiedStyles.u5}>题目来源显示</span><Select aria-label="题目来源显示" value={problemIdVisible ? 'always' : 'after'} disabled={saving} onChange={event => setProblemIdVisible(event.target.value === 'always')}><option value="after">赛后显示</option><option value="always">始终显示</option></Select></label>

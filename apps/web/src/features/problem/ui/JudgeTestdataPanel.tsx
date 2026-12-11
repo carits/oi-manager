@@ -430,14 +430,14 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
           <TableBody>
             {renderGroupFileRows(samplePairs, 'samples', false)}
           </TableBody>
-        </TableRoot> : <p className={styles.sampleEmpty}>还没有样例。上传同名的 `.in` 和 `.out/.ans` 文件后，会在这里显示为 #1、#2……</p>}
+        </TableRoot> : <p className={styles.sampleEmpty}>暂无样例数据（支持上传同名 .in 与 .out/.ans 文件）</p>}
       </div>
 
       <div className={styles.evaluationPanel} aria-label="评测数据">
         <div className={styles.samplePanelHeader}>
           <div>
             <strong>评测数据</strong>
-            <span>{adjustMode ? '勾选需要保留的正式测试点，确认更新后生效，历史结果不会重判' : '点击文件名可直接下载，勾选或按住 Shift 连选后可批量下载'}</span>
+            {adjustMode && <span>勾选需要保留的正式测试点，确认更新后生效，历史结果不会重判</span>}
           </div>
           <div className={styles.u53}>
             <span className={styles.countBadge}>{evaluationPairs.length} 组</span>
@@ -486,6 +486,6 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
       </div>
     </div>
     <ConfirmDialog isOpen={confirmReload} onClose={() => setConfirmReload(false)} onConfirm={() => { setConfirmReload(false); void reloadData() }} title="放弃尚未应用的选择？" message="重新读取会使用当前数据安排，未应用的选择将被放弃。" confirmText="重新读取" danger />
-    <ConfirmDialog isOpen={confirmOpen} onClose={() => setConfirmOpen(false)} onConfirm={apply} loading={applying} title="应用测试点安排？" message={`将 ${selected.length} 组测试点用于${slot.current === 'EVOLVING' ? '演进' : '正式'}评测数据。历史结果不会重判；数据正在使用时将排队等待。`} confirmText="确认应用" />
+    <ConfirmDialog isOpen={confirmOpen} onClose={() => setConfirmOpen(false)} onConfirm={apply} loading={applying} title="应用测试点安排？" message={`将 ${selected.length} 组测试点用于${slot.current === 'EVOLVING' ? '训练增强' : '正式'}评测数据。历史结果不会重判；数据正在使用时将排队等待。`} confirmText="确认应用" />
   </section>
 }

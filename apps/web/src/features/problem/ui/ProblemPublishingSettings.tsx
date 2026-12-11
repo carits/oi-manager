@@ -56,7 +56,7 @@ export function ProblemPublishingSettings({
       </div>}
       <div className={unifiedStyles.u30}>
         <label className={unifiedStyles.u8}>附加来源</label>
-        <p className={unifiedStyles.u32}>仅记录来源，最多 3 项；不参与题号检索，不决定主 OJ 或主题号。拉取是独立的管理操作。</p>
+        <p className={unifiedStyles.u32}>最多 3 项，仅作来源记录，不参与题号检索。</p>
         {bindingsError ? <p role="alert" className={unifiedStyles.u32}>{bindingsError}</p> : <>
           {bindings.map((binding, index) => (
             <div key={index} className={unifiedStyles.u33}>

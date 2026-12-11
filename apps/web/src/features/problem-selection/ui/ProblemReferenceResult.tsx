@@ -11,7 +11,7 @@ export function ProblemReferenceResult({ row, resolving = false, requestError }:
 }) {
   if (requestError) return <span className={styles.resultContent}><span className={styles.resultError} aria-hidden="true">✕</span><span>{requestError}</span></span>
   if (resolving) return <span className={styles.resultIdle}>正在检索…</span>
-  if (!row) return <span className={styles.resultIdle}>输入题号后自动检索</span>
+  if (!row) return null
   const problem = row.result.problem
   if (problem) return <span className={styles.resultContent}>
     <span className={row.result.status === 'resolved' ? styles.resultSuccess : styles.resultWarning} aria-hidden="true">{row.result.status === 'resolved' ? '✓' : '⚠'}</span>

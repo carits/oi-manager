@@ -1,7 +1,6 @@
 .root { display: grid; gap: 20px; padding: 32px; max-width: 1400px; margin: 0 auto; }
-.header { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; }
+.header { display: flex; justify-content: space-between; align-items: center; gap: 20px; }
 .header h1 { margin: 0; font-size: 28px; color: var(--gray-900); }
-.header p { margin: 8px 0 0; color: var(--gray-600); }
 .count { padding: 8px 14px; border: 1px solid var(--gray-200); border-radius: 999px; color: var(--gray-600); background: white; }
 .toolbar { display: grid; grid-template-columns: minmax(240px, 1fr) 220px auto; gap: 12px; padding: 16px; background: white; border: 1px solid var(--gray-200); border-radius: 12px; }
 .table { overflow-x: auto; background: white; border: 1px solid var(--gray-200); border-radius: 12px; }

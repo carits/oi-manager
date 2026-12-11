@@ -13,7 +13,7 @@ const entries = new Map<string, Entry<unknown>>()
 
 export class IdempotencyConflictError extends Error {
   constructor() {
-    super('同一幂等键不能用于不同的请求内容')
+    super('该操作已提交或已失效，请刷新后重试')
     this.name = 'IdempotencyConflictError'
   }
 }

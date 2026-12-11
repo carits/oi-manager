@@ -9,12 +9,10 @@
 .avatar { flex: 0 0 auto; }
 .filters { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(130px, .45fr) minmax(150px, .55fr); gap: var(--space-2); }
 .rows { display: grid; max-height: 320px; overflow-y: auto; border-block: 1px solid var(--border); }
-.row { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); padding: var(--space-2); border-bottom: 1px solid var(--border); }
+.row { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: var(--space-2); padding: var(--space-2); border-bottom: 1px solid var(--border); }
 .row:last-child { border-bottom: 0; }
 .studentInfo strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.selectedStatus, .actionStatus { font-size: .875rem; white-space: nowrap; }
-.selectedStatus { color: var(--success); }
-.actionStatus { color: var(--text-muted); }
+.actionStatus { font-size: .875rem; white-space: nowrap; color: var(--text-muted); }
 .state, .error { margin: 0; padding: var(--space-4); text-align: center; }
 .state { color: var(--text-muted); }
 .error { color: var(--danger); }
@@ -23,6 +21,4 @@
   .filters { grid-template-columns: 1fr; }
   .picker header, .picker footer, .teamHeading { align-items: stretch; flex-direction: column; }
   .teamRows { grid-template-columns: 1fr; }
-  .row { grid-template-columns: auto auto minmax(0, 1fr); }
-  .row > :last-child { grid-column: 3; }
 }

@@ -232,10 +232,7 @@ export function TeamMemberList({
       {joinRequests.length > 0 && permission.canManageRequests && (
         <section className={styles.requestPanel}>
           <div className={styles.requestHeader}>
-            <div>
-              <h3>待处理申请</h3>
-              <p>审核想加入团队的用户，处理后会自动更新成员列表。</p>
-            </div>
+            <h3>待处理申请</h3>
             <span>{joinRequests.length}</span>
           </div>
           <div className={styles.requestList}>

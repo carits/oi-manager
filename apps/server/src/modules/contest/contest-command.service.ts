@@ -17,7 +17,7 @@ export class ContestRejudgeBarrierError extends Error {
   readonly statusCode = 409
   readonly code = 'CONTEST_TEST_SET_NO_LONGER_AVAILABLE'
 
-  constructor(message = '比赛固定使用的 Stable 数据已被替换，无法再对该比赛执行重新评测') {
+  constructor(message = '比赛原使用的测试数据已替换，无法重新评测') {
     super(message)
     this.name = 'ContestRejudgeBarrierError'
   }
@@ -504,7 +504,7 @@ export async function ensureContestRejudgeBarrierTx(
   if (!contest) throw new ContestRejudgeBarrierError('比赛不存在')
   for (const item of contest.ContestProblem) {
     if (!item.canonicalProblemId || !item.testSetGraphHash || item.testSetFencingToken == null) {
-      throw new ContestRejudgeBarrierError('比赛题目缺少已发布的 Stable 数据快照')
+      throw new ContestRejudgeBarrierError('比赛题目缺少已锁定的正式测试数据')
     }
     let acquired
     try {
@@ -515,7 +515,7 @@ export async function ensureContestRejudgeBarrierTx(
         ownerId: String(item.id),
       })
     } catch {
-      throw new ContestRejudgeBarrierError('Stable 数据正在更新，无法为比赛重新建立评测屏障')
+      throw new ContestRejudgeBarrierError('测试数据正在更新，请稍后再发起重测')
     }
     if (acquired.slot.graphHash !== item.testSetGraphHash || acquired.slot.fencingToken !== item.testSetFencingToken) {
       throw new ContestRejudgeBarrierError()

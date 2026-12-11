@@ -525,7 +525,7 @@ export function ProblemListEditor({
 
   const editorBody = textMode ? <div className={styles.textMode}>
     <Textarea aria-label="题目列表文本编辑" rows={Math.max(8, Math.min(20, (textValue.match(/\n/g)?.length || 0) + 3))} value={textValue} disabled={disabled || textBusy} placeholder={'QOJ | 9422 | A\nQOJ | 9423 | B\n洛谷 | P1177 | C'} onChange={event => { setTextValue(event.target.value); setTextError('') }} />
-    <div className={styles.textHint}>每行：平台 | 题号 | 别名（可选）。确认后返回题目表格。</div>
+    <div className={styles.textHint}>每行格式：平台 | 题号 | 别名（可选）</div>
     {textSummary && <p className={styles.textSummary} role="status">将新增 {textSummary.added} 道，保留 {textSummary.kept} 道，移除 {textSummary.removed} 道</p>}
     {textError && <p className={styles.error} role="alert">{textError}</p>}
     <div className={styles.textActions}><Button type="button" variant="secondary" onClick={() => setTextMode(false)} disabled={textBusy}>取消</Button><Button type="button" onClick={() => void applyTextEdit()} loading={textBusy} disabled={disabled || textBusy}>确认</Button></div>

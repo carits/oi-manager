@@ -143,7 +143,13 @@ export function ProblemDifficultyPanel({ problemId, active = true }: { problemId
     {baseline === null ? actions.length > 0 && <Button disabled={busy || errors.current} onClick={begin}>{current.canEvaluate ? '评定难度' : '建议难度'}</Button> : <div className={styles.form}>
       {changed && <p role="alert">难度记录已变化。当前填写内容已保留，请核对最新记录后重新开始评价。</p>}
       <FormField label="评定操作"><Select value={action} disabled={busy} onChange={event => { const next = event.target.value as Action; setAction(next); if (next === 'CALIBRATE') setLevel('') }}>{actions.map(value => <option key={value} value={value}>{difficultyActionLabel(value)}</option>)}</Select></FormField>
-      <p className={styles.muted}>{action === 'SUGGEST' ? '建议不会替换已确认的有效等级。' : action === 'CALIBRATE' ? '校准仅追加独立人工评定，不改变当前等级和状态；完成自己的评定前，历史不展示他人的校准。' : '本次操作按人工评定记录。'}</p>
+      {(action === 'SUGGEST' || action === 'CALIBRATE') && (
+        <p className={styles.muted}>
+          {action === 'SUGGEST'
+            ? '建议不会替换已确认的有效等级。'
+            : '校准仅追加独立人工评定，不改变当前等级和状态；完成自己的评定前，历史不展示他人的校准。'}
+        </p>
+      )}
       <FormField label="难度等级" required={action !== 'REVIEW_REQUIRED'}><Select value={level} disabled={busy} onChange={event => setLevel(event.target.value as Level | '')}><option value="">待评定</option>{ProblemDifficultyLevels.map(item => <option key={item.code} value={item.code}>{formatProblemDifficulty(item.code)}</option>)}</Select></FormField>
       <FormField label="评定理由" required><Textarea value={reason} maxLength={4000} disabled={busy} onChange={event => setReason(event.target.value)} /></FormField>
       {difficultyEvidenceFields.map(([key, label]) => <FormField key={key} label={label} required><Textarea value={evidence[key]} maxLength={key === 'representativeSolution' ? 12000 : key === 'complexity' ? 2000 : 4000} disabled={busy} onChange={event => setEvidence({ ...evidence, [key]: event.target.value })} /></FormField>)}

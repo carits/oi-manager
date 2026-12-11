@@ -4,19 +4,9 @@ export const humanTerms = {
   organization: '学校',
 } as const
 
-export function testDataVersion(_revision?: number | null, _diagnostic = false) {
-  return '使用发布时固定的数据评测'
-}
-
 export function trainingStatusLabel(status: string) {
   return ({ READY: '待开始', RUNNING: '进行中', PAUSED: '已暂停', ENDED: '已结束', ARCHIVED: '已归档' } as Record<string, string>)[status] || '状态待确认'
 }
-
-
-
-
-
-
 
 export function trainingSessionTypeLabel(type: string) {
   return ({ OI: 'OI 训练', IOI: 'IOI 训练', ACM: 'ACM 训练' } as Record<string, string>)[type] || '训练'

@@ -230,7 +230,6 @@ B 题：...
         <>
           {recordSaving && <span className={unifiedStyles.u24}>保存中...</span>}
           {recordLastSaved && !recordSaving && <span className={unifiedStyles.u25}>已保存 {recordLastSaved.toLocaleTimeString()}</span>}
-          {!recordSaving && !recordLastSaved && <span className={unifiedStyles.u26}>输入后自动保存</span>}
         </>
       )
     } else {
@@ -238,7 +237,6 @@ B 题：...
         <>
           {noteSaving && <span className={unifiedStyles.u24}>保存中...</span>}
           {noteLastSaved && !noteSaving && <span className={unifiedStyles.u25}>已保存 {noteLastSaved.toLocaleTimeString()}</span>}
-          {!noteSaving && !noteLastSaved && <span className={unifiedStyles.u26}>输入后自动保存</span>}
         </>
       )
     }
@@ -285,7 +283,6 @@ B 题：...
             </span>
             <span>
               <strong>{recordLabel}</strong>
-              <small>记录本题思路与赛后复盘</small>
             </span>
           </div>
           <span className={`${unifiedStyles.recordActionStatus} ${hasRecord ? unifiedStyles.recordActionStatusSaved : ''}`}>
@@ -431,7 +428,6 @@ B 题：...
           <h2>{recordProblemLabel ? recordProblemLabel + ' · ' + recordProblemTitle : recordProblemTitle}</h2>
           {source && <span className={unifiedStyles.recordQuestionSource}>{source.value}</span>}
         </div>
-        <span className={unifiedStyles.recordQuestionHint}>边看题面边记录</span>
       </div>
       <nav className={unifiedStyles.recordQuestionNav} aria-label="切换题目">
         {problems.map(problem => (
@@ -462,9 +458,6 @@ B 题：...
 
   if (editModeActive) {
     const recordLabel = contest.type === 'contest' ? '比赛记录' : '写思路'
-    const recordDescription = contest.type === 'contest'
-      ? '记录本场比赛的解题过程、策略和赛后复盘。'
-      : '记录这道题的分析、思路、实现和复杂度。'
 
     return (
       <>
@@ -472,7 +465,6 @@ B 题：...
           isOpen
           onClose={() => setEditModeActive(false)}
           title={recordLabel}
-          description={recordDescription}
           size="wide"
           closeOnOverlay={false}
           className={unifiedStyles.recordModal}
@@ -496,7 +488,6 @@ B 题：...
                 </span>
                 <span>
                   <strong>{recordLabel}</strong>
-                  <small>{recordDescription}</small>
                 </span>
               </div>
               <div className={unifiedStyles.recordEditorModes} aria-label="编辑模式">

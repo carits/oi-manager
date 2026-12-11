@@ -37,6 +37,6 @@ export function SubmissionIoFields({ value, onChange, legacySuggested = false, d
         {value.outputFilename !== null && <Input disabled={disabled} aria-label="输出文件名" placeholder="例如 travel.out" maxLength={128} value={value.outputFilename} onChange={event => onChange({ ...value, outputFilename: event.target.value })} />}
       </label>
     </div>
-    <p className={styles.hint}>文件名只能包含字母、数字、点、下划线和连字符；不支持目录或自动识别 freopen。</p>
+    {(value.inputFilename !== null || value.outputFilename !== null) && <p className={styles.hint}>文件名只能包含字母、数字、点、下划线和连字符；不支持目录或自动识别 freopen。</p>}
   </section>
 }

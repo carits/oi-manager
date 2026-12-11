@@ -233,10 +233,10 @@ export async function saveProblemJudgeConfig(input: {
     requestedMode = mode
     const stable = existingProblem.TestSetSlots.find(item => item.slot === 'STABLE')
     if (stable && input.body.expectedFencingToken !== stable.fencingToken) {
-      fail(input.body.expectedFencingToken == null ? 428 : 409, 'TEST_SET_SLOT_STALE', '评测配置已变化或缺少编辑基准，当前修改已保留，请核对后重试')
+      fail(input.body.expectedFencingToken == null ? 428 : 409, 'TEST_SET_SLOT_STALE', '评测配置已更新，请刷新核对后重试')
     }
     if (!stable && input.body.expectedUpdatedAt !== existingProblem.updatedAt.toISOString()) {
-      fail(input.body.expectedUpdatedAt == null ? 428 : 409, 'PROBLEM_STALE', '题目已变化或缺少编辑基准，请核对后重新应用配置')
+      fail(input.body.expectedUpdatedAt == null ? 428 : 409, 'PROBLEM_STALE', '题目已更新，请刷新核对后重新应用配置')
     }
     const currentMode = inferExistingMode(existingProblem, yaml)
     if (stable && currentMode !== mode) {
@@ -251,7 +251,7 @@ export async function saveProblemJudgeConfig(input: {
     const spec = stable
       ? await loadTestSetSlotSpec(existingProblem.id, 'STABLE')
       : await resolveConfigSpec(existingProblem.id, baseConfig)
-    if (!spec) fail(409, 'TEST_SET_SLOT_REQUIRED', '无法读取当前 Stable 测试数据')
+    if (!spec) fail(409, 'TEST_SET_SLOT_REQUIRED', '无法读取当前正式测试数据')
     try {
       const writer = await replaceTestSetSlot({
         problemId: existingProblem.id,
@@ -281,13 +281,13 @@ export async function saveProblemJudgeConfig(input: {
     problem = await prisma.problem.findUniqueOrThrow({ where: { id: existingProblem.id } })
   } else {
     if (existingProblem.TestSetSlots.length) {
-      fail(409, 'TEST_SET_SLOT_REQUIRED', '存在 Stable/Evolving 数据时不能清空 Judge Config')
+      fail(409, 'TEST_SET_SLOT_REQUIRED', '已有测试数据时不能清空评测配置')
     }
     problem = await prisma.$transaction(async tx => {
       await tx.$queryRaw`SELECT id FROM "Problem" WHERE id = ${existingProblem.id} FOR UPDATE`
       const current = await tx.problem.findUniqueOrThrow({ where: { id: existingProblem.id } })
       if (input.body.expectedUpdatedAt !== current.updatedAt.toISOString()) {
-        fail(input.body.expectedUpdatedAt == null ? 428 : 409, 'PROBLEM_STALE', '题目已变化或缺少编辑基准，请核对后重新应用配置')
+        fail(input.body.expectedUpdatedAt == null ? 428 : 409, 'PROBLEM_STALE', '题目已更新，请刷新核对后重新应用配置')
       }
       if (await tx.problemTestSetSlot.count({ where: { problemId: current.id } })) fail(409, 'TEST_SET_SLOT_REQUIRED', '存在生效数据时不能清空评测配置')
       return tx.problem.update({ where: { id: current.id }, data: {

@@ -91,7 +91,7 @@
 }
 
 .metric strong { font-size: 1.35rem; color: var(--text-primary); }
-.metric span, .muted, .ratingRow span, .ratingMeta, .activityRow span:last-child { color: var(--text-muted); font-size: 0.875rem; }
+.metric span, .muted, .ratingRow span, .ratingMeta, .activityRow > span:last-child, .submissionMeta { color: var(--text-muted); font-size: 0.875rem; }
 .overviewGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-top: 1rem; }
 .ratingList, .difficultyList, .activityList { display: grid; gap: 0.75rem; }
 .ratingCharts { display: grid; gap: 1rem; }
@@ -106,7 +106,8 @@
 .ratingValue { font-weight: 700; white-space: nowrap; }
 .ratingValue small { display: block; color: var(--text-muted); font-size: 0.72rem; font-weight: 500; }
 .difficultyRow strong { color: var(--text-primary); }
-.activityRow span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.activityRow > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.submissionMeta { display: inline-flex; align-items: center; gap: 0.5rem; flex-shrink: 0; }
 
 @media (max-width: 720px) {
   .metrics, .overviewGrid { grid-template-columns: 1fr; }

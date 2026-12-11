@@ -47,7 +47,6 @@ export function PlatformContestListPage({ basePath }: { basePath: '/admin' | '/p
     <PageFrame>
       <PageHeader
         title="平台比赛"
-        description="创建面向全平台用户的正式个人赛，并在开始前配置全局或双 Rating。"
         actions={<Button variant="primary" icon={<Plus size={16} />} onClick={() => setCreating(true)}>创建平台比赛</Button>}
       />
       <AsyncRegion state={resource.state} onRetry={resource.retry} emptyText="尚未创建平台比赛" skeletonRows={5}>

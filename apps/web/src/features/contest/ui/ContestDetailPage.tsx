@@ -390,9 +390,6 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
             <p className={unifiedStyles.u2}>
               开始时间：{new Date(contest.startTime).toLocaleString('zh-CN')}
             </p>
-            <p className={unifiedStyles.u3}>
-              请等待管理员开启{tl}后再查看内容
-            </p>
             </div>
           </div>
         ) : (
@@ -593,7 +590,6 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
           const problemIdPart = hideProblemId ? '' : (selectedProblem?.platformProblemId || '')
           return `${platformPrefix}${problemIdPart} - ${selectedProblem?.alias || selectedProblem?.problemTitle || ''}`
         })()}
-        description="代码将使用本场活动发布时固定的测试数据评测，提交结果只计入当前活动。"
         language={actions.submitLanguage}
         languageOptions={languageChoices.languageOptions}
         onLanguageChange={actions.setSubmitLanguage}
@@ -605,7 +601,6 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
           <dt>输出</dt><dd>{problemDetail.submissionIo.outputFilename || '标准输出（stdout）'}</dd>
         </dl> : undefined}
         languageMessage={contest.format === 'oi' && !problemDetail?.submissionIo ? <span role="status">输入输出配置暂不可用，请联系比赛管理员</span> : languageChoices.languageMessage}
-        submissionHint={`本地评测 · 题目来源：${ojPlatformDisplayName(selectedProblem?.platform)}`}
         submitLoading={actions.submitting}
           submitDisabled={languageChoices.blocked || actions.submitting || (contest.format === 'oi' && !problemDetail?.submissionIo)}
         submitLabel="提交评测"

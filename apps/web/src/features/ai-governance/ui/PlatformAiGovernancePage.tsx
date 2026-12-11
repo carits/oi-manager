@@ -85,15 +85,15 @@ export function PlatformAiGovernancePage() {
   }
 
   if (loading && !data) {
-    return <PageFrame width="workbench"><PageHeader title="DeepSeek Token 总池" description="统一管理题面翻译、格式化和 AI 输入检查功能的 Token 配额。" /><SkeletonRegion rows={8} label="AI 资源治理数据正在准备" /></PageFrame>
+    return <PageFrame width="workbench"><PageHeader title="DeepSeek Token 总池" description="用于题面翻译、格式化和 AI 输入检查。" /><SkeletonRegion rows={8} label="AI 资源治理数据正在准备" /></PageFrame>
   }
 
   if (error && !data) {
-    return <PageFrame width="workbench"><PageHeader title="DeepSeek Token 总池" description="统一管理题面翻译、格式化和 AI 输入检查功能的 Token 配额。" /><LoadError message={error} onRetry={() => void load()} /></PageFrame>
+    return <PageFrame width="workbench"><PageHeader title="DeepSeek Token 总池" description="用于题面翻译、格式化和 AI 输入检查。" /><LoadError message={error} onRetry={() => void load()} /></PageFrame>
   }
 
   return <PageFrame width="workbench">
-    <PageHeader title="DeepSeek Token 总池" description="统一管理题面翻译、格式化和 AI 输入检查功能的 Token 配额。" />
+    <PageHeader title="DeepSeek Token 总池" description="用于题面翻译、格式化和 AI 输入检查。" />
     {error && <LoadError compact message={error} onRetry={() => void load()} />}
     <div className={styles.summary} aria-busy={loading}>
       <div><span>可用</span><strong>{data?.pool.availableTokens ?? '—'}</strong></div>
@@ -102,7 +102,7 @@ export function PlatformAiGovernancePage() {
     </div>
     <section className={styles.card}>
       <h2>调整额度</h2>
-      <p className={styles.hint}>调整会写入不可变审计流水。正数充值，负数扣减；扣减后可用余额不能为负。</p>
+      <p className={styles.hint}>调整将记入审计流水，扣减后余额不能为负。</p>
       <div className={styles.form}>
         <Input aria-label="Token 调整量" type="number" step="1" value={amount} onChange={event => setAmount(event.target.value)} placeholder="正数充值，负数扣减" />
         <Input aria-label="调整原因" value={reason} maxLength={500} onChange={event => setReason(event.target.value)} placeholder="审计原因（至少 2 个字符）" />

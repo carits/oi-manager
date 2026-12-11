@@ -548,7 +548,6 @@ export default function ProblemListDetailPage({ listIdOverride }: ProblemListDet
                     <Button variant="primary" loading={savingSectionProblems === section.id} disabled={savingSectionProblems !== null} onClick={() => void saveSectionProblems(section.id)}>
                       保存题目列表
                     </Button>
-                    <span className={unifiedStyles.u9}>修改会在点击保存后写入题单。</span>
                   </div>
                 </div> : <>
                 {/* 题目表格 */}
@@ -720,9 +719,11 @@ export default function ProblemListDetailPage({ listIdOverride }: ProblemListDet
             </div>
           )}
 
-          <div className={unifiedStyles.u57}>
-            共 {detail.Sections.length} 个章节，{totalEntries} 题
-          </div>
+          {detail.description && (
+            <div className={unifiedStyles.u57}>
+              共 {detail.Sections.length} 个章节，{totalEntries} 题
+            </div>
+          )}
       </PageFrame>
 
       {showPublishModal && detail && (
@@ -873,14 +874,14 @@ function PublishHomeworkModal({ listId, sections, onClose, onCreated }: {
 
   return (
     <FormDialog isOpen={true} onClose={onClose} title="从题单创建作业草稿"
-      description="选择章节和完成要求，按题单原顺序创建草稿；名单、评分和发布规则仍需在作业工作台确认。"
+      description="创建后请在作业工作台确认名单、评分与发布规则。"
       size="lg" loading={submitting} onSubmit={() => void handleSubmit()} submitText="创建并配置"
       submitDisabled={!selectedEntries.length || !selectedTeamId || !startTime || !endTime}
       dirty={Boolean(title || startTime || endTime || Object.keys(entryCategories).length || selectedSections.length !== sections.length)}>
       <fieldset className={unifiedStyles.assignmentSelection} disabled={submitting}>
         {preflightIssues.length > 0 && <div role="alert" className={unifiedStyles.assignmentIssues}>发布前检查未通过：{preflightIssues.map(issue => <div key={issue}>{issue}</div>)}</div>}
         <h3>章节与完成要求</h3>
-        <p>未设置的题目默认为必做；分类只写入本次作业，不修改题单。</p>
+        <p>完成要求仅对本次作业生效，不影响原题单。</p>
         {sections.map(section => <div key={section.id} className={unifiedStyles.assignmentSection}>
           <Checkbox label={section.title} description={`${section.Entries.length} 道题`} checked={selectedSections.includes(Number(section.id))} onChange={event => {
             setPreflightIssues([])
@@ -894,7 +895,7 @@ function PublishHomeworkModal({ listId, sections, onClose, onCreated }: {
             }}><option value="REQUIRED">必做</option><option value="OPTIONAL">选做</option><option value="CHALLENGE">挑战</option></Select></FormField>
           </div>)}
         </div>)}
-        <p role="status">已选 {selectedSections.length} 个章节、{selectedEntries.length} 道题；将保留章节和题目顺序。</p>
+        <p role="status">已选 {selectedSections.length} 个章节、{selectedEntries.length} 道题</p>
         {teamsError && <LoadError compact title="团队暂时无法加载" message={teamsError} onRetry={() => setTeamsReload(current => current + 1)} />}
         <FormField label="目标团队" required hint={!teamsLoading && !teamsError && teams.length === 0 ? '暂无可管理的团队，请先创建团队或取得团队管理权限。' : undefined}>
           <Select value={selectedTeamId} disabled={teamsLoading || Boolean(teamsError)} aria-busy={teamsLoading} onChange={e => setSelectedTeamId(e.target.value)} className={unifiedStyles.u64}>

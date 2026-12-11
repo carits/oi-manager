@@ -382,7 +382,7 @@ export async function finalizeHackResult(
         to: 'stale',
         data: {
           failureStage: 'stale',
-          message: 'Hack 使用的 Evolving 数据已变化，请重新发起',
+          message: '测试数据已更新，请重新发起 Hack',
           judgeId: null,
           judgeStarted: null,
           finishedAt: new Date(),
@@ -445,7 +445,7 @@ export async function finalizeHackResult(
 
     if (duplicate) {
       await Promise.all([
-        persistHackStep(tx => tx.testcaseCandidate.update({ where: { id: candidate.id }, data: { status: 'REDUNDANT', message: '候选输入与当前 Evolving 数据重复' } })),
+        persistHackStep(tx => tx.testcaseCandidate.update({ where: { id: candidate.id }, data: { status: 'REDUNDANT', message: '候选输入与当前测试数据重复' } })),
         transitionOwned({
           id: current.id,
           from: 'finalizing',
@@ -454,7 +454,7 @@ export async function finalizeHackResult(
             canonicalStatus: 'redundant',
             ...resultFields,
             failureStage: 'input',
-            message: '候选输入与当前 Evolving 数据重复',
+            message: '候选输入与当前测试数据重复',
             inputSha256,
             outputSha256,
             judgeId: null,
@@ -502,8 +502,8 @@ export async function finalizeHackResult(
         ...resultFields,
         failureStage: null,
         message: requiresReplacement
-          ? `${payload.message || '有效 Hack'}；当前测试点已满，候选数据等待 Selector 执行有界替换`
-          : `${payload.message || '有效 Hack'}；候选数据已进入 Evolving 评估队列，技术成功不代表已采用`,
+          ? `${payload.message || 'Hack 有效'}；当前测试点已满，测试点已进入待筛选队列`
+          : `${payload.message || 'Hack 有效'}；测试点已进入待筛选队列`,
         inputSha256,
         outputSha256,
         candidateTestcaseId: candidate.id,

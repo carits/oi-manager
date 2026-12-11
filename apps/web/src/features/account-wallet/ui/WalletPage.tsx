@@ -99,6 +99,10 @@ export function WalletPage({
             : !canAffordCarits(data.availableBalance || data.balance, selected.carits)
               ? "Carits币可用余额不足"
               : "";
+  const visiblePurchaseBlocker =
+    !loading && !evaluationError && !walletError && evaluation && data && selected
+      ? purchaseBlocker
+      : "";
 
   const buy = async () => {
     if (purchaseBlocker) {
@@ -144,9 +148,7 @@ export function WalletPage({
         ) : loading && !data ? (
           <p className={styles.empty}>正在加载钱包…</p>
         ) : data?.accountStatus === "empty" ? (
-          <p className={styles.empty}>
-            暂无资产记录；正式测试数据贡献被采纳后将自动创建账户。
-          </p>
+          <p className={styles.empty}>暂无资产记录</p>
         ) : entries.length === 0 ? (
           <p className={styles.empty}>暂无资产变动</p>
         ) : (
@@ -201,13 +203,11 @@ export function WalletPage({
                     ? `剩余 ${(evaluation.free.available + evaluation.purchased.available).toLocaleString()}`
                     : "—"}
                 </strong>
-                {evaluation ? (
+                {evaluation && (
                   <small>
                     今天已用 {evaluation.today.consumed.toLocaleString()} / {evaluation.dailyLimit.toLocaleString()}
                     ；免费额度 {new Date(evaluation.resetsAt).toLocaleDateString("zh-CN")} 恢复
                   </small>
-                ) : (
-                  <small>{loading ? "正在加载额度…" : "额度数据未加载"}</small>
                 )}
               </div>
             </div>
@@ -218,7 +218,7 @@ export function WalletPage({
               >
                 用 Carits 兑换
               </Button>
-              {purchaseBlocker && <small className={styles.purchaseBlocker}>{purchaseBlocker}</small>}
+              {visiblePurchaseBlocker && <small className={styles.purchaseBlocker}>{visiblePurchaseBlocker}</small>}
             </div>
           </div>
           {evaluationError ? (
@@ -269,7 +269,7 @@ export function WalletPage({
                   <div className={styles.tableWrap}>
                     <TableRoot>
                       <TableHead><TableRow><TableHeaderCell>时间</TableHeaderCell><TableHeaderCell>套餐</TableHeaderCell><TableHeaderCell>扣除</TableHeaderCell><TableHeaderCell>到账</TableHeaderCell><TableHeaderCell>状态</TableHeaderCell></TableRow></TableHead>
-                      <TableBody>{evaluation.recentPurchases.map((item) => <TableRow key={item.id}><TableCell>{new Date(item.createdAt).toLocaleString("zh-CN")}</TableCell><TableCell>{item.packageCode}</TableCell><TableCell>{item.caritsAmount} C</TableCell><TableCell>{item.evaluationCredits.toLocaleString()} 评测额度</TableCell><TableCell>{resourcePurchaseStatusLabel(item.status)}</TableCell></TableRow>)}</TableBody>
+                      <TableBody>{evaluation.recentPurchases.map((item) => <TableRow key={item.id}><TableCell>{new Date(item.createdAt).toLocaleString("zh-CN")}</TableCell><TableCell>{item.evaluationCredits.toLocaleString()} 评测额度包</TableCell><TableCell>{item.caritsAmount} C</TableCell><TableCell>{item.evaluationCredits.toLocaleString()} 评测额度</TableCell><TableCell>{resourcePurchaseStatusLabel(item.status)}</TableCell></TableRow>)}</TableBody>
                     </TableRoot>
                   </div>
                 ) : <p className={styles.empty}>暂无评测额度兑换记录</p>}
@@ -314,8 +314,7 @@ export function WalletPage({
         {selected && (
           <p className={styles.note}>
             将扣除 {selected.carits} Carits币，到账{" "}
-            {selected.credits.toLocaleString()}{" "}
-            评测额度。价格和额度由服务端固定。
+            {selected.credits.toLocaleString()} 评测额度。
           </p>
         )}
         {purchaseBlocker && <p className={styles.purchaseBlocker} role="alert">{purchaseBlocker}</p>}
@@ -327,11 +326,6 @@ export function WalletPage({
     <PageFrame width="reading">
       <PageHeader
         title={scope === "personal" ? "我的钱包与评测额度" : "学校资产"}
-        description={
-          scope === "personal"
-            ? "贡献值衡量信誉，Carits币用于兑换长期评测额度。"
-            : "查看当前学校的 Carits币资产与消费记录。"
-        }
       />
       {content}
     </PageFrame>

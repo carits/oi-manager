@@ -104,7 +104,7 @@ export async function deprecateProblemTag(user: JwtPayload, tagId: number, input
   if (!tag) fail(404, 'TAG_NOT_FOUND', '标签不存在')
   const existingEvaluation = await prisma.problemTagEvaluationRecord.findUnique({ where: { idempotencyKey: input.idempotencyKey } })
   if (existingEvaluation) {
-    if (existingEvaluation.tagId !== tagId || existingEvaluation.decision !== ProblemTagEvaluationDecision.DEPRECATED) fail(409, 'TAG_EVALUATION_IDEMPOTENCY_CONFLICT', '幂等键属于其他标签变更')
+    if (existingEvaluation.tagId !== tagId || existingEvaluation.decision !== ProblemTagEvaluationDecision.DEPRECATED) fail(409, 'TAG_EVALUATION_IDEMPOTENCY_CONFLICT', '该操作已提交或已失效，请刷新后重试')
     return prisma.problemTag.findUniqueOrThrow({ where: { id: tagId } })
   }
   if (tag.status === ProblemTagStatus.MERGED) fail(409, 'TAG_ALREADY_MERGED', '已合并标签不能废弃')
@@ -131,7 +131,7 @@ export async function mergeProblemTag(user: JwtPayload, sourceTagId: number, inp
   if (target.status !== ProblemTagStatus.ACTIVE) fail(409, 'TAG_MERGE_TARGET_INVALID', '合并目标必须是启用标签')
   const existingEvaluation = await prisma.problemTagEvaluationRecord.findUnique({ where: { idempotencyKey: input.idempotencyKey } })
   if (existingEvaluation) {
-    if (existingEvaluation.tagId !== sourceTagId || existingEvaluation.decision !== ProblemTagEvaluationDecision.MERGED) fail(409, 'TAG_EVALUATION_IDEMPOTENCY_CONFLICT', '幂等键属于其他标签变更')
+    if (existingEvaluation.tagId !== sourceTagId || existingEvaluation.decision !== ProblemTagEvaluationDecision.MERGED) fail(409, 'TAG_EVALUATION_IDEMPOTENCY_CONFLICT', '该操作已提交或已失效，请刷新后重试')
     return prisma.problemTag.findUniqueOrThrow({ where: { id: sourceTagId } })
   }
   if (source.status === ProblemTagStatus.DEPRECATED) fail(409, 'TAG_ALREADY_DEPRECATED', '已废弃标签不能合并')

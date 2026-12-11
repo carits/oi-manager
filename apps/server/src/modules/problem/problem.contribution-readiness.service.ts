@@ -146,12 +146,12 @@ export async function resolveContributionContext(user: JwtPayload, problemId: st
   }
 
   const warnings: Array<{ code: string; message: string }> = []
-  if (mode === 'oi' && !classifierProgram) warnings.push({ code: 'CLASSIFIER_NOT_ACTIVE', message: '子任务分类程序尚未启用；候选数据会先完成输入校验，然后等待分类，不会进入正式数据' })
+  if (mode === 'oi' && !classifierProgram) warnings.push({ code: 'CLASSIFIER_NOT_ACTIVE', message: '子任务分类程序尚未启用，提交后将等待管理员分类' })
   const wrongCorpusStatus: 'none' | 'bootstrap' | 'ready' = !corpus ? 'none' : corpus.corpusHash?.startsWith('ready:') ? 'ready' : 'bootstrap'
-  if (wrongCorpusStatus !== 'ready') warnings.push({ code: 'WRONG_CORPUS_NOT_READY', message: '错误程序评估样本仍在准备；候选数据可以提交，但不会自动进入正式数据' })
-  if (mode === 'oi' && subtaskReadiness.some(item => item.contributionMode === 'limited')) warnings.push({ code: 'WRONG_CORPUS_INSUFFICIENT_FOR_AUTO_SELECTION', message: '部分子任务仍在观察阶段，可以接收候选数据，但暂不会自动替换正式数据' })
+  if (wrongCorpusStatus !== 'ready') warnings.push({ code: 'WRONG_CORPUS_NOT_READY', message: '评估样本仍在准备中，提交后需等待审核采纳' })
+  if (mode === 'oi' && subtaskReadiness.some(item => item.contributionMode === 'limited')) warnings.push({ code: 'WRONG_CORPUS_INSUFFICIENT_FOR_AUTO_SELECTION', message: '部分子任务暂未开放自动采纳，提交后将进入待审核队列' })
   const hackAssetsSelected = Boolean(standardProgram && validatorProgram && hackConfig?.standardProgramVersionId === String(standardProgram.version.id) && hackConfig?.validatorProgramVersionId === String(validatorProgram.version.id) && (mode !== 'oi' || (classifierProgram && hackConfig?.classifierProgramVersionId === String(classifierProgram.version.id))))
-  if (hackConfig?.enabled && !hackAssetsSelected) warnings.push({ code: 'HACK_ASSET_SELECTION_REQUIRED', message: 'Hack 配置尚未固定到当前激活的评测程序版本，请由管理员重新保存 Hack 设置' })
+  if (hackConfig?.enabled && !hackAssetsSelected) warnings.push({ code: 'HACK_ASSET_SELECTION_REQUIRED', message: '评测程序配置已更新，请由管理员重新保存 Hack 设置' })
 
   return {
     problem,

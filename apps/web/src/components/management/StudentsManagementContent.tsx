@@ -35,7 +35,7 @@ import {
 } from '@/features/organization-account'
 import { OrganizationContracts, type EndpointData } from '@oi-manager/contracts'
 import { calculateStudentGrade } from '@/lib/grade'
-import { getOrganizationTerms } from '@/lib/organizationTerms'
+import { getOrganizationTerms, organizationTypeLabel } from '@/lib/organizationTerms'
 import { Badge } from '@/components/ui/Badge'
 import { ActionMenu, ActionMenuItem, IdentityCell, ManagementToolbar, managementListStyles } from '@/components/management/ManagementList'
 
@@ -208,7 +208,7 @@ export default function StudentsManagementContent() {
   return (
     <>
       <div className={managementListStyles.page}>
-        <PageHeader title={terms.learner} description={"管理本组织" + terms.learner + "信息"}>
+        <PageHeader title={terms.learner}>
           <div className={unifiedStyles.u1}>
             {canManageCoaches && <Button variant="secondary" onClick={() => setImportOpen(true)}>批量导入</Button>}
             <Button onClick={() => modal.open()}>添加{terms.learner}</Button>
@@ -431,7 +431,7 @@ function StudentDetailModal({ organizationId, student, onClose }: { organization
     {!detail && <p role="status">正在加载档案…</p>}
     {detail && <div className={unifiedStyles.u12}>
       <p><strong>账号：</strong>{detail.user.username}</p>
-      <p><strong>组织类型：</strong>{detail.organizationType}</p>
+      <p><strong>组织类型：</strong>{organizationTypeLabel(detail.organizationType)}</p>
       <p><strong>性别：</strong>{detail.gender || '未填写'}　<strong>入学年份：</strong>{detail.enrollmentYear || '未填写'}</p>
       <p><strong>目标方向：</strong>{detail.targetContest || '未填写'}</p>
       <p><strong>标签：</strong>{detail.tags.length ? detail.tags.join('、') : '未设置'}</p>

@@ -50,8 +50,8 @@ export default function OrgPage() {
   }, [module, organizationId, router])
 
   if (legacyModules.has(module)) return <ContextualRecovery status="404" title="页面正在迁移" description="正在为你打开新的位置，请稍候。" />
-  if (status === 'degraded') return <ContextualRecovery status="error" title={terms.organization + '工作区暂时无法加载'} description={terms.organization + '身份服务暂时不可用，请刷新后重试。'} />
-  if (!contextMatches) return <ContextualRecovery status="403" title={'无法打开该' + terms.organization} description={'当前账号没有该' + terms.organization + '的有效成员关系。'} />
+  if (status === 'degraded') return <ContextualRecovery status="error" title={terms.organization + '工作区暂时无法加载'} description="服务暂时不可用，请刷新后重试。" />
+  if (!contextMatches) return <ContextualRecovery status="403" title={'无法打开该' + terms.organization} description={'当前账号尚未加入该' + terms.organization + '。'} />
   if (!knownModules.has(module)) return <ContextualRecovery status="404" title={'这里没有这个' + terms.organization + '页面'} description="链接可能已经失效，或功能位置发生了变化。" />
   if (!studentModuleAllowed) return <ContextualRecovery status="403" title="无法访问该页面" description={'你当前以' + terms.learner + '身份进入该' + terms.organization + '，此功能仅' + terms.coach + '或' + terms.organization + '负责人可以使用。'} />
   if (module === 'overview') return student ? <StudentHome /> : <TeacherHome />

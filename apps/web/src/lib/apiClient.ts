@@ -329,7 +329,7 @@ export class ApiClient {
         throw new ApiError({
           kind: 'invalid_response',
           status: response.status,
-          userMessage: '服务器返回了空响应',
+          userMessage: '数据加载失败，请重试',
           requestId: response.requestId,
           retryable: false,
         })

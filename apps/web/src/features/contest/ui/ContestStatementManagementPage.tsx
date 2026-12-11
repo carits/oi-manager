@@ -96,7 +96,7 @@ export function ContestStatementManagementPage({ contestId, backPath }: { contes
   const matrixStyle = { '--statement-matrix-width': `${Math.max(900, 330 + data.problems.length * 150)}px` } as CSSProperties
   return (
     <PageFrame>
-      <PageHeader title="题面选择" description={`${data.contest.title} · 为参赛者选择可用题面并指定默认版本`} actions={<div className={unifiedStyles.u2}><Button variant="ghost" onClick={() => backPath ? router.replace(backPath) : router.back()}>返回活动</Button><Button variant="ghost" onClick={save} disabled={saving}>{saving ? '保存中…' : '保存题面选择'}</Button></div>} />
+      <PageHeader title="题面选择" description={data.contest.title} actions={<div className={unifiedStyles.u2}><Button variant="ghost" onClick={() => backPath ? router.replace(backPath) : router.back()}>返回活动</Button><Button variant="ghost" onClick={save} disabled={saving}>{saving ? '保存中…' : '保存题面选择'}</Button></div>} />
       <div className={unifiedStyles.u3}>点击空白/✓切换是否提供；点击星标设为默认。每道题可有多个 ✓，但只能有一个 ★。</div>
       <div className={unifiedStyles.u4}>
         <TableRoot className={unifiedStyles.matrixTable} style={matrixStyle}>

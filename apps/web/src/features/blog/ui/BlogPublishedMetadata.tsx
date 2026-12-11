@@ -30,19 +30,19 @@ export function BlogClassificationView({ classification }: { classification?: Bl
   </div>
 }
 
-export function BlogReferenceCards({ references, publicRead = false }: { references: PublishedBlogReference[]; publicRead?: boolean }) {
+export function BlogReferenceCards({ references, publicRead = false, showAccessLimit = false }: { references: PublishedBlogReference[]; publicRead?: boolean; showAccessLimit?: boolean }) {
   const pathname = usePathname()
   const { user } = useAuth()
   const navigationContext = publicRead && !user ? null : resolveNavigationContext(pathname, user)
-  if (!references.length) return <p className={styles.muted}>这个版本没有结构化引用。</p>
+  if (!references.length) return <p className={styles.muted}>暂无相关引用。</p>
   return <div className={styles.cards}>{references.map(reference => {
     const href = referenceHref(reference, navigationContext)
     const snapshot = (reference.snapshot || {}) as Record<string, unknown>
     const sourceProblemNumber = typeof snapshot.sourceProblemId === 'string' && snapshot.sourceProblemId.trim() ? snapshot.sourceProblemId : '题目'
     return <article key={reference.id}>
-      <div><StatusBadge variant={reference.status === 'CURRENT' ? 'info' : 'warning'}>{reference.status === 'CURRENT' ? '固定引用' : reference.status === 'SUPERSEDED' ? '来源已有新版本' : '引用状态需关注'}</StatusBadge><span>{BLOG_PUBLISHED_REFERENCE_LABELS[reference.type]}</span></div>
+      <div>{reference.status !== 'CURRENT' && <StatusBadge variant="warning">{reference.status === 'SUPERSEDED' ? '来源已有新版本' : '引用状态需关注'}</StatusBadge>}<span>{BLOG_PUBLISHED_REFERENCE_LABELS[reference.type]}</span></div>
       <strong>{referenceSnapshotTitle(reference)}</strong>
-      <small>最大可见范围：{BLOG_VISIBILITY_LABELS[reference.accessMode] || '范围待确认'}</small>
+      {showAccessLimit && reference.accessMode !== 'PUBLIC' && <small>最大可见范围：{BLOG_VISIBILITY_LABELS[reference.accessMode] || '范围待确认'}</small>}
       {href
         ? <Link className={styles.referenceLink} href={href}>{referenceActionLabel(reference.type)}<ArrowRight size={15} /></Link>
         : reference.type === 'SUBMISSION_SNAPSHOT'

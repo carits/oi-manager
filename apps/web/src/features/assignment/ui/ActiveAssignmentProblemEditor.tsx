@@ -71,7 +71,7 @@ export function ActiveAssignmentProblemEditor({ assignment, onSaved }: { assignm
     })
     setSaving(false)
     if (!result.ok) return toast.error(result.error.userMessage)
-    toast.success('题目列表已更新，历史提交仍然保留')
+    toast.success('题目列表已更新')
     onSaved(result.data)
   }
 

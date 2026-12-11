@@ -87,8 +87,8 @@ export async function postCaritsTransaction(tx: Prisma.TransactionClient, input:
   const existing = await tx.caritsTransaction.findUnique({ where: { idempotencyKey: input.idempotencyKey }, include: { Entries: { include: { Account: true } } } })
   if (existing) {
     const existingFingerprint = existing.requestFingerprint || transactionFingerprint(existing, existing.Entries.map(entry => ({ identity: storedAccountIdentity(entry.Account), amount: entry.amount })))
-    if (existingFingerprint !== requestFingerprint) throw new CaritsLedgerError(409, 'IDEMPOTENCY_KEY_REUSED', '同一幂等键不能用于不同的 Carits 账本交易')
-    if (existing.status !== 'posted') throw new CaritsLedgerError(409, 'CARITS_TRANSACTION_INCOMPLETE', '幂等键对应的 Carits 交易未完成入账')
+    if (existingFingerprint !== requestFingerprint) throw new CaritsLedgerError(409, 'IDEMPOTENCY_KEY_REUSED', '该操作已提交或已失效，请刷新后重试')
+    if (existing.status !== 'posted') throw new CaritsLedgerError(409, 'CARITS_TRANSACTION_INCOMPLETE', '该笔 Carits 交易尚未完成入账，请稍后刷新查看')
     return existing
   }
   const accounts = await Promise.all(entries.map(item => getOrCreateCaritsAccount(tx, item.owner)))

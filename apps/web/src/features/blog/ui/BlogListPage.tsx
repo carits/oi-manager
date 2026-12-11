@@ -51,13 +51,13 @@ export function BlogListPage() {
   useEffect(() => { void load() }, [load])
 
   return <PageFrame width="reading"><div className={styles.stack}>
-    <PageHeader title="知识文章" description="以不可变版本发布 Markdown、LaTeX 与代码；结构化引用在发布时固定。" actions={<><Button variant="outline" icon={<Library size={16} />} onClick={() => router.push('/personal/blogs/series')}>管理系列</Button><Button icon={<Plus size={16} />} onClick={() => router.push('/personal/blogs/new')}>新建文章</Button></>} />
+    <PageHeader title="知识文章" actions={<><Button variant="outline" icon={<Library size={16} />} onClick={() => router.push('/personal/blogs/series')}>管理系列</Button><Button icon={<Plus size={16} />} onClick={() => router.push('/personal/blogs/new')}>新建文章</Button></>} />
     <div className={styles.toolbar}>
       <Select aria-label="文章状态" value={status} onChange={event => updateQuery({ blogStatus: event.target.value, blogPage: null })}><option value="">全部状态</option><option value="DRAFT">草稿</option><option value="PUBLISHED">已发布</option></Select>
       <Button variant="outline" loading={loading} onClick={() => void load()}>刷新</Button>
     </div>
     {error && <div className={styles.error} role="alert"><span>{error}</span><Button size="sm" variant="outline" onClick={() => void load()}>重试</Button></div>}
-    {!loading && !error && items.length === 0 ? <EmptyState icon={<BookOpenText size={32} />} title="还没有知识文章" description="创建草稿后，可选择公开、组织可见、不公开列出或仅自己。" action={<Button onClick={() => router.push('/personal/blogs/new')}>新建第一篇</Button>} /> : <div className={styles.blogGrid}>{items.map(item => {
+    {!loading && !error && items.length === 0 ? <EmptyState icon={<BookOpenText size={32} />} title="还没有知识文章" action={<Button onClick={() => router.push('/personal/blogs/new')}>新建第一篇</Button>} /> : <div className={styles.blogGrid}>{items.map(item => {
       const title = item.draft?.title || item.currentVersion?.title || '未命名文章'
       const summary = item.draft?.summary || item.currentVersion?.summary
       return <Link className={styles.blogCard} key={item.id} href={`/personal/blogs/${item.id}`}>

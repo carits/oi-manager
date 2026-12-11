@@ -85,7 +85,7 @@ function CreateAssignmentDialog({ open, organizationId, onClose, onCreated }: { 
     onCreated({ id: String(result.data.id) })
   }
 
-  return <FormDialog isOpen={open} onClose={onClose} onSubmit={() => void submit()} title="布置作业" description="一次选择题目和学生，保存后立即发布。" submitText="发布作业" loading={saving} dirty={Boolean(title || description || dueAt || roster.length || references.length)} submitDisabled={!title.trim() || !roster.length || !references.length || Boolean(scheduleError) || problemBlocked} size="wide">
+  return <FormDialog isOpen={open} onClose={onClose} onSubmit={() => void submit()} title="布置作业" submitText="发布作业" loading={saving} dirty={Boolean(title || description || dueAt || roster.length || references.length)} submitDisabled={!title.trim() || !roster.length || !references.length || Boolean(scheduleError) || problemBlocked} size="wide">
     <div className={styles.stack}>
       <Section title="基本信息"><div className={styles.dialogGrid}><div className={styles.full}><FormField label="作业名称" required><Input value={title} onChange={event => setTitle(event.target.value)} maxLength={200} /></FormField></div><div className={styles.full}><FormField label="截止时间" hint="留空表示不限时；截止后仍可继续提交" error={scheduleError || undefined}><Input type="datetime-local" value={dueAt} onChange={event => setDueAt(event.target.value)} /></FormField></div><div className={styles.full}><FormField label="说明（选填）"><Textarea value={description} onChange={event => setDescription(event.target.value)} rows={3} maxLength={10000} /></FormField></div><p className={styles.full}>{localDateTimeZoneLabel()}</p></div></Section>
       <Section title="可见性"><div className={styles.dialogGrid}><FormField label="题目来源显示"><Select value={problemIdVisible ? 'always' : 'after'} onChange={event => setProblemIdVisible(event.target.value === 'always')}><option value="always">始终显示</option><option value="after">作业结束后显示</option></Select></FormField><FormField label="题解显示"><Select value={solutionReleasePolicy} onChange={event => setSolutionReleasePolicy(event.target.value as typeof solutionReleasePolicy)}><option value="NEVER">不开放</option><option value="AFTER_DUE">截止后显示</option><option value="AFTER_CLOSE">关闭后显示</option><option value="AFTER_RELEASE">发布后显示</option><option value="ALWAYS">始终显示</option></Select></FormField><label className={styles.field}><span>管理员排名</span><span><Input type="checkbox" checked={includeAdminInRanking} onChange={event => setIncludeAdminInRanking(event.target.checked)} /> 包含管理员</span></label></div></Section>
@@ -117,7 +117,7 @@ export function AssignmentListPage({ canManage }: { canManage: boolean }) {
   const allCount = Object.values(counts).reduce((sum, count) => sum + (count || 0), 0)
   const base = `/org/${organizationId}/homeworks`
   return <PageFrame>
-    <PageHeader title="作业" description={canManage ? '创建、布置作业并查看完成情况。' : '查看作业要求、完成题目并跟踪提交结果。'} actions={canManage ? <Button icon={<Plus size={17} />} onClick={() => setCreating(true)}>创建作业</Button> : undefined} />
+    <PageHeader title="作业" actions={canManage ? <Button icon={<Plus size={17} />} onClick={() => setCreating(true)}>创建作业</Button> : undefined} />
     <div className={styles.listFilters}><Select aria-label="作业状态" value={filter} onChange={event => updateQuery({ statusGroup: event.target.value, page: null })}>
       <option value="active">进行中（{activeCount}）</option>
       <option value="upcoming">即将开始（{upcomingCount}）</option>

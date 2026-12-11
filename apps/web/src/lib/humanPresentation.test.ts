@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activityStatusLabel, genericStatusLabel, membershipStatusLabel, organizationRoleLabel, reviewStatusLabel, testDataVersion, trainingSessionTypeLabel, trainingStatusLabel } from './humanPresentation'
+import { activityStatusLabel, genericStatusLabel, membershipStatusLabel, organizationRoleLabel, reviewStatusLabel, trainingSessionTypeLabel, trainingStatusLabel } from './humanPresentation'
 
 describe('human presentation vocabulary', () => {
   it('translates training types and lifecycle states', () => {
@@ -20,9 +20,5 @@ describe('human presentation vocabulary', () => {
     expect(membershipStatusLabel(internal)).not.toContain(internal)
     expect(organizationRoleLabel(internal)).not.toContain(internal)
     expect(genericStatusLabel(internal)).not.toContain(internal)
-  })
-
-  it('does not expose storage revisions', () => {
-    expect(testDataVersion(17, true)).toBe('使用发布时固定的数据评测')
   })
 })

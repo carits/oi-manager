@@ -95,7 +95,7 @@ export function LoginForm({ nextPath, organizationEntry }: { nextPath?: string; 
         <div className={styles.content}>
           {hasOrganizationLogo
             ? <h1 className={styles.visuallyHidden} id="login-title">{organizationEntry!.name}登录</h1>
-            : <div className={styles.heading}><h1 className={styles.title} id="login-title">{organizationEntry ? organizationEntry.name : '登录'}</h1><p className={styles.subtitle}>{organizationEntry ? '登录后直接进入这个' + organizationLabel : '使用账号登录后选择身份'}</p></div>}
+            : <div className={styles.heading}><h1 className={styles.title} id="login-title">{organizationEntry ? organizationEntry.name : '登录'}</h1></div>}
           <form className={styles.form} onSubmit={handleLogin}>
             <FormField label="用户名" required>
               <Input name="username" type="text" autoComplete="username" value={username} onChange={event => setUsername(event.target.value)} required autoFocus />

@@ -82,7 +82,7 @@ export function ProblemAttachments({
       {remoteAttachments.length > 0 && (
         <div className={unifiedStyles.u39}>
           <label className={unifiedStyles.u8}>远程附件（从 OJ 拉取）</label>
-          <p className={unifiedStyles.u32}>以下附件来自 OJ 平台，点击下载后保存到本系统</p>
+          <p className={unifiedStyles.u32}>点击下载可转存到本系统。</p>
           <div>
             {remoteAttachments.map((attachment) => (
               <div key={`${attachment.filename}-${attachment.downloadLink}`} className={unifiedStyles.u43}>

@@ -76,8 +76,6 @@ export function MarkdownEditor({
         >
           分栏
         </button>
-        <div style={{ flex: 1 }} />
-        <span style={{ fontSize: '0.7rem', color: 'var(--gray-400)' }}>支持 Markdown 和 LaTeX</span>
       </div>
 
       {/* 内容区域 */}

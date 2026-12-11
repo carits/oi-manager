@@ -212,7 +212,7 @@ export async function recordCandidatePromotionWork(tx: Prisma.TransactionClient,
       source: 'candidate_promotion',
       evolvingGraphHash: input.graphHash,
       candidateId: input.candidateId,
-      note: 'Candidate 已进入 Evolving；待同一内容进入 Stable 后再结算 V2 贡献',
+      note: '候选数据已收录，待合入正式测试数据后结算贡献',
     },
   } })
 }
@@ -373,7 +373,7 @@ export async function acceptDataContributionWorkByManager(user: JwtPayload, work
   if (!work) fail(404, 'DATA_CONTRIBUTION_NOT_FOUND', '数据贡献记录不存在')
   await requireProblemManager(user, String(work.problemId))
   const result = await prisma.$transaction(tx => acceptDataContributionWork(tx, workId, input), { timeout: 45_000 })
-  const errors: Record<string, [string, string]> = { WAITING_STABLE: ['DATA_CONTRIBUTION_STABLE_STALE', '数据尚未进入可用的正式评测集，已保留待处理'], WAITING_JUDGE: ['DATA_CONTRIBUTION_JUDGE_NOT_READY', '评测环境尚未就绪，已保留待处理'], WAITING_VALUE_EVIDENCE: ['WAITING_VALUE_EVIDENCE', '需要已完成的增强或 Hack 核验证据，已保留待处理'] }
+  const errors: Record<string, [string, string]> = { WAITING_STABLE: ['DATA_CONTRIBUTION_STABLE_STALE', '数据尚未合入正式测试数据，已保留待处理'], WAITING_JUDGE: ['DATA_CONTRIBUTION_JUDGE_NOT_READY', '评测环境尚未就绪，已保留待处理'], WAITING_VALUE_EVIDENCE: ['WAITING_VALUE_EVIDENCE', '尚未完成数据有效性核验，已保留待处理'] }
   const error = errors[result.status]
   if (error) fail(409, error[0], error[1])
   return result

@@ -173,11 +173,10 @@ export function SubmissionCodeEditor({
   }, [value])
 
   const heightClass = minHeight >= 420 ? styles.height420 : minHeight >= 360 ? styles.height360 : styles.height300
-  const statusLabel = draftStatus === 'saving' ? '正在保存到本机…' : draftStatus === 'error' ? '本机草稿保存失败，可继续编辑并复制代码' : '已保存到本机'
   return <div className={styles.wrapper}>
     {fallback
       ? <Textarea id={id} className={`${styles.fallback} ${heightClass} ${className || ''}`.trim()} value={value} onChange={event => onChange(event.target.value)} readOnly={readOnly} spellCheck={false} aria-label={ariaLabel} aria-labelledby={ariaLabelledBy} aria-describedby={ariaDescribedBy} aria-invalid={ariaInvalid} />
       : <div ref={host} className={`${styles.editor} ${heightClass} ${className || ''}`.trim()} data-language={language} />}
-    {draftKey !== undefined && <p className={styles.draftStatus} data-status={draftStatus} role="status" aria-live="polite">{statusLabel}</p>}
+    {draftKey !== undefined && draftStatus === 'error' && <p className={styles.draftStatus} data-status={draftStatus} role="status" aria-live="polite">本机草稿保存失败，可继续编辑并复制代码</p>}
   </div>
 }

@@ -120,7 +120,7 @@ export function ContestContentSelectionModal({
       {loading || !data ? <div className={unifiedStyles.u3}>正在加载可用版本…</div> : (
         <div className={unifiedStyles.u4}>
           <p className={unifiedStyles.u5}>
-            此处只选择当前题目的活动题解。题面请前往独立的“题面选择”页面统一配置。
+            题面请前往“题面选择”页面统一配置。
           </p>
           {([
             { kind: 'solution' as const, label: '活动题解', value: solutionKey, setValue: setSolutionKey, options: data.solution, revision: data.currentSelection.solutionRevision },

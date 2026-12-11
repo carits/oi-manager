@@ -56,11 +56,7 @@ export function PasswordResetModal({
   }
 
   return (
-    <FormDialog isOpen={isOpen} onClose={handleClose} onSubmit={handleSubmit} title="重置密码" size="sm" submitText="确认重置" loading={loading} danger dirty={password.length > 0}>
-      <p className={styles.description}>
-        为用户 <strong>{username}</strong> 设置新密码
-      </p>
-
+    <FormDialog isOpen={isOpen} onClose={handleClose} onSubmit={handleSubmit} title={`重置密码（${username}）`} size="sm" submitText="确认重置" loading={loading} danger dirty={password.length > 0}>
       <div className={styles.field}>
         <label htmlFor="password-reset-value">新密码 *</label>
         <Input

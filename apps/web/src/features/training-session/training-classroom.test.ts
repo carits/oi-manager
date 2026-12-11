@@ -111,6 +111,6 @@ describe('训练课堂教师工作区', () => {
     expect(workspace).toContain('本阶段各组没有共同题目，请选择一个分组进行聚焦。')
     expect(workspace).toContain("targetType: focusScope")
     expect(workspace).toContain("targetType: 'GROUP'")
-    expect(workspace).toContain('将影响 {focusAffectedCount} 名已确认且仍有训练访问权的学生')
+    expect(workspace).toContain('将影响 {focusAffectedCount} 名学生，不影响计时与成绩。')
   })
 })

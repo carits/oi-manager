@@ -47,12 +47,12 @@ const ASSETS_TABS: Array<[AssetsTab, string]> = [
   ['pool', '候选测试数据'], ['corpus', '历史错误行为'], ['quality', '质量评估'],
 ]
 
-const JOB_STATUS_LABELS: Record<string, string> = { queued: '排队中', running: '处理中', finalizing: '正在完成', completed: '已完成', promotion_pending: '等待数据更新', promoted: '演进数据已采用', failed: '失败', cancelled: '已取消' }
+const JOB_STATUS_LABELS: Record<string, string> = { queued: '排队中', running: '处理中', finalizing: '正在完成', completed: '已完成', promotion_pending: '等待数据更新', promoted: '已纳入训练增强数据', failed: '失败', cancelled: '已取消' }
 const GENERATION_FAILURE_LABELS: Record<string, string> = {
   generator: '生成输入失败', validator: '输入检查失败', standard: '生成答案失败',
   classifier: '子任务判定失败', duplicate: '输入重复', assets: '程序版本不可用',
 }
-const CASE_STATUS_LABELS: Record<string, string> = { queued: '排队中', running: '处理中', generated: '已生成', validated: '检查通过', promoted: '演进数据已采用', failed: '失败', rejected: '未通过' }
+const CASE_STATUS_LABELS: Record<string, string> = { queued: '排队中', running: '处理中', generated: '已生成', validated: '检查通过', promoted: '已纳入训练增强数据', failed: '失败', rejected: '未通过' }
 const SOURCE_LABELS: Record<string, string> = { generator: '自动生成', direct_data: '直接补充', hack: '补充数据', upload: '上传数据' }
 const TARGET_LABELS: Record<string, string> = { official: '正式评测数据', hack_gate: '质量保护数据' }
 const CONTRIBUTION_MODE_LABELS: Record<string, string> = { closed: '暂不接收', limited: '观察中', open: '可自动评估' }
@@ -678,7 +678,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
       </>}
     </div>
 
-    {tab === 'import' && <section className={styles.card}><div className={styles.sectionHeader}><div><h3>数据导入</h3><p className={styles.muted}>上传完整 `.in/.out`、`.in/.ans` 或 ZIP。系统不会覆盖已有文件，会按数字顺序为本批文件生成唯一编号；OI 数据导入后在“数据与分组”中注册并分配正式分组。</p></div><Button variant="outline" icon={<FileText size={16} />} onClick={() => downloadTestdataTemplate('official')}>下载数据模板</Button></div><div className={styles.templateGuide}><strong>文件怎么准备？</strong><span>同一测试点的输入和答案会自动使用同一个数字编号，例如 `1.in + 1.out`。原文件名只用于识别配对，上传后不会覆盖旧文件。</span></div><Input type="file" multiple accept=".in,.out,.ans,.zip" onChange={event => setImportFiles(Array.from(event.target.files || []))} /><Button variant="primary" disabled={saving || !importFiles.length} onClick={uploadTestdata}>{saving ? '上传中…' : `导入数据（${importFiles.length}）`}</Button></section>}
+    {tab === 'import' && <section className={styles.card}><div className={styles.sectionHeader}><div><h3>数据导入</h3><p className={styles.muted}>支持 `.in/.out`、`.in/.ans` 或 ZIP，按同名自动配对并生成新编号，不覆盖已有文件（OI 题导入后请在“数据与分组”中分配）。</p></div><Button variant="outline" icon={<FileText size={16} />} onClick={() => downloadTestdataTemplate('official')}>下载数据模板</Button></div><Input type="file" multiple accept=".in,.out,.ans,.zip" onChange={event => setImportFiles(Array.from(event.target.files || []))} /><Button variant="primary" disabled={saving || !importFiles.length} onClick={uploadTestdata}>{saving ? '上传中…' : `导入数据（${importFiles.length}）`}</Button></section>}
     {workspaceActive && tab === 'generate' && <section data-management-focus="generate" className={styles.card} aria-label="生成测试数据">
       <div className={styles.sectionHeader}><h3>生成测试数据</h3>
         {sourceMode === 'generator' && <Button variant="outline" loading={templateBusy} disabled={!catalog} icon={<FileText size={16} />} onClick={() => void downloadGeneratorProgram()}>下载通用模板（C++17 / Python 3）</Button>}
@@ -693,7 +693,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
         {sourceMode === 'input' && <label>导入输入文件<Input type="file" multiple accept=".in" onChange={event => { void importInputs(Array.from(event.target.files || [])); event.target.value = '' }} /></label>}
       </div>
       {generationWorkspace && <p className={styles.pipeline} aria-live="polite">
-        {sourceMode === 'input' ? '将读取已有 .in 文件，再由标准程序生成对应答案。处理顺序：输入文件 → 输入检查 → 生成答案' : '将先运行生成器生成输入，再由标准程序生成对应答案。处理顺序：生成器 → 输入检查 → 生成答案'}{judgeMode === 'oi' && ' → 判定子任务'}
+        {sourceMode === 'input' ? '处理顺序：输入文件 → 输入检查 → 生成答案' : '处理顺序：生成器 → 输入检查 → 生成答案'}{judgeMode === 'oi' && ' → 判定子任务'}
       </p>}
       <DataGenerationInputs mode={sourceMode} protocol={selectedGenerator?.protocol} protocolConfig={selectedGenerator?.protocolConfig} rows={generationRows} onChange={setGenerationRows} />
     <Button variant="primary" disabled={saving || Boolean(unknownJobId) || Boolean(loadError) || !standardAvailable || !validatorAvailable || (sourceMode === 'generator' && !generatorAvailable) || !generationRows.length} onClick={createJob}>{saving ? '正在创建…' : '创建生成任务'}</Button></section>}
@@ -702,7 +702,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
     {showJobs && <div className={styles.columns}><section className={styles.card}><h3>生成任务</h3>{jobs.map(job => <Button variant="ghost" className={styles.job} key={job.id} aria-pressed={selectedJobId === job.id} onClick={() => openJob(job)}><strong>生成任务 D-{job.id.replace(/[^a-zA-Z0-9]/g, '').slice(-12).toUpperCase()}</strong><span>{displayLabel(JOB_STATUS_LABELS, job.status)} · {new Date(job.createdAt).toLocaleString('zh-CN')}</span></Button>)}{!jobs.length && <p>暂无生成任务</p>}</section>
       {selectedJobId && <section className={styles.card} aria-label="生成任务详情"><h3>生成任务详情</h3>{jobError && <div role="alert">{jobError}<Button variant="outline" onClick={() => setPollRevision(value => value + 1)}>重新读取</Button></div>}{!selectedJob ? <p>正在读取任务…</p> : <>
         <p>{displayLabel(JOB_STATUS_LABELS, selectedJob.status)} · {selectedJob.cases.filter(item => ['validated', 'promoted'].includes(item.status)).length} 项检查通过 / {selectedJob.cases.length} 项</p>
-        {selectedJob.adoption && <p role="status">数据使用：{selectedJob.adoption.status === 'SUCCEEDED' ? '所选数据已进入演进评测' : ['FAILED', 'CANCELLED'].includes(selectedJob.adoption.status) ? '更新未生效' : '更新排队，尚未生效'}。</p>}
+        {selectedJob.adoption && <p role="status">数据使用：{selectedJob.adoption.status === 'SUCCEEDED' ? '所选数据已进入训练增强数据' : ['FAILED', 'CANCELLED'].includes(selectedJob.adoption.status) ? '更新未生效' : '更新排队，尚未生效'}。</p>}
         <TableRoot><TableHead><TableRow><TableHeaderCell>选择</TableHeaderCell><TableHeaderCell>名称</TableHeaderCell><TableHeaderCell>检查</TableHeaderCell>{judgeMode === 'oi' && <TableHeaderCell>评分分组</TableHeaderCell>}</TableRow></TableHead><TableBody>{selectedJob.cases.map(item => <TableRow key={item.id}><TableCell><Input type="checkbox" aria-label={`选择生成数据 ${item.name}`} checked={selectedCases.has(item.id)} disabled={item.status !== 'validated' || selectedJob.status !== 'completed'} onChange={event => setSelectedCases(current => { const next = new Set(current); event.target.checked ? next.add(item.id) : next.delete(item.id); return next })} /></TableCell><TableCell>{item.name}</TableCell><TableCell>{displayLabel(CASE_STATUS_LABELS, item.status)}{item.failureStage && <span> · {displayLabel(GENERATION_FAILURE_LABELS, item.failureStage, '需检查输入或程序')}</span>}</TableCell>{judgeMode === 'oi' && <TableCell><Select aria-label={`${item.name} 评分分组`} value={assignments[item.id] || ''} disabled={item.status !== 'validated'} onChange={event => setAssignments(current => ({ ...current, [item.id]: event.target.value }))}><option value="">选择分组</option>{officialGroups.map(group => <option key={group.value} value={group.value}>{group.label}</option>)}</Select></TableCell>}</TableRow>)}</TableBody></TableRoot>
         <div className={styles.preview}>{selectedJob.cases.filter(item => ['validated', 'promoted'].includes(item.status)).map(item => <details key={item.id}><summary>{item.name} 输入 / 答案</summary><pre>{item.inputPreview}</pre><pre>{item.outputPreview}</pre></details>)}</div>
         <div className={styles.actions}>{selectedJob.status === 'completed' && <Button variant="primary" disabled={saving || Boolean(unknownJobId) || !selectedCases.size || (judgeMode === 'oi' && selectedJob.cases.some(item => selectedCases.has(item.id) && !assignments[item.id]))} onClick={prepareAdoption}>采用所选数据</Button>}{selectedJob.retry && <Button variant="outline" loading={saving} disabled={Boolean(unknownJobId)} onClick={retryFailed}>仅重试失败项</Button>}</div>

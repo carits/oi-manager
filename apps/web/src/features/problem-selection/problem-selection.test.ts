@@ -188,7 +188,7 @@ Baekjoon | 28057 | 1 | AN
     expect(editorSource).toContain('className={styles.textActions}')
     expect(editorSource).toContain('↶ 重置')
     expect(editorSource).toContain('>清空</Button>')
-    expect(editorSource).toContain('确认后返回题目表格')
+    expect(editorSource).toContain('每行格式：平台 | 题号 | 别名（可选）')
     expect(editorSource).not.toContain("from '@/components/ui/Modal'")
     expect(editorSource).not.toContain('size="wide"')
     expect(editorSource).not.toContain('window.confirm')

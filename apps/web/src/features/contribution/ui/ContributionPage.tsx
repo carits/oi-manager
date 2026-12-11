@@ -89,7 +89,7 @@ function ContributionPageContent() {
       <div className={styles.stack}>
         <PageHeader
           title="我的贡献"
-          description="查看程序、数据贡献与 Hack 的处理进度；审核启用、贡献认可和奖励结算分别记录。"
+          description="审核启用、贡献认可与奖励结算分开记录。"
         />
         <div role="tablist" aria-label="我的贡献"><Button variant={tab === 'tasks' ? 'primary' : 'ghost'} role="tab" aria-selected={tab === 'tasks'} onClick={() => updateQuery({ tab: null })}>我的任务</Button><Button variant={tab === 'rewards' ? 'primary' : 'ghost'} role="tab" aria-selected={tab === 'rewards'} onClick={() => updateQuery({ tab: 'rewards', page: null })}>奖励记录</Button></div>
         <div hidden={tab !== 'tasks'}><ContributionTasks active={tab === 'tasks'} /></div>
@@ -116,6 +116,7 @@ function ContributionPageContent() {
             </Button>
           </div>
         )}
+        {(loading || eventsLoaded) && (
         <div className={styles.tableWrap}>
           {eventsLoaded && events.length ? (
             <TableRoot>
@@ -159,12 +160,11 @@ function ContributionPageContent() {
             </TableRoot>
           ) : loading ? (
             <p className={styles.empty}>正在加载贡献记录…</p>
-          ) : eventsLoaded ? (
-            <p className={styles.empty}>暂无贡献记录</p>
           ) : (
-            <p className={styles.empty}>贡献记录暂时无法显示，请重新加载。</p>
+            <p className={styles.empty}>暂无贡献记录</p>
           )}
         </div>
+        )}
         {eventsLoaded && total > 0 && (
           <Pagination
             currentPage={page}

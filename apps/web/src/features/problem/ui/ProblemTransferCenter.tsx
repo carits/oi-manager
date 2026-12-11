@@ -132,14 +132,6 @@ export function ProblemTransferCenter() {
                   <>
                     {transferStates[task.status] || '状态待确认'}
                     {task.issue && <p>{task.issue}</p>}
-                    {task.status === 'COMPLETED' && (
-                      <p>
-                        {task.mode === 'COPY'
-                          ? '已创建独立副本。原题未改变，后续修改不会自动同步。'
-                          : '目标题已接续维护，原题已移至历史归档。原提交和成绩仍保留。'}
-                      </p>
-                    )}
-                    {task.mode === 'MOVE' && task.status === 'WAITING_TARGET_ACTION' && <p>等待目标题处理，原题仍保留。</p>}
                   </>
                 ),
               },

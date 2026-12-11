@@ -88,13 +88,12 @@ export function OrganizationBrandingSettings({ organizationId, scope = 'organiza
       <Input id="organization-share-slug" value={slugDraft} maxLength={48} autoComplete="off"
         aria-describedby="organization-share-slug-help" aria-invalid={Boolean(slugError)}
         onChange={event => { setSlugDraft(event.target.value.toLowerCase()); setSlugError('') }} />
-      <p id="organization-share-slug-help">地址直接位于网站根路径；可使用小写英文字母、数字和连字符。修改后旧链接立即失效。</p>
+      <p id="organization-share-slug-help">支持 3～48 位小写字母、数字和连字符，修改后旧链接立即失效。</p>
       {slugError && <p role="alert">{slugError}</p>}
       <div><Button variant="secondary" onClick={() => void saveSlug()} loading={saving}
         disabled={slugDraft.trim() === branding.slug || !slugDraft.trim()}>保存分享地址</Button></div>
     </div>
     <DetailDialog isOpen={Boolean(shareUrl)} onClose={() => setShareUrl('')} title="分享组织入口" size="md"
-      description="按当前访问地址生成链接；更换域名后，重新点击分享即可。"
       footer={<><Button variant="secondary" onClick={() => setShareUrl('')}>关闭</Button><Button onClick={() => void copyShare()}>复制链接</Button></>}>
       <label htmlFor="organization-entry-share-link">分享链接</label>
       <Input id="organization-entry-share-link" value={shareUrl} readOnly onFocus={event => event.currentTarget.select()} />

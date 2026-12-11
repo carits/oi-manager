@@ -137,7 +137,6 @@ export function AssignmentEditorPanel({ isOpen, assignment, organizationId, onSa
     onClose={onClose}
     onSubmit={() => void save()}
     title="编辑作业"
-    description="选择题目和学生，截止时间可留空；截止后仍可继续提交。"
     size="wide"
     className={styles.assignmentEditorDialog}
     submitText="保存修改"

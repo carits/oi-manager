@@ -152,10 +152,7 @@ export function TeamHeader({
 
       <section className={styles.announcementCard}>
         <div className={styles.announcementHeader}>
-          <div>
-            <h2><Megaphone size={17} aria-hidden="true" />公告</h2>
-            <p>团队说明、训练安排或成员须知。</p>
-          </div>
+          <h2><Megaphone size={17} aria-hidden="true" />公告</h2>
           {permission.canEdit && !editingAnnouncement && <Button variant="secondary" size="sm" onClick={onStartEditAnnouncement}>编辑公告</Button>}
         </div>
 

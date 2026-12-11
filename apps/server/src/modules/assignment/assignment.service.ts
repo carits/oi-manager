@@ -345,7 +345,7 @@ async function createPracticeAssignment(userId: number, body: any) {
       throw new AssignmentError(422, 'ASSIGNMENT_PROBLEM_UNAVAILABLE', `第 ${index + 1} 道题不可用`)
     }
     const stable = problem.TestSetSlots[0]
-    if (!stable) throw new AssignmentError(422, 'ASSIGNMENT_TEST_DATA_UNAVAILABLE', `第 ${index + 1} 道题没有 Stable 测试数据`)
+    if (!stable) throw new AssignmentError(422, 'ASSIGNMENT_TEST_DATA_UNAVAILABLE', `第 ${index + 1} 道题尚未配置正式测试数据`)
     const dataGate = evaluateProblemDataSubmission(await assignmentDataStatus(userId, problem.id, organizationId))
     if (!dataGate.ok) {
       throw new AssignmentError(
@@ -618,7 +618,7 @@ async function prepareAssignmentProblems(userId: number, assignment: AssignmentS
       throw new AssignmentError(422, 'ASSIGNMENT_PROBLEM_UNAVAILABLE', `第 ${index + 1} 道题不可用`)
     }
     const stable = problem.TestSetSlots[0]
-    if (!stable) throw new AssignmentError(422, 'ASSIGNMENT_TEST_DATA_UNAVAILABLE', `第 ${index + 1} 道题没有 Stable 测试数据`)
+    if (!stable) throw new AssignmentError(422, 'ASSIGNMENT_TEST_DATA_UNAVAILABLE', `第 ${index + 1} 道题尚未配置正式测试数据`)
     const maxScore = boundedInteger(row.maxScore, 1, 1000, `第 ${index + 1} 道题满分`, 100)
     const targetScore = boundedInteger(row.targetScore, 0, maxScore, `第 ${index + 1} 道题目标分`, maxScore)
     const rawAlias = row.alias == null ? '' : String(row.alias).trim()
@@ -788,7 +788,7 @@ export async function replaceAssignmentProblems(userId: number, assignmentId: nu
       throw new AssignmentError(422, 'ASSIGNMENT_PROBLEM_UNAVAILABLE', `第 ${index + 1} 道题不可用`)
     }
     const stable = problem.TestSetSlots[0]
-    if (!stable) throw new AssignmentError(422, 'ASSIGNMENT_TEST_DATA_UNAVAILABLE', `第 ${index + 1} 道题没有 Stable 测试数据`)
+    if (!stable) throw new AssignmentError(422, 'ASSIGNMENT_TEST_DATA_UNAVAILABLE', `第 ${index + 1} 道题尚未配置正式测试数据`)
     const maxScore = boundedInteger(row.maxScore, 1, 1000, `第 ${index + 1} 道题满分`, 100)
     const targetScore = boundedInteger(row.targetScore, 0, maxScore, `第 ${index + 1} 道题目标分`, maxScore)
     const rawAlias = row.alias == null ? '' : String(row.alias).trim()

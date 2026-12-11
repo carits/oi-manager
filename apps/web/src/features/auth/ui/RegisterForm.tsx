@@ -91,7 +91,7 @@ export function RegisterForm({ organizationEntry }: { organizationEntry?: Organi
         <p>该{organizationLabel}目前不开放新成员加入。</p>
         <Link href={loginHref}>返回组织登录</Link>
       </> : <>
-        <p className={styles.muted}>全平台只需一个账号；组织身份由开放注册或一次性邀请链接确定。</p>
+        {organizationEntry && <p className={styles.muted}>已有平台账号可直接登录，无需重复注册。</p>}
         <form className={styles.form} onSubmit={event => void submit(event)}>
           <FormField label="用户名" hint="3～20 位英文字母、数字或下划线" required><Input autoComplete="username" required minLength={3} maxLength={20} pattern="[A-Za-z0-9_]+" value={username} onChange={event => setUsername(event.target.value)} /></FormField>
           <FormField label="密码" required><Input type="password" autoComplete="new-password" required minLength={6} value={password} onChange={event => setPassword(event.target.value)} /></FormField>

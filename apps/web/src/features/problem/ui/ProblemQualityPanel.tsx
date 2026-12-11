@@ -412,7 +412,7 @@ export function ProblemQualityPanel({ problemId, active = true }: { problemId: s
     {loadError && <p role="alert">{loadError}<Button variant="ghost" onClick={() => { void load().catch(() => {}) }}>重新读取</Button></p>}
     <section className={styles.card}>
       <header className={styles.heading}>
-        <div><h3>数据质量评估</h3><p>先告诉你当前数据是否适合使用，详细证据收在技术证书中。</p></div>
+        <h3>数据质量评估</h3>
         <Button variant="primary" loading={busy} disabled={busy || Boolean(pendingWrite) || !data.stableTestSet || pending} onClick={triggerDqs}>{pending ? '评估进行中' : '评估当前版本'}</Button>
       </header>
       {snapshot ? <>
@@ -428,8 +428,8 @@ export function ProblemQualityPanel({ problemId, active = true }: { problemId: s
         <details className={styles.technicalCertificate}><summary>查看质量指标与评估依据</summary>
         <div className={styles.summary}>
           <div className={styles.overall}><span>数据质量</span><strong>{displayScore(snapshot.overallScore)}</strong><small>/ 100</small></div>
-          <div><span>状态</span><StatusBadge variant={status!.variant}>{status!.label}</StatusBadge><small>{status!.description}</small></div>
-          <div><span>依据充足度</span><strong>{confidenceLabel(snapshot.confidenceLevel)} · {snapshot.confidenceScore}</strong><small>用于说明本次结论的可靠程度</small></div>
+          <div><span>状态</span><StatusBadge variant={status!.variant}>{status!.label}</StatusBadge></div>
+          <div><span>依据充足度</span><strong>{confidenceLabel(snapshot.confidenceLevel)} · {snapshot.confidenceScore}</strong></div>
           <div><span>数据成熟度</span><strong>{maturityLabel(snapshot.maturityLevel)}</strong><small>{snapshot.realSubmissionCount} 次真实提交 · {snapshot.validHackCount} 次有效补充</small></div>
         </div>
         <div className={styles.scoreGrid}>{DQS_PARTS.map(item => <div key={item.key}><span>{item.label}</span><strong>{String(snapshot[item.key])} / {item.maximum}</strong></div>)}</div>
@@ -446,7 +446,7 @@ export function ProblemQualityPanel({ problemId, active = true }: { problemId: s
     </section>
 
     <section className={styles.card}>
-      <header className={styles.heading}><div><h3>题目内容质量</h3><p>自动检查与专家审核分别记录，普通用户评分不影响质量结论。</p></div><div className={styles.actions}><Button variant="outline" loading={busy} disabled={Boolean(pendingWrite)} onClick={runPqs}>{pqs ? '重新检查当前内容' : '运行机器评估'}</Button>{pqs && data.permissions.canExpertReview && pqs.status !== 'EXPERT_REVIEWED' && <Button variant="primary" disabled={Boolean(pendingWrite)} onClick={() => { setExpertAssessmentId(pqs.id); setExpertOpen(true) }}>平台专家审核</Button>}</div></header>
+      <header className={styles.heading}><div><h3>题目内容质量</h3><p>仅计入机器检查与专家审核，不受普通用户评分影响。</p></div><div className={styles.actions}><Button variant="outline" loading={busy} disabled={Boolean(pendingWrite)} onClick={runPqs}>{pqs ? '重新检查当前内容' : '运行机器评估'}</Button>{pqs && data.permissions.canExpertReview && pqs.status !== 'EXPERT_REVIEWED' && <Button variant="primary" disabled={Boolean(pendingWrite)} onClick={() => { setExpertAssessmentId(pqs.id); setExpertOpen(true) }}>平台专家审核</Button>}</div></header>
       {pqs ? <div className={styles.pqs}>
         <div><span>机器分</span><strong>{pqs.automatedScore} / 70</strong></div>
         <div><span>专家分</span><strong>{displayScore(pqs.expertScore)} / 30</strong></div>
@@ -457,7 +457,7 @@ export function ProblemQualityPanel({ problemId, active = true }: { problemId: s
 
     <section className={styles.card}>
       <header className={styles.heading}>
-        <div><h3>参考解法档案</h3><p>记录代表性解法的预期表现，用于检查评测数据能否正确区分不同解法。</p></div>
+        <h3>参考解法档案</h3>
         <Button variant="outline" onClick={() => setProfileOpen(true)}>新增参考解法</Button>
       </header>
       {data.solutionProfiles?.length ? <div className={styles.tableScroll}><TableRoot><TableHead><TableRow>
@@ -468,7 +468,7 @@ export function ProblemQualityPanel({ problemId, active = true }: { problemId: s
         <TableCell>{profile.expectedScoreMin}–{profile.expectedScoreMax}</TableCell>
         <TableCell>{profile.observed?.score ?? '—'}<small className={styles.blockMeta}>{profile.observed?.result ? judgeResultLabel(profile.observed.result) : '尚无最终结果'}</small></TableCell>
         <TableCell><div className={styles.profileStatus}><StatusBadge variant={profile.status === 'active' ? 'success' : 'neutral'}>{profile.status === 'active' ? '启用' : '停用'}</StatusBadge><Button size="sm" variant="ghost" loading={busy} disabled={Boolean(pendingWrite)} onClick={() => void setProfileStatus(profile, profile.status === 'active' ? 'retired' : 'active')}>{profile.status === 'active' ? '停用' : '启用'}</Button></div></TableCell>
-      </TableRow>)}</TableBody></TableRoot></div> : <div className={styles.empty}>尚未配置参考解法，暂时无法验证评测数据对不同解法的区分能力。</div>}
+      </TableRow>)}</TableBody></TableRoot></div> : <div className={styles.empty}>暂无参考解法</div>}
     </section>
 
     <section className={styles.card}>
@@ -481,7 +481,7 @@ export function ProblemQualityPanel({ problemId, active = true }: { problemId: s
       {data.qualityHistory?.length ? <div className={styles.tableScroll}><TableRoot><TableHead><TableRow><TableHeaderCell>质量评分</TableHeaderCell><TableHeaderCell>状态</TableHeaderCell><TableHeaderCell>依据充足度</TableHeaderCell><TableHeaderCell>成熟度</TableHeaderCell><TableHeaderCell>评估时间</TableHeaderCell></TableRow></TableHead><TableBody>{data.qualityHistory.map(item => { const presentation = qualityStatusPresentation(item.qualityStatus, item.isStale); return <TableRow key={item.id}><TableCell>{displayScore(item.overallScore)}</TableCell><TableCell><StatusBadge variant={presentation.variant}>{presentation.label}</StatusBadge></TableCell><TableCell>{confidenceLabel(item.confidenceLevel)} · {item.confidenceScore}</TableCell><TableCell>{maturityLabel(item.maturityLevel)}</TableCell><TableCell>{new Date(item.createdAt).toLocaleString('zh-CN')}</TableCell></TableRow> })}</TableBody></TableRoot></div> : <div className={styles.empty}>还没有历史质量记录。</div>}
     </section>
 
-    <FormDialog isOpen={expertOpen} onClose={() => setExpertOpen(false)} onSubmit={submitExpert} title="平台专家质量审核" description="只写入 30 分专家部分；已固化的机器分和证据不会被覆盖。" loading={busy} dirty={expertDirty} submitText="固化专家结论" submitDisabled={Boolean(pendingWrite) || !algorithmicValueScore || !editorialScore || !originalityScore || comment.trim().length < 20}>
+    <FormDialog isOpen={expertOpen} onClose={() => setExpertOpen(false)} onSubmit={submitExpert} title="平台专家质量审核" description="仅记录专家评分（满分 30 分），不影响已有机器评估结果。" loading={busy} dirty={expertDirty} submitText="固化专家结论" submitDisabled={Boolean(pendingWrite) || !algorithmicValueScore || !editorialScore || !originalityScore || comment.trim().length < 20}>
       <div className={styles.expertForm}>
         <label>算法价值（0–20）<Input type="number" min={0} max={20} value={algorithmicValueScore} onChange={event => setAlgorithmicValueScore(event.target.value)} /></label>
         <label>题解质量（0–5）<Input type="number" min={0} max={5} value={editorialScore} onChange={event => setEditorialScore(event.target.value)} /></label>
@@ -490,7 +490,7 @@ export function ProblemQualityPanel({ problemId, active = true }: { problemId: s
       </div>
     </FormDialog>
 
-    <FormDialog isOpen={profileOpen} onClose={() => setProfileOpen(false)} onSubmit={submitProfile} title="新增参考解法" description="选择一条本题已有的最终提交作为参考，保存后会重新检查评测数据。" loading={busy} dirty={profileDirty} submitText="保存并重新评估" submitDisabled={Boolean(pendingWrite) || referencesLoading || Boolean(referenceError) || !profileName.trim() || !profileClass.trim() || !profileScoreMin || !profileScoreMax || !profileSubmissionId}>
+    <FormDialog isOpen={profileOpen} onClose={() => setProfileOpen(false)} onSubmit={submitProfile} title="新增参考解法" loading={busy} dirty={profileDirty} submitText="保存并重新评估" submitDisabled={Boolean(pendingWrite) || referencesLoading || Boolean(referenceError) || !profileName.trim() || !profileClass.trim() || !profileScoreMin || !profileScoreMax || !profileSubmissionId}>
       <div className={styles.profileForm}>
         <label>名称<Input value={profileName} placeholder="O(n²) 部分解" onChange={event => setProfileName(event.target.value)} /></label>
         <label>预期算法类别<Input value={profileClass} placeholder="partial" onChange={event => setProfileClass(event.target.value)} /></label>

@@ -19,7 +19,18 @@ describe('judge filter options', () => {
     const internal = 'FUTURE_INTERNAL_VALUE'
     expect(judgeResultLabel(internal)).not.toContain(internal)
     expect(getLanguageLabel(internal)).not.toContain(internal)
-    expect(judgeFailureSummary(internal)).not.toContain(internal)
+    expect(judgeFailureSummary(internal)).toBeNull()
+  })
+
+  it('only returns retry guidance for transient judge infrastructure failures', () => {
+    expect(judgeFailureSummary('judge_failed')).toBe('评测暂时未完成，请稍后重试。')
+    expect(judgeFailureSummary('remote_unavailable')).toBe('评测暂时未完成，请稍后重试。')
+    expect(judgeFailureSummary('submit_failed')).toBe('评测暂时未完成，请稍后重试。')
+    expect(judgeFailureSummary('wa')).toBeNull()
+    expect(judgeFailureSummary('tle')).toBeNull()
+    expect(judgeFailureSummary('mle')).toBeNull()
+    expect(judgeFailureSummary('re')).toBeNull()
+    expect(judgeFailureSummary('ce')).toBeNull()
   })
 })
 

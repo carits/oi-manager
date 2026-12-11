@@ -129,12 +129,6 @@
   font-size: 0.875rem;
 }
 
-.u24 {
-  font-size: 0.7rem;
-  color: var(--warning-text);
-  margin-top: 0.5rem;
-}
-
 .u25 {
   padding: 1rem;
   background: var(--success-light);

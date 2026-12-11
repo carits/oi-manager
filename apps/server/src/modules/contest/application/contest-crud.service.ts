@@ -439,7 +439,7 @@ export async function createMakeupHomework(id: number, userId: number, input: an
       if (!canonical || seen.has(canonical.id)) continue
       seen.add(canonical.id)
       const stable = canonical.TestSetSlots[0]
-      if (!stable) fail(422, 'ASSIGNMENT_STABLE_REQUIRED', `题目 ${problem.title || canonical.problemId} 尚无 Stable 测试数据`)
+      if (!stable) fail(422, 'ASSIGNMENT_STABLE_REQUIRED', `题目 ${problem.title || canonical.problemId} 尚未配置正式测试数据`)
       const maxScore = problem.points && problem.points > 0 ? problem.points : 100
       await tx.assignmentProblem.create({ data: {
         assignmentId: created.id, problemId: canonical.id,

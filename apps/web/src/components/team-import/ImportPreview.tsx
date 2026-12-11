@@ -27,10 +27,6 @@ function conflictDescription(conflict: ConflictInfo) {
   return '该成员信息需要确认。'
 }
 
-function importSummary(result: ImportResult) {
-  return `已创建 ${result.createdCount} 人，发送邀请 ${result.invitedCount} 人，跳过 ${result.skippedCount} 人，失败 ${result.errorCount} 人。`
-}
-
 // ── 可编辑文本框：独立 state，打字时不触发父组件重渲染 ──
 
 function EditableField({
@@ -318,12 +314,13 @@ export default function ImportPreview({
 
         <div className={unifiedStyles.u2}>
           {[
-            [importResult.createdCount, '创建学生', 'var(--success)'],
-            [importResult.invitedCount, '发送邀请', 'var(--primary)'],
-            ...(importResult.errorCount > 0 ? [[importResult.errorCount, '失败', 'var(--error)']] : [])
-          ].map(([count, label], i) => (
+            [importResult.createdCount, '创建学生', 0],
+            [importResult.invitedCount, '发送邀请', 1],
+            ...(importResult.skippedCount > 0 ? [[importResult.skippedCount, '跳过', 3]] : []),
+            ...(importResult.errorCount > 0 ? [[importResult.errorCount, '失败', 2]] : [])
+          ].map(([count, label, tone], i) => (
             <div key={i}>
-              <div className={unifiedStyles.resultMetric} data-tone={i}>{count as number}</div>
+              <div className={unifiedStyles.resultMetric} data-tone={tone}>{count as number}</div>
               <div className={unifiedStyles.u3}>{label as string}</div>
             </div>
           ))}
@@ -333,9 +330,6 @@ export default function ImportPreview({
           <p className={unifiedStyles.u4}>
             已创建团队: <strong>{importResult.teamName}</strong>
           </p>
-        )}
-        {importResult.message && (
-          <p className={unifiedStyles.u5}>{importSummary(importResult)}</p>
         )}
 
         {/* 新学生账号信息 */}
@@ -572,20 +566,6 @@ export default function ImportPreview({
                             </Button>
                           )}
 
-                          {/* 修改用户名（用户名冲突或格式错误可用） */}
-                          {(conflict.type === 'username_same_school' || conflict.type === 'username_diff_school' || conflict.type === 'invalid_username') && (
-                            <span className={unifiedStyles.u30}>
-                              ✎ 修改上方用户名后重新校验
-                            </span>
-                          )}
-
-                          {/* 修改姓名（姓名冲突可用） */}
-                          {conflict.type === 'name_same_school' && (
-                            <span className={unifiedStyles.u30}>
-                              ✎ 修改上方姓名后重新校验
-                            </span>
-                          )}
-
                           {/* 忽略警告（仅本校姓名冲突） */}
                           {conflict.type === 'name_same_school' && (
                             <Button variant="ghost" onClick={() => handleIgnoreNameWarning(index)} className={unifiedStyles.u31}>
@@ -605,18 +585,6 @@ export default function ImportPreview({
               </div>
             )
           })}
-        </div>
-      )}
-
-      {/* 全部通过后显示导入确认区 */}
-      {validated && allResolved && (
-        <div className={unifiedStyles.u33}>
-          <div className={unifiedStyles.u34}>
-            校验全部通过
-          </div>
-          <p className={unifiedStyles.u35}>
-            共 {selectedMembers.length} 人准备导入，点击下方按钮执行导入
-          </p>
         </div>
       )}
 

@@ -76,7 +76,7 @@ export async function submitLocalCode(context: SubmissionCommandContext, input: 
       dataGate.transient ? '评测数据正在安全更新，请稍后再提交' : dataGate.message,
     )
   }
-  if (!stable) throw new SubmissionCommandError(409, 'TEST_SET_STABLE_REQUIRED', '题目尚无可用的 Stable 测试数据')
+  if (!stable) throw new SubmissionCommandError(409, 'TEST_SET_STABLE_REQUIRED', '题目暂未配置可用的正式测试数据')
   const languageGate = await assertJudgeLanguage(problem.id, problem.allowedLanguages, language, 'STABLE', stable.judgeConfig)
   if (!languageGate.ok) throw new SubmissionCommandError(422, languageGate.code, languageGate.message)
 

@@ -5,13 +5,7 @@
 .u2 {
   font-size: 1.5rem;
   font-weight: 600;
-  margin-bottom: 0.5rem;
-}
-
-.u3 {
-  color: var(--gray-500);
   margin-bottom: 1.5rem;
-  font-size: 0.875rem;
 }
 
 .u4 {
@@ -68,11 +62,6 @@
 
 .u13 {
   margin: 0;
-}
-
-.u14 {
-  margin: 0.5rem 0 0;
-  font-size: 0.875rem;
 }
 
 .u15 {

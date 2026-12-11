@@ -522,12 +522,12 @@ export async function getProblemReleaseQualityView(
     const st: ReleaseQualityStageStatus = running ? 'running' : 'pending'
     const hasStd = Boolean(programs.standard)
     return [
-      { step: 1, code: 'asset_integrity', name: '资产完整性检查', description: '正式测试数据配对、文件可读性、评测配置与程序版本固定', status: st, summary: running ? '正在校验测试数据与资产指纹…' : '待执行' },
+      { step: 1, code: 'asset_integrity', name: '数据与配置检查', description: '检查正式测试数据配对、文件可读性、评测配置与程序版本', status: st, summary: running ? '正在校验测试数据与评测配置…' : '待执行' },
       { step: 2, code: 'program_compile', name: '程序编译检查', description: mode === 'advanced' ? '在评测机编译验证 STD、Validator、Classifier 与 Checker' : '在评测机编译验证 Checker 与已配置程序', status: st, summary: running ? '正在评测机编译程序…' : '待执行' },
       { step: 3, code: 'input_validation', name: '输入数据检查', description: '将全部正式输入交给评测机 Validator 检查格式与范围', status: mode === 'advanced' ? st : 'skipped', summary: mode === 'advanced' ? (running ? '正在评测机校验全部正式输入…' : '待执行') : '基础模式不要求 Validator' },
       { step: 4, code: 'standard_verification', name: '标准答案检查', description: '在评测机运行 STD 并逐点比对正式输出', status: (mode === 'advanced' || hasStd) ? st : 'skipped', summary: (mode === 'advanced' || hasStd) ? (running ? '正在评测机运行 STD 比对答案…' : '待执行') : '未配置 STD，基础模式不阻断' },
-      { step: 5, code: 'judge_correctness', name: '评测正确性检查', description: '验证 Checker 拒判非法输出、时空限制与赛制规则', status: st, summary: running ? '正在评测机执行正确性与负向探针验证…' : '待执行' },
-      { step: 6, code: 'quality_report', name: '生成质量报告', description: '汇总各阶段检查结果、固定版本指纹并输出发布许可', status: running ? 'pending' : 'pending', summary: running ? '等待评测机回传结果…' : '待执行' },
+      { step: 5, code: 'judge_correctness', name: '评测正确性检查', description: '验证答案检查程序能否拦截错误输出，以及时空限制与赛制规则', status: st, summary: running ? '正在验证答案检查程序与评测规则…' : '待执行' },
+      { step: 6, code: 'quality_report', name: '生成质量报告', description: '汇总各阶段检查结果', status: running ? 'pending' : 'pending', summary: running ? '等待评测机回传结果…' : '待执行' },
     ]
   }
 
@@ -588,14 +588,14 @@ export async function getProblemReleaseQualityView(
   const failures: ReleaseQualityFailureItem[] = []
   const baseHref = `/problems/${problemId}/manage`
 
-  // Stage 1: 资产完整性检查
+  // Stage 1: 数据与配置检查
   const staleDuringRun = rawReport?.code === 'HACK_QUALIFICATION_STALE' || rawReport?.code === 'HACK_DATA_STALE'
   const unreadableCases = (rawReport?.cases || []).filter(item => item.readable === false)
   const assetIntegrityPassed = Boolean(rawReport) && !staleDuringRun && unreadableCases.length === 0
   if (staleDuringRun) {
     failures.push({
       stageCode: 'asset_integrity',
-      stageName: '资产完整性检查',
+      stageName: '数据与配置检查',
       caseIndex: null,
       inputName: null,
       outputName: null,
@@ -612,7 +612,7 @@ export async function getProblemReleaseQualityView(
     const meta = metaByKey.get(item.key)
     failures.push({
       stageCode: 'asset_integrity',
-      stageName: '资产完整性检查',
+      stageName: '数据与配置检查',
       caseIndex: meta?.index ?? null,
       inputName: item.inputName || meta?.inputName || null,
       outputName: item.outputName || meta?.outputName || null,
@@ -763,8 +763,8 @@ export async function getProblemReleaseQualityView(
       verdict: 'Checker Failed',
       timeMs: null,
       memoryKb: null,
-      title: '答案检查程序（Checker）未通过负向探针检验',
-      detail: rawReport?.checker?.message || 'Checker 接受了确定错误的输出，请检查 Checker 逻辑是否误判。',
+      title: '答案检查程序未能拦截错误输出',
+      detail: rawReport?.checker?.message || '答案检查程序接受了确定错误的输出，请检查程序逻辑是否误判。',
       actionLabel: '配置检查程序',
       actionHref: `${baseHref}?section=judge&focus=checker`,
     })
@@ -807,10 +807,10 @@ export async function getProblemReleaseQualityView(
     {
       step: 1,
       code: 'asset_integrity',
-      name: '资产完整性检查',
-      description: '正式测试数据配对、文件可读性、评测配置与程序版本固定',
+      name: '数据与配置检查',
+      description: '检查正式测试数据配对、文件可读性、评测配置与程序版本',
       status: stageStatus(assetIntegrityPassed),
-      summary: assetIntegrityPassed ? `已核验 ${snapshot.caseCount} 个正式测试点及固定版本指纹` : '存在文件不可读或检查期间版本变更',
+      summary: assetIntegrityPassed ? `已核验 ${snapshot.caseCount} 个测试点` : '存在文件不可读或检查期间版本变更',
     },
     {
       step: 2,
@@ -848,12 +848,12 @@ export async function getProblemReleaseQualityView(
       step: 5,
       code: 'judge_correctness',
       name: '评测正确性检查',
-      description: '验证 Checker 拒判非法输出、时空限制与赛制规则',
+      description: '验证答案检查程序能否拦截错误输出，以及时空限制与赛制规则',
       status: stageStatus(judgeCorrectnessPassed),
       summary: judgeCorrectnessPassed
-        ? (classifierExecuted ? 'Checker 验活与 OI 子任务分组判定均通过' : 'Checker 拒判非法输出且运行限制正常')
+        ? (classifierExecuted ? '答案检查程序与子任务分组校验通过' : '答案检查程序与运行限制校验通过')
         : !checkerPassed
-          ? 'Checker 校验未通过'
+          ? '答案检查程序校验未通过'
           : runtimeAnomalyCases.length > 0
             ? `STD 存在 ${runtimeAnomalyCases.length} 个超时/超内存/运行异常点`
             : `${classifierFailedCases.length} 个测试点 OI 分组判定不匹配`,
@@ -862,7 +862,7 @@ export async function getProblemReleaseQualityView(
       step: 6,
       code: 'quality_report',
       name: '生成质量报告',
-      description: '汇总各阶段检查结果、固定版本指纹并输出发布许可',
+      description: '汇总各阶段检查结果',
       status: stale ? 'stale' : allBlockingPassed ? 'passed' : 'failed',
       summary: stale
         ? '数据或程序已更新，历史质量报告已失效，请重新检查'
@@ -882,8 +882,8 @@ export async function getProblemReleaseQualityView(
     ? '本次为基础质量检查，未运行 STD 答案比对；如需强验证标程与数据一致性，请配置 STD 与 Validator 后执行高级质量检查。'
     : standardPassed
       ? snapshot.hasReferenceEvidence
-        ? `STD 已在评测机通过全部 ${snapshot.caseCount} 个正式测试点，与正式答案一致，且存在独立参考解/已通过提交佐证。`
-        : `STD 已在评测机通过全部 ${snapshot.caseCount} 个正式测试点，与当前正式答案一致；尚无独立参考解交叉验证证据，请注意避免 STD 与 .out 同源出错。`
+        ? `STD 已在评测机通过全部 ${snapshot.caseCount} 个正式测试点，与正式答案一致，且存在独立参考解或已通过提交交叉验证。`
+        : `STD 已在评测机通过全部 ${snapshot.caseCount} 个正式测试点，与当前正式答案一致；尚无独立参考解交叉验证，请注意避免 STD 与 .out 同源出错。`
       : 'STD 与当前正式答案存在不一致或运行异常，请根据下方失败详情排查。'
 
   const allowPublish = allBlockingPassed && !stale
@@ -921,7 +921,7 @@ export async function getProblemReleaseQualityView(
       summary: stale
         ? '数据或程序已变动，历史检查报告已失效，请重新执行质量检查。'
         : allowPublish
-          ? '本次发布前质量检查已通过，当前资产指纹已固定，允许发布。'
+          ? '发布前质量检查已通过，可以发布。'
           : `本次质量检查未通过（${passedStages}/${executedStages} 阶段通过），请修复下方失败项后重新检查。`,
     },
   }

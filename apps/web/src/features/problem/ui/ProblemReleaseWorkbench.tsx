@@ -473,10 +473,7 @@ export function ProblemReleaseWorkbench({
 
       <section className={styles.layerCard} aria-label="基础配置">
         <header className={styles.layerHeader}>
-          <div>
-            <h3>基础配置</h3>
-            <p>满足正常提交与评测所需的基本条件，通过后即可用于练习、作业和比赛。</p>
-          </div>
+          <h3>基础配置</h3>
           <span className={styles.progressPill} data-complete={layers.basic.passedCount === layers.basic.totalCount}>
             {layers.basic.passedCount}/{layers.basic.totalCount} 项通过
           </span>
@@ -498,7 +495,7 @@ export function ProblemReleaseWorkbench({
         <header className={styles.layerHeader}>
           <div>
             <h3>高级配置</h3>
-            <p>完成高级配置后，可同时启用 Hack 反例验证与候选数据贡献能力（数据生成程序为可选项）。</p>
+            <p>数据生成程序为可选项，其余项通过后可启用高级能力。</p>
           </div>
           <span className={styles.progressPill} data-complete={layers.advanced.applicable && layers.advanced.passedCount === layers.advanced.totalCount}>
             {layers.advanced.applicable ? `${layers.advanced.passedCount}/${layers.advanced.totalCount} 项通过` : '当前题型不适用'}
@@ -517,38 +514,33 @@ export function ProblemReleaseWorkbench({
         </ul>
 
         <div className={styles.layerFooter}>
-          <span className={styles.footerStatus}>
-            {!capabilities.hackSupported
-              ? '当前题型不支持 Hack 与数据贡献'
-              : capabilities.hackEnabled
-                ? '高级能力已启用（同时开放 Hack 反例验证与候选数据贡献）'
-                : capabilities.canEnableHack
-                  ? '基础配置与核心程序已就绪，启用后将同时开放 Hack 与数据贡献（系统自动维护增强数据）'
-                  : data.problem.judgeMode === 'oi'
-                    ? '高级能力当前不可启用，请先完成基础配置、STD、Validator、Classifier 与子任务分组规则'
-                    : '高级能力当前不可启用，请先完成基础配置、标准程序（STD）与输入检查程序（Validator）'}
-          </span>
+          {(!capabilities.hackSupported || (!capabilities.hackEnabled && !capabilities.canEnableHack)) && (
+            <span className={styles.footerStatus}>
+              {!capabilities.hackSupported
+                ? '当前题型不支持 Hack 与数据贡献'
+                : '请先完成上方全部必填配置项后再启用'}
+            </span>
+          )}
           {capabilities.hackSupported && (
-            <Button
-              type="button"
-              variant={capabilities.hackEnabled ? 'outline' : 'primary'}
-              size="sm"
-              loading={hackToggling}
-              disabled={hackToggling || (!capabilities.hackEnabled && !capabilities.canEnableHack)}
-              onClick={() => void toggleHack()}
-            >
-              {capabilities.hackEnabled ? '停用高级能力' : '启用高级能力'}
-            </Button>
+            <div className={styles.publishActions}>
+              <Button
+                type="button"
+                variant={capabilities.hackEnabled ? 'outline' : 'primary'}
+                size="sm"
+                loading={hackToggling}
+                disabled={hackToggling || (!capabilities.hackEnabled && !capabilities.canEnableHack)}
+                onClick={() => void toggleHack()}
+              >
+                {capabilities.hackEnabled ? '停用高级能力' : '启用高级能力'}
+              </Button>
+            </div>
           )}
         </div>
       </section>
 
       <section ref={qualityRef} className={styles.layerCard} aria-label="发布前质量检查">
         <header className={styles.layerHeader}>
-          <div>
-            <h3>发布前质量检查</h3>
-            <p>一键提交至独立评测机自动执行质量检查，验证正式数据、标程与检查程序无明显问题。</p>
-          </div>
+          <h3>发布前质量检查</h3>
           <StatusBadge variant={qualityBadge.variant}>{qualityBadge.text}</StatusBadge>
         </header>
 
@@ -569,8 +561,8 @@ export function ProblemReleaseWorkbench({
               disabled={releaseQuality.running || qualityTriggering}
               onChange={event => setSelectedQualityMode(event.target.value as 'basic' | 'advanced')}
             >
-              <option value="basic">基础质量检查（不要求 STD / Validator）</option>
-              <option value="advanced">高级质量检查（含 Validator 与 STD 全量核验）</option>
+              <option value="basic">基础质量检查（不要求标程与输入检查）</option>
+              <option value="advanced">高级质量检查（含标程与输入检查全量核验）</option>
             </Select>
           </label>
         </div>
@@ -598,12 +590,12 @@ export function ProblemReleaseWorkbench({
           <span className={styles.footerStatus}>
             <Server size={14} className={styles.inlineIcon} aria-hidden="true" />
             {releaseQuality.running
-              ? '评测机正在沙箱中执行检查，完成后将自动更新结果…'
+              ? '质量检查执行中…'
               : !releaseQuality.canTriggerBasic
                 ? '请先完成上方 5 项基础配置后，再发起发布前质量检查。'
                 : activeQualityMode === 'advanced' && !releaseQuality.canTriggerAdvanced
-                  ? '高级质量检查需先配置并启用 STD 与 Validator（OI 题需配置 Classifier），或可切换为「基础质量检查」。'
-                  : '程序编译与测试数据核验均在独立评测机执行，检查期间正式数据版本会被锁定。'}
+                  ? '高级检查需先启用标准答案与输入检查程序（OI 题需启用子任务判定程序），或切换为基础检查。'
+                  : '检查期间正式数据将暂时锁定。'}
           </span>
           <Button
             type="button"
@@ -665,55 +657,57 @@ export function ProblemReleaseWorkbench({
           <StatusBadge variant={statusInfo.variant}>{statusInfo.text}</StatusBadge>
         </header>
 
-        <div className={styles.layerFooter}>
-          <div className={styles.publishMeta}>
-            <span>
-              {isPlatform && effectiveStatus !== 'published'
-                ? releaseQualityPassed
-                  ? '当前状态：草稿 · 发布前质量检查已通过，可以正式发布'
-                  : releaseQuality.running
-                    ? '当前状态：草稿 · 发布前质量检查执行中，完成后即可发布'
-                    : releaseQuality.stale
-                      ? '当前状态：草稿 · 数据或程序已更新，请重新通过上方「发布前质量检查」后再发布'
-                      : '当前状态：草稿 · 请先通过上方「发布前质量检查」后再发布'
-                : isPlatform && effectiveStatus === 'published'
-                  ? '题目已正式启用，可按下方可见范围与授权规则用于教学、训练和比赛。'
-                  : `当前状态：${statusInfo.text}`}
-            </span>
-            {layers.platformPublish.admissionId && (
-              <Link className={styles.rowActionLink} href={`/platform-admin/platform-admissions?admission=${encodeURIComponent(layers.platformPublish.admissionId)}`}>
-                <span>打开平台收录中心</span>
-                <ChevronRight size={14} aria-hidden="true" />
-              </Link>
-            )}
-          </div>
-          {canPublish && (
-            <div className={styles.publishActions}>
-              {(isPersonal ? effectiveStatus === 'draft' : effectiveStatus !== 'published') && onPublish && (
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="sm"
-                  disabled={publicationSaving || (isPlatform && !layers.platformPublish.canPublish)}
-                  onClick={onPublish}
-                >
-                  {isPersonal ? '启用个人题目' : '发布题目内容'}
-                </Button>
+        {(() => {
+          const publishNotice = isPlatform && effectiveStatus !== 'published' && !releaseQualityPassed
+            ? releaseQuality.running
+              ? '发布前质量检查执行中，完成后即可发布'
+              : releaseQuality.stale
+                ? '数据或程序已更新，请重新通过上方「发布前质量检查」后再发布'
+                : '请先通过上方「发布前质量检查」后再发布'
+            : null
+          if (!publishNotice && !layers.platformPublish.admissionId && !canPublish) return null
+          return (
+            <div className={styles.layerFooter}>
+              {(publishNotice || layers.platformPublish.admissionId) && (
+                <div className={styles.publishMeta}>
+                  {publishNotice && <span>{publishNotice}</span>}
+                  {layers.platformPublish.admissionId && (
+                    <Link className={styles.rowActionLink} href={`/platform-admin/platform-admissions?admission=${encodeURIComponent(layers.platformPublish.admissionId)}`}>
+                      <span>打开平台收录中心</span>
+                      <ChevronRight size={14} aria-hidden="true" />
+                    </Link>
+                  )}
+                </div>
               )}
-              {((isPersonal && effectiveStatus === 'active') || (!isPersonal && effectiveStatus === 'published')) && onRequestUnpublish && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={publicationSaving}
-                  onClick={onRequestUnpublish}
-                >
-                  {isPersonal ? '取消启用' : '撤回发布'}
-                </Button>
+              {canPublish && (
+                <div className={styles.publishActions}>
+                  {(isPersonal ? effectiveStatus === 'draft' : effectiveStatus !== 'published') && onPublish && (
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      disabled={publicationSaving || (isPlatform && !layers.platformPublish.canPublish)}
+                      onClick={onPublish}
+                    >
+                      {isPersonal ? '启用个人题目' : '发布题目内容'}
+                    </Button>
+                  )}
+                  {((isPersonal && effectiveStatus === 'active') || (!isPersonal && effectiveStatus === 'published')) && onRequestUnpublish && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={publicationSaving}
+                      onClick={onRequestUnpublish}
+                    >
+                      {isPersonal ? '取消启用' : '撤回发布'}
+                    </Button>
+                  )}
+                </div>
               )}
             </div>
-          )}
-        </div>
+          )
+        })()}
       </section>
 
       {isPlatform && (
@@ -726,14 +720,8 @@ export function ProblemReleaseWorkbench({
             <StatusBadge variant={visibilityInfo.variant}>{visibilityInfo.text}</StatusBadge>
           </header>
 
-          <div className={styles.layerFooter}>
-            <div className={styles.publishMeta}>
-              <span>
-                当前设置：{effectiveVisibility === 'public' ? '公开题库' : '仅授权使用'}
-                {effectiveStatus === 'draft' && effectiveVisibility === 'public' ? '（草稿状态尚未生效，发布后将进入公开题库）' : ''}
-              </span>
-            </div>
-            {canManageVisibility && (
+          {canManageVisibility && (
+            <div className={styles.layerFooter}>
               <div className={styles.publishActions}>
                 {effectiveVisibility === 'private' ? (
                   <Button
@@ -759,8 +747,8 @@ export function ProblemReleaseWorkbench({
                   </Button>
                 )}
               </div>
-            )}
-          </div>
+            </div>
+          )}
 
           {canManageVisibility && effectiveVisibility === 'private' && (
             <div className={styles.grantsSection}>

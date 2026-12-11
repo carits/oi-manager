@@ -36,7 +36,23 @@ const checkPurposes: Record<string, string> = {
   CONFIG_NOT_APPLIED: '确认评测规则已经保存并应用，系统才能编译、运行和判定这道题。',
   CONFIG_VALID: '确认已应用的评测配置与当前赛制一致。',
   SCORING_VALID: '确认评分、子任务、分组和测试点安排完整。',
-  TESTDATA_COMPLETE: '确认当前 Stable 槽包含可用于正式评测的输入与输出。',
+  TESTDATA_COMPLETE: '确认已上传可用于正式评测的输入与输出数据。',
+}
+const programKindLabels: Record<'standard' | 'validator' | 'classifier' | 'checker', string> = {
+  standard: '标准程序',
+  validator: '输入检查程序',
+  classifier: '分组判定程序',
+  checker: '答案检查程序',
+}
+const admissionStatusLabels: Record<string, string> = {
+  NOT_APPLIED: '未申请',
+  SUBMITTED: '待审核',
+  REVIEWING: '审核中',
+  NEEDS_WORK: '待修改',
+  QUALIFYING: '资格检查中',
+  APPROVED: '已通过',
+  REJECTED: '已拒绝',
+  WITHDRAWN: '已撤回',
 }
 const actionFor = (problemId: number, section: string, focus?: string, label = '前往处理', operation: string | null = null): Action => ({
   label,
@@ -83,7 +99,7 @@ function check(input: {
     execution: { result: null, jobId: null, reportId: null, summary: null, ...input.execution },
     evidence: { ...emptyEvidence(), ...input.evidence },
     checkedAt: input.evidence?.createdAt || null,
-    failureReason: input.failureReason ?? (status === 'failed' ? '检查条件尚未满足' : status === 'evidence_expired' ? '当前证据与资产版本不匹配' : null),
+    failureReason: input.failureReason ?? (status === 'failed' ? '检查条件尚未满足' : status === 'evidence_expired' ? '数据或程序已更新，需重新检查' : null),
     action: status === 'passed' || status === 'not_applicable'
       ? null
       : actionFor(input.problemId, input.section, input.focus, input.actionLabel || '前往处理', input.actionOperation ?? null),
@@ -152,7 +168,7 @@ export async function getProblemReleaseWorkbench(user: JwtPayload, problemId: nu
   // 保留兼容的 localReadiness（同样隐藏内部 DATA_UNCHANGED）
   const localChecks = readiness.checks
     .filter(item => item.code !== 'DATA_UNCHANGED')
-    .map(item => check({ problemId: problem.id, code: item.code, name: checkNames[item.code] || '评测条件', passed: item.passed, pending: readiness.pending, purpose: checkPurposes[item.code] || '确认当前配置和正式数据可以交给本地 Judge 执行。', section: item.section === 'judge' ? 'judge' : 'testdata', focus: item.focus, failureReason: item.passed ? null : ['CONFIG_REQUIRED', 'CONFIG_NOT_APPLIED'].includes(item.code) ? '评测配置待处理' : '当前本地评测条件尚未满足' }))
+    .map(item => check({ problemId: problem.id, code: item.code, name: checkNames[item.code] || '评测条件', passed: item.passed, pending: readiness.pending, purpose: checkPurposes[item.code] || '确认当前配置和正式数据可用于评测。', section: item.section === 'judge' ? 'judge' : 'testdata', focus: item.focus, failureReason: item.passed ? null : ['CONFIG_REQUIRED', 'CONFIG_NOT_APPLIED'].includes(item.code) ? '评测配置待处理' : '当前本地评测条件尚未满足' }))
   const localSection = { status: sectionStatus(localChecks), checks: localChecks }
 
   // 评测程序验证详情（供技术详情与兼容字段使用）
@@ -167,15 +183,16 @@ export async function getProblemReleaseWorkbench(user: JwtPayload, problemId: nu
   const pinned = (qualitySnapshot?.evidence as any)?.pinnedInputs || {}
   const programs: any[] = []
   const addProgram = (kind: 'standard' | 'validator' | 'classifier' | 'checker', version: any, orderIndex: number | null, applicable = true) => {
-    const compile = kind === 'checker' ? check({ problemId: problem.id, code: 'CHECKER_COMPILE', name: 'Checker 编译与安装', passed: Boolean(checkers.length), applicable, purpose: '确认答案检查程序已绑定并可用于正式评测', section: 'judge', focus: 'checker', asset: checkers[0] ? { kind: 'checker', id: checkers[0].id, version: checkers[0].uploadedAt.toISOString(), fingerprint: qualificationHash(checkers[0]) } : undefined, evidence: { createdAt: checkers[0]?.uploadedAt.toISOString() || null }, failureReason: checkers.length ? null : '尚未绑定 Checker' }) : jobCheck(problem.id, `${kind.toUpperCase()}_COMPILE`, `${kind} 编译`, '确认当前绑定程序可以编译执行', 'testdata', version, latestJob(version?.id, 'compile'), 'compile')
-    const preflight = kind === 'checker' ? compile : jobCheck(problem.id, `${kind.toUpperCase()}_PREFLIGHT`, `${kind} 协议预检`, '确认程序协议和固定夹具检查通过', 'testdata', version, latestJob(version?.id, 'preflight'), 'preflight')
+    const programLabel = programKindLabels[kind]
+    const compile = kind === 'checker' ? check({ problemId: problem.id, code: 'CHECKER_COMPILE', name: '答案检查程序编译与安装', passed: Boolean(checkers.length), applicable, purpose: '确认答案检查程序已绑定并可用于正式评测', section: 'judge', focus: 'checker', asset: checkers[0] ? { kind: 'checker', id: checkers[0].id, version: checkers[0].uploadedAt.toISOString(), fingerprint: qualificationHash(checkers[0]) } : undefined, evidence: { createdAt: checkers[0]?.uploadedAt.toISOString() || null }, failureReason: checkers.length ? null : '尚未绑定答案检查程序' }) : jobCheck(problem.id, `${kind.toUpperCase()}_COMPILE`, `${programLabel}编译`, '确认当前绑定程序可以编译执行', 'testdata', version, latestJob(version?.id, 'compile'), 'compile')
+    const preflight = kind === 'checker' ? compile : jobCheck(problem.id, `${kind.toUpperCase()}_PREFLIGHT`, `${programLabel}运行预检`, '确认程序运行规则与基础样例检查通过', 'testdata', version, latestJob(version?.id, 'preflight'), 'preflight')
     const gateKey = `${kind}Ready`
     const pinnedVersionKey = `${kind}VersionId`
     const versionPinned = kind === 'checker' ? true : (!version ? false : String(pinned[pinnedVersionKey] || '') === String(version.id))
     const formalPassed = applicable && Boolean(gates[gateKey] && versionPinned && (!qualitySnapshot?.isStale))
     const evidenceExpired = applicable && Boolean(qualitySnapshot?.isStale || (qualitySnapshot && !versionPinned))
-    const formal = check({ problemId: problem.id, code: `${kind.toUpperCase()}_FORMAL_DATA`, name: `${kind} 正式数据验证`, passed: formalPassed, evidenceExpired, applicable, purpose: '确认当前版本已通过 Stable 正式数据验证', section: 'testdata', focus: 'promotion', asset: version ? { kind, id: String(version.id), version: `v${version.versionNumber}`, sha256: version.sourceSha256, fingerprint: qualificationHash({ id: version.id, sha256: version.sourceSha256 }) } : emptyAsset(kind), execution: { result: qualitySnapshot?.qualityStatus || null, jobId: qualitySnapshot ? String((quality as any).jobs?.find((item: any) => item.graphHash === qualitySnapshot.graphHash)?.id || '') || null : null, reportId: qualitySnapshot?.id || null, summary: formalPassed ? '正式数据验证通过' : null }, evidence: { id: qualitySnapshot?.id || null, version: qualitySnapshot?.qualityRuleVersion || null, summary: qualitySnapshot?.qualityStatus || null, createdAt: qualitySnapshot?.createdAt || null, staleReasons: qualitySnapshot?.reasons || [] }, failureReason: qualitySnapshot?.isStale ? '质量证据已过期' : versionPinned ? (gates[gateKey] ? null : '当前正式数据尚未通过该程序验证') : '质量证据绑定的程序版本已变化' })
-    programs.push({ kind, orderIndex, name: kind, applicable, asset: version ? { kind, id: String(version.id), version: `v${version.versionNumber}`, revision: null, sha256: version.sourceSha256, fingerprint: qualificationHash({ id: version.id, sha256: version.sourceSha256 }) } : emptyAsset(kind), compile, preflight, formalDataValidation: formal })
+    const formal = check({ problemId: problem.id, code: `${kind.toUpperCase()}_FORMAL_DATA`, name: `${programLabel}正式数据验证`, passed: formalPassed, evidenceExpired, applicable, purpose: '确认当前版本已通过正式测试数据验证', section: 'testdata', focus: 'promotion', asset: version ? { kind, id: String(version.id), version: `v${version.versionNumber}`, sha256: version.sourceSha256, fingerprint: qualificationHash({ id: version.id, sha256: version.sourceSha256 }) } : emptyAsset(kind), execution: { result: qualitySnapshot?.qualityStatus || null, jobId: qualitySnapshot ? String((quality as any).jobs?.find((item: any) => item.graphHash === qualitySnapshot.graphHash)?.id || '') || null : null, reportId: qualitySnapshot?.id || null, summary: formalPassed ? '正式数据验证通过' : null }, evidence: { id: qualitySnapshot?.id || null, version: qualitySnapshot?.qualityRuleVersion || null, summary: qualitySnapshot?.qualityStatus || null, createdAt: qualitySnapshot?.createdAt || null, staleReasons: qualitySnapshot?.reasons || [] }, failureReason: qualitySnapshot?.isStale ? '质量报告已过期' : versionPinned ? (gates[gateKey] ? null : '当前正式数据尚未通过该程序验证') : '程序版本已更新，需重新检查' })
+    programs.push({ kind, orderIndex, name: programLabel, applicable, asset: version ? { kind, id: String(version.id), version: `v${version.versionNumber}`, revision: null, sha256: version.sourceSha256, fingerprint: qualificationHash({ id: version.id, sha256: version.sourceSha256 }) } : emptyAsset(kind), compile, preflight, formalDataValidation: formal })
   }
   const byId = new Map(versions.map(item => [item.id, item]))
   addProgram('standard', config?.standardProgramVersionId ? byId.get(Number(config.standardProgramVersionId)) : undefined, null)
@@ -242,7 +259,7 @@ export async function getProblemReleaseWorkbench(user: JwtPayload, problemId: nu
       section: 'testdata',
       focus: 'groups',
       actionLabel: '配置分组',
-      failureReason: hackCapability.oiHackGateReady ? null : '部分 OI 子任务尚未配置 Hack Gate 分组',
+      failureReason: hackCapability.oiHackGateReady ? null : '部分 OI 子任务尚未配置反例测试分组',
     })] : []),
   ]
   const applicableAdvancedChecks = advancedChecks.filter(item => item.status !== 'not_applicable')
@@ -269,10 +286,10 @@ export async function getProblemReleaseWorkbench(user: JwtPayload, problemId: nu
   // 兼容字段 dataQualityHack
   const hackProof = hackCapability.proof?.id || ((qualification?.snapshot as any)?.evaluator?.hackVerificationJobId) || null
   const dataChecks = [
-    check({ problemId: problem.id, code: 'STABLE_QUALITY', name: 'Stable 正式数据质量', passed: Boolean(qualitySnapshot && !qualitySnapshot.isStale && qualitySnapshot.qualityStatus === 'READY'), evidenceExpired: Boolean(qualitySnapshot?.isStale), purpose: '确认当前 Stable 正式数据有匹配的质量证据', section: 'testdata', focus: 'promotion', asset: slots.find(item => item.slot === 'STABLE') ? { kind: 'stable_data', id: slots.find(item => item.slot === 'STABLE')!.graphHash, version: `v${slots.find(item => item.slot === 'STABLE')!.fencingToken}`, fingerprint: slots.find(item => item.slot === 'STABLE')!.graphHash } : undefined, evidence: { id: qualitySnapshot?.id || null, version: qualitySnapshot?.qualityRuleVersion || null, summary: qualitySnapshot?.qualityStatus || null, createdAt: qualitySnapshot?.createdAt || null, staleReasons: qualitySnapshot?.reasons || [] }, failureReason: qualitySnapshot?.isStale ? 'Stable 质量证据已过期' : qualitySnapshot ? null : '尚未生成 Stable 质量报告' }),
-    check({ problemId: problem.id, code: 'HACK_END_TO_END_VERIFIED', name: '真实 Hack 验证', passed: Boolean(hackProof), purpose: '确认正确程序不误杀、错误程序可被识别、非法输入被拒绝', section: 'publish', actionOperation: 'open_hack_probe', execution: { result: hackProof ? 'passed' : null, jobId: hackProof, reportId: hackProof, summary: hackProof ? '真实 Hack 验证通过' : null }, evidence: { id: hackProof, summary: hackProof ? '真实验证报告通过' : null }, failureReason: hackProof ? null : '尚未完成当前评测资产的真实 Hack 验证' }),
+    check({ problemId: problem.id, code: 'STABLE_QUALITY', name: '正式数据质量报告', passed: Boolean(qualitySnapshot && !qualitySnapshot.isStale && qualitySnapshot.qualityStatus === 'READY'), evidenceExpired: Boolean(qualitySnapshot?.isStale), purpose: '确认当前正式测试数据已完成质量检查', section: 'testdata', focus: 'promotion', asset: slots.find(item => item.slot === 'STABLE') ? { kind: 'stable_data', id: slots.find(item => item.slot === 'STABLE')!.graphHash, version: `v${slots.find(item => item.slot === 'STABLE')!.fencingToken}`, fingerprint: slots.find(item => item.slot === 'STABLE')!.graphHash } : undefined, evidence: { id: qualitySnapshot?.id || null, version: qualitySnapshot?.qualityRuleVersion || null, summary: qualitySnapshot?.qualityStatus || null, createdAt: qualitySnapshot?.createdAt || null, staleReasons: qualitySnapshot?.reasons || [] }, failureReason: qualitySnapshot?.isStale ? '质量报告已过期' : qualitySnapshot ? null : '尚未生成质量报告' }),
+    check({ problemId: problem.id, code: 'HACK_END_TO_END_VERIFIED', name: '真实 Hack 验证', passed: Boolean(hackProof), purpose: '确认正确程序不误杀、错误程序可被识别、非法输入被拒绝', section: 'publish', actionOperation: 'open_hack_probe', execution: { result: hackProof ? 'passed' : null, jobId: hackProof, reportId: hackProof, summary: hackProof ? '真实 Hack 验证通过' : null }, evidence: { id: hackProof, summary: hackProof ? '真实验证报告通过' : null }, failureReason: hackProof ? null : '尚未完成当前评测配置的真实 Hack 验证' }),
   ]
-  const dataSection = { status: sectionStatus(dataChecks), checks: dataChecks, notes: ['Hack 验证成功不代表候选数据已采用，不代表 Evolving 已晋升 Stable，也不代表贡献奖励已结算。'] }
+  const dataSection = { status: sectionStatus(dataChecks), checks: dataChecks, notes: ['验证通过仅说明反例有效，正式数据更新与奖励需另行结算。'] }
 
   // 3. 发布前质量检查（6 步流水线）与平台题库发布门禁
   const releaseQuality = await getProblemReleaseQualityView(problem.id, basicReadiness.basicReady, judgeMode)
@@ -310,7 +327,7 @@ export async function getProblemReleaseWorkbench(user: JwtPayload, problemId: nu
       applicable: admissionApplicable && Boolean(admission),
       purpose: '确认平台管理员已批准该题进入平台题库。',
       section: 'publish',
-      failureReason: admission ? `当前申请状态为 ${admission.status}` : '尚未提交平台收录申请',
+      failureReason: admission ? `当前申请状态：${admissionStatusLabels[admission.status] || admission.status}` : '尚未提交平台收录申请',
     }),
   ]
   const admissionSection = { status: sectionStatus(admissionChecks), applicable: admissionApplicable, admission, qualification: qualificationDto, checks: admissionChecks }
@@ -363,7 +380,7 @@ export async function getProblemReleaseWorkbench(user: JwtPayload, problemId: nu
 
   const history = [
     ...qualificationHistory.map(item => ({ id: item.id, type: 'platform_qualification', status: item.status, assetFingerprint: (item.snapshot as any)?.dependencies ? qualificationHash((item.snapshot as any).dependencies) : null, evidenceId: item.id, jobId: null, actor: item.reviewedById ? String(item.reviewedById) : null, createdAt: item.createdAt, summary: item.status === 'qualified' ? '平台资格检查通过' : '平台资格检查未通过' })),
-    ...((quality.qualityHistory || []).map((item: any) => ({ id: String(item.id), type: 'quality_snapshot', status: item.qualityStatus, assetFingerprint: item.graphHash, evidenceId: String(item.id), jobId: null, actor: null, createdAt: item.createdAt, summary: item.isStale ? '质量证据已过期' : '质量快照' }))),
+    ...((quality.qualityHistory || []).map((item: any) => ({ id: String(item.id), type: 'quality_snapshot', status: item.qualityStatus, assetFingerprint: item.graphHash, evidenceId: String(item.id), jobId: null, actor: null, createdAt: item.createdAt, summary: item.isStale ? '质量报告已过期' : '质量检查记录' }))),
   ].slice(0, 50)
 
   // overview 不再混算所有区域阻断数：以基础配置待处理项为主，反映题目能否正常评测。

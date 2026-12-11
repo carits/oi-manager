@@ -33,13 +33,6 @@
   display: none;
 }
 
-.u6 {
-  font-size: 0.75rem;
-  color: var(--gray-500);
-  margin-top: 0.5rem;
-  margin: 0.5rem 0 0;
-}
-
 .u7 {
   display: grid;
   gap: 1.25rem;

@@ -14,7 +14,6 @@ import { StatusBadge } from '@/components/ui/StatusBadge'
 import styles from '@/components/Dashboard.module.css'
 import { currentWorkspacePrefix, isPersonalPath } from '@/lib/workspacePath'
 import { compareDashboardTasks, contestDashboardTask, resolveLearningFeedAvailability, type LearningTask } from '@/lib/dashboardTasks'
-import { getOrganizationTerms } from '@/lib/organizationTerms'
 import { personalLearningTask } from '@/features/user-profile/model/learningTasks'
 
 interface SubmissionItem { id: number; problemId: string; result: string; submittedAt: string }
@@ -27,7 +26,6 @@ function deadline(value: string) {
 
 export default function StudentPage() {
   const { user, sessionKey } = useAuth()
-  const terms = getOrganizationTerms(user?.organizationType)
   const pathname = usePathname()
   const { organizationId } = useParams<{ organizationId?: string }>()
   const pathPrefix = currentWorkspacePrefix(pathname, '/personal')
@@ -69,7 +67,7 @@ export default function StudentPage() {
 
   return (
       <PageFrame>
-      <PageHeader title={`你好，${user?.username || '同学'}`} description={personalMode ? '个人空间中的题目、团队和提交相互独立。' : `查看当前${terms.organization}的近期学习任务。`} />
+      <PageHeader title={`你好，${user?.username || '同学'}`} />
 
       <section className={styles.section}>
         <div className={styles.sectionHeader}><h2 className={styles.sectionTitle}>现在最需要完成</h2></div>
@@ -77,9 +75,9 @@ export default function StudentPage() {
       </section>
 
       <div className={styles.metricGrid}>
-        <div className={styles.metric}><p className={styles.metricLabel}>进行中的作业</p><p className={styles.metricValue}>{activeCountDisplay}</p><p className={styles.metricHint}>{homeworkCountKnown ? '优先处理临近截止的任务' : '作业数据尚未确认'}</p></div>
+        <div className={styles.metric}><p className={styles.metricLabel}>进行中的作业</p><p className={styles.metricValue}>{activeCountDisplay}</p>{!homeworkCountKnown && <p className={styles.metricHint}>作业数据尚未确认</p>}</div>
         <div className={styles.metric}><p className={styles.metricLabel}>待完成任务</p><p className={styles.metricValue}>{pendingTaskCountDisplay}</p><p className={styles.metricHint}>包含作业、训练和比赛</p></div>
-        <div className={styles.metric}><p className={styles.metricLabel}>提交总数</p><p className={styles.metricValue}>{submissionResource.data?.total ?? '—'}</p><p className={styles.metricHint}>当前范围内的全部评测记录</p></div>
+        <div className={styles.metric}><p className={styles.metricLabel}>提交总数</p><p className={styles.metricValue}>{submissionResource.data?.total ?? '—'}</p></div>
       </div>
 
       <div className={styles.dashboardGrid}>
@@ -109,10 +107,10 @@ export default function StudentPage() {
         <section className={styles.section}>
           <div className={styles.sectionHeader}><h2 className={styles.sectionTitle}>常用入口</h2></div>
           <div className={styles.actionList}>
-            <Link className={styles.actionLink} href={pathPrefix + '/teams'}><span className={styles.actionIcon}><UsersRound size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>我的团队</span><span className={styles.actionHint}>查看团队训练与成员</span></span><ArrowRight size={16} /></Link>
-            <Link className={styles.actionLink} href={pathPrefix + '/problem-lists'}><span className={styles.actionIcon}><ListChecks size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>题单</span><span className={styles.actionHint}>浏览我的题单</span></span><ArrowRight size={16} /></Link>
-            <Link className={styles.actionLink} href={pathPrefix + '/submissions'}><span className={styles.actionIcon}><BookOpenCheck size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>评测记录</span><span className={styles.actionHint}>检查提交结果与代码</span></span><ArrowRight size={16} /></Link>
-            {!personalMode && <Link className={styles.actionLink} href={pathPrefix + '/homeworks'}><span className={styles.actionIcon}><ClipboardList size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>全部作业</span><span className={styles.actionHint}>按状态浏览组织任务</span></span><ArrowRight size={16} /></Link>}
+            <Link className={styles.actionLink} href={pathPrefix + '/teams'}><span className={styles.actionIcon}><UsersRound size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>我的团队</span></span><ArrowRight size={16} /></Link>
+            <Link className={styles.actionLink} href={pathPrefix + '/problem-lists'}><span className={styles.actionIcon}><ListChecks size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>题单</span></span><ArrowRight size={16} /></Link>
+            <Link className={styles.actionLink} href={pathPrefix + '/submissions'}><span className={styles.actionIcon}><BookOpenCheck size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>评测记录</span></span><ArrowRight size={16} /></Link>
+            {!personalMode && <Link className={styles.actionLink} href={pathPrefix + '/homeworks'}><span className={styles.actionIcon}><ClipboardList size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>全部作业</span></span><ArrowRight size={16} /></Link>}
           </div>
         </section>
       </div>

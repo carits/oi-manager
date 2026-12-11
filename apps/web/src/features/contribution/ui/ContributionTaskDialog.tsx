@@ -27,11 +27,11 @@ export function ContributionTaskDialog({ selected, onClose }: { selected: TaskSe
         setDetail(next); setLoading(false); setError(''); failures = 0
         if (contributionTaskOngoing(next.task)) {
           if (++polls < 120) timer = setTimeout(refresh, 5000)
-          else setError('自动读取已暂停，可手动读取原任务；不会重新提交')
+          else setError('进度自动更新已暂停，点击「刷新状态」可继续查看。')
         }
       } catch (cause) {
         if (!live) return
-        setLoading(false); setError('本任务详情暂时无法读取，已有结果不作为空记录处理')
+        setLoading(false); setError('任务详情加载失败，请稍后重试。')
         if (!(cause instanceof ApiError && [401, 403, 404].includes(cause.status)) && ++failures <= 3) timer = setTimeout(refresh, failures * 5000)
       }
     }
@@ -44,7 +44,7 @@ export function ContributionTaskDialog({ selected, onClose }: { selected: TaskSe
   return <DetailDialog isOpen={Boolean(selected)} onClose={onClose} title={current ? `贡献任务 ${contributionTaskReference(current.task)}` : '贡献任务详情'}>
     {loading && <p>正在读取本任务…</p>}
     {error && <p role="alert">{error}</p>}
-    <Button variant="outline" disabled={loading} onClick={() => setReload(value => value + 1)}>读取原任务状态</Button>
+    <Button variant="outline" disabled={loading} onClick={() => setReload(value => value + 1)}>刷新状态</Button>
     {current && <>
       <p>{new Date(current.task.createdAt).toLocaleString('zh-CN')} · 贡献归属：{current.task.organizationName || '个人'}</p>
       <section className={styles.taskPreview} aria-label="本人提交内容">
@@ -56,8 +56,8 @@ export function ContributionTaskDialog({ selected, onClose }: { selected: TaskSe
       </section>
       <h3>技术检查</h3>
       {current.task.checks.length ? current.task.checks.map((check, index) => <p key={index}>{check.name}：{technicalStatusLabels[check.status] || '状态待确认'}{check.failureStage ? ` · ${failureStageLabels[check.failureStage] || '需核对输入与评测程序'}` : ''}</p>) : <p>{technicalStatusLabels[current.task.technicalStatus] || '状态待确认'}</p>}
-      <h3>{current.task.program ? '程序审核与启用' : '数据采用'}</h3><p>{current.task.program ? contributionTaskStatus(current.task) : contributionDataStatus(current.task.data)}</p>{current.task.program?.everActivated && <p>{current.task.program.currentlyActive ? '当前正在使用' : '曾经启用，当前未使用'}</p>}
-      <h3>贡献认可</h3><p>{taskStatusCounts(current.task.recognition, recognitionStatusLabels, '尚未产生贡献事件')}</p>
+      <h3>{current.task.program ? '程序审核与启用' : '数据采用'}</h3><p>{current.task.program ? contributionTaskStatus(current.task) : contributionDataStatus(current.task.data)}</p>{current.task.program?.everActivated && !current.task.program.currentlyActive && <p>曾经启用，当前未使用</p>}
+      <h3>贡献认可</h3><p>{taskStatusCounts(current.task.recognition, recognitionStatusLabels, '暂无认可记录')}</p>
       <h3>奖励结算</h3>
       {current.task.rewards.length ? current.task.rewards.map((reward, index) => <p key={index}>{rewardStatusLabels[reward.status] || '状态待确认'}{reward.amount !== null ? ` · ${reward.amount} Carits币` : ''}</p>) : <p>尚无奖励记录</p>}
     </>}

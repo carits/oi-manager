@@ -45,7 +45,7 @@ export function ProfileActivity({ overview }: { overview: PersonalProfileOvervie
       <div className={styles.activityCaption}><span>{days[0].date.slice(5).replace('-', '/')}</span><span>今天</span></div>
       <details className={styles.activityDetails}>
         <summary>查看逐日记录</summary>
-        {active.length === 0 ? <p className={styles.muted}>还没有提交活动，完成一次练习后会显示在这里。</p> : <ul>{active.map(day => <li key={day.date}>{day.date} · {day.count} 次提交</li>)}</ul>}
+        {active.length === 0 ? <p className={styles.muted}>暂无提交记录</p> : <ul>{active.map(day => <li key={day.date}>{day.date} · {day.count} 次提交</li>)}</ul>}
       </details>
     </section>
   )
@@ -75,7 +75,7 @@ export function PersonalHomePage() {
   const activeDays = overview ? profileActivityDays(overview.activity, overview.checkedAt).filter(day => day.count > 0).length : null
   return (
     <PageFrame className={styles.home}>
-      <PageHeader title="个人主页" description="练习、比赛与成长，都在这里。"
+      <PageHeader title="个人主页"
         actions={<Button icon={<BookOpen size={16} aria-hidden="true" />} onClick={() => router.push('/personal/problems')}>开始练习</Button>} />
       <section className={styles.profile} aria-label="我的个人档案">
         <div className={styles.identity}>
@@ -101,7 +101,7 @@ export function PersonalHomePage() {
           <div className={styles.columns}>
             <div className={styles.mainColumn}>
               <section className={styles.panel} aria-labelledby="personal-learning-heading">
-                <div className={styles.sectionHeading}><div><h2 id="personal-learning-heading">接下来要做</h2><p>作业、订正与当前训练；进入原任务后提交。</p></div></div>
+                <div className={styles.sectionHeading}><h2 id="personal-learning-heading">接下来要做</h2></div>
                 <AsyncRegion state={toResourceState(learning, () => false)} onRetry={() => { void learning.mutate() }} skeletonRows={3}>
                   {data => {
                     const tasks = data.items.map(personalLearningTask).sort(compareDashboardTasks)
@@ -121,7 +121,7 @@ export function PersonalHomePage() {
               <AsyncRegion state={toResourceState(profile, () => false)} onRetry={() => { void profile.mutate() }} skeletonRows={5}>
                 {data => <>
                   <section className={styles.panel} aria-labelledby="personal-submissions-heading">
-                    <div className={styles.sectionHeading}><div><h2 id="personal-submissions-heading">最近提交</h2><p className={styles.muted}>从上次练习继续</p></div><span className={styles.headingActions}>{data.recentSubmissions[0] && <Link className={styles.textLink} href={lastPracticeHref(data.recentSubmissions[0])}>继续上次练习<ArrowRight size={14} aria-hidden="true" /></Link>}<Link className={styles.textLink} href="/personal/submissions">全部记录<ArrowRight size={14} aria-hidden="true" /></Link></span></div>
+                    <div className={styles.sectionHeading}><h2 id="personal-submissions-heading">最近提交</h2><span className={styles.headingActions}>{data.recentSubmissions[0] && <Link className={styles.textLink} href={lastPracticeHref(data.recentSubmissions[0])}>继续上次练习<ArrowRight size={14} aria-hidden="true" /></Link>}<Link className={styles.textLink} href="/personal/submissions">全部记录<ArrowRight size={14} aria-hidden="true" /></Link></span></div>
                     {data.recentSubmissions.length === 0 ? (
                       <div className={styles.empty}><Code2 size={20} aria-hidden="true" /><p>还没有个人练习记录</p><Link className={styles.textLink} href="/personal/problems">去题库开始第一题<ArrowRight size={14} aria-hidden="true" /></Link></div>
                     ) : <ul className={styles.rows}>{data.recentSubmissions.slice(0, 5).map(item => (
@@ -142,7 +142,7 @@ export function PersonalHomePage() {
                 {data => <>
                   <section className={styles.panel} aria-labelledby="personal-contests-heading">
                     <div className={styles.sectionHeading}><h2 id="personal-contests-heading">比赛安排</h2><Link className={styles.textLink} href="/personal/contests">查看全部</Link></div>
-                    {data.contests.length === 0 ? <p className={styles.muted}>暂无比赛安排，可前往比赛列表查看。</p> : <ul className={styles.rows}>{data.contests.map(item => (
+                    {data.contests.length === 0 ? <p className={styles.muted}>暂无比赛安排</p> : <ul className={styles.rows}>{data.contests.map(item => (
                       <li key={item.id}><Link className={styles.compactRow} href={'/personal/contests/' + item.id}>
                         <strong>{item.title}</strong><span className={styles.meta}>{personalContestState(item.startTime, item.endTime)} · {dateTime(item.startTime)}</span>
                       </Link></li>

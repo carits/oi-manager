@@ -353,7 +353,7 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
         <FormDialog isOpen={true} onClose={transferModal.close} title={"转移" + terms.organization + "负责人"} size="md">
           <div className={unifiedStyles.u2}>
             <p className={unifiedStyles.u3}>
-              选择新的负责人。转移后，您将失去负责人权限，新负责人将获得管理本组织{terms.coach}的权限。
+              转移后，您将失去负责人权限，新负责人将获得本组织管理权限。
             </p>
             <FormField label="选择新负责人" required>
               <Select aria-label="选择"

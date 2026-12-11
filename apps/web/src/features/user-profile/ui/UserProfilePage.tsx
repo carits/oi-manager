@@ -11,10 +11,12 @@ import { getAssetUrl } from '@/lib/assets'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
+import { JudgeResultBadge } from '@/components/ui/JudgeResultBadge'
 import { LoadError } from '@/components/ui/LoadError'
 import { PageFrame } from '@/components/ui/PageFrame'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { PageLoadingFrame } from '@/components/ui/PageLoadingFrame'
+import { ojPlatformDisplayName } from '@/lib/oj-platforms'
 import { getPersonalProfileOverview, getPublicUserProfile } from '../api/userProfileApi'
 import styles from './UserProfilePage.module.css'
 
@@ -139,7 +141,7 @@ export function UserProfilePage({ userType }: { userType: ProfileUserType }) {
                 <div className={styles.metric}><strong>{overview.recentContests.length}</strong><span>近期计分比赛</span></div>
               </section>
               <div className={styles.overviewGrid}>
-                <Card title="Rating 概览" subtitle="按赛道和范围分别展示，不合并不同赛制。">
+                <Card title="Rating 概览">
                   {overview.ratings.length === 0 ? <p className={styles.muted}>暂无 Rating 记录</p> : (
                     <div className={styles.ratingList}>
                       {overview.ratings.map(item => (
@@ -152,7 +154,7 @@ export function UserProfilePage({ userType }: { userType: ProfileUserType }) {
                     </div>
                   )}
                 </Card>
-                <Card title="练习难度" subtitle="按已记录的题目难度统计。">
+                <Card title="练习难度">
                   {overview.practice.difficultyDistribution.length === 0 ? <p className={styles.muted}>暂无足够记录</p> : (
                     <div className={styles.difficultyList}>
                       {overview.practice.difficultyDistribution.map(item => <div className={styles.difficultyRow} key={item.difficulty}><span>{item.difficulty}</span><strong>{item.problemCount}</strong></div>)}
@@ -160,7 +162,7 @@ export function UserProfilePage({ userType }: { userType: ProfileUserType }) {
                   )}
                 </Card>
               </div>
-              <Card title="Rating 历史" subtitle="按赛道和范围分别展示，不合并不同赛制。">
+              <Card title="Rating 历史">
                 {overview.ratings.every(item => item.history.length < 2) ? <p className={styles.muted}>暂无足够的历史记录</p> : (
                   <div className={styles.ratingCharts}>{overview.ratings.map(item => <RatingHistoryChart key={item.scope + '-' + (item.organizationId || 'global') + '-' + item.track} item={item} />)}</div>
                 )}
@@ -181,13 +183,13 @@ export function UserProfilePage({ userType }: { userType: ProfileUserType }) {
                 <Card title="最近提交">
                   {overview.recentSubmissions.length === 0 ? <p className={styles.muted}>暂无公开提交记录</p> : (
                     <div className={styles.activityList}>
-                      {overview.recentSubmissions.map(item => <div className={styles.activityRow} key={item.id}><span>{item.platform} / {item.problemId}</span><span>{item.result || '等待评测'} · {formatDate(item.submittedAt)}</span></div>)}
+                      {overview.recentSubmissions.map(item => <div className={styles.activityRow} key={item.id}><span>{ojPlatformDisplayName(item.platform)} · {item.problemId}</span><div className={styles.submissionMeta}><JudgeResultBadge result={item.result} /><time dateTime={item.submittedAt}>{formatDate(item.submittedAt)}</time></div></div>)}
                     </div>
                   )}
                 </Card>
               </div>
-              <Card title="Rating 变化" subtitle="只展示已正式应用的记录，按赛道分别计算。">
-                {overview.ratings.every(item => item.history.length === 0) ? <p className={styles.muted}>暂无已应用的 Rating 变化</p> : (
+              <Card title="Rating 变化">
+                {overview.ratings.every(item => item.history.length === 0) ? <p className={styles.muted}>暂无 Rating 变化记录</p> : (
                   <div className={styles.activityList}>
                     {overview.ratings.flatMap(item => item.history.slice(0, 5).map(point => (
                       <div className={styles.activityRow} key={item.track + '-' + point.contestId + '-' + point.at}>

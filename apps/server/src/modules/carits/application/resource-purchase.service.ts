@@ -47,7 +47,7 @@ export function listEvaluationPackages() {
 }
 
 export async function purchaseEvaluationCredits(input: { userId: number; packageCode: string; idempotencyKey: string }) {
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.idempotencyKey)) throw new ResourcePurchaseError(400, 'IDEMPOTENCY_KEY_REQUIRED', '购买请求需要 UUID 格式的 Idempotency-Key')
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.idempotencyKey)) throw new ResourcePurchaseError(400, 'IDEMPOTENCY_KEY_REQUIRED', '请求参数异常，请刷新后重试')
   const selected = EVALUATION_PACKAGES.find(item => item.packageCode === input.packageCode)
   if (!selected) throw new ResourcePurchaseError(400, 'RESOURCE_PACKAGE_INVALID', 'Evaluation Credits 套餐不存在')
   return withSerializableRetry(() => prisma.$transaction(async tx => {
@@ -55,7 +55,7 @@ export async function purchaseEvaluationCredits(input: { userId: number; package
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`resource-purchase:${input.idempotencyKey}`}, 0)) IS NULL AS locked`
     const existing = await tx.resourcePurchase.findUnique({ where: { idempotencyKey: input.idempotencyKey } })
     if (existing) {
-      if (existing.userId !== input.userId || existing.packageCode !== input.packageCode) throw new ResourcePurchaseError(409, 'IDEMPOTENCY_KEY_REUSED', '同一幂等键不能用于不同购买请求')
+      if (existing.userId !== input.userId || existing.packageCode !== input.packageCode) throw new ResourcePurchaseError(409, 'IDEMPOTENCY_KEY_REUSED', '该操作已提交或已失效，请刷新后重试')
       return existing
     }
     // The daily purchase cap is a per-user aggregate. Serialize different

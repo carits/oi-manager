@@ -57,7 +57,7 @@ async function stableState(client: any, item: any) {
       : submissionCount > 0
         ? '比赛已经存在提交记录'
         : item.problem.testSetReaderId
-          ? '比赛已持有 Stable 数据读取屏障'
+          ? '比赛已锁定当前测试数据'
           : null,
     submissionCount,
   }
@@ -100,12 +100,12 @@ export async function refreshContestStableSnapshot(params: {
     if (!item) fail(404, 'CONTEST_PROBLEM_NOT_FOUND', '比赛题目不存在')
     const state = await stableState(tx, item)
     if (state.frozen) {
-      fail(409, 'CONTEST_STABLE_SNAPSHOT_FROZEN', `${state.frozenReason}，不能刷新 Stable 数据快照`, state)
+      fail(409, 'CONTEST_STABLE_SNAPSHOT_FROZEN', `${state.frozenReason}，不能更新比赛测试数据`, state)
     }
     const stable = item.problem.CanonicalProblem.TestSetSlots[0]
-    if (!stable) fail(409, 'STABLE_TEST_SET_REQUIRED', '题目尚无 Stable 测试数据')
+    if (!stable) fail(409, 'STABLE_TEST_SET_REQUIRED', '题目尚未配置正式测试数据')
     if (!state.pending) {
-      return { updated: false as const, state, message: '比赛已经使用当前 Stable 数据' }
+      return { updated: false as const, state, message: '比赛已使用最新正式测试数据' }
     }
     const previousGraphHash = item.problem.testSetGraphHash
     await tx.contestProblem.update({

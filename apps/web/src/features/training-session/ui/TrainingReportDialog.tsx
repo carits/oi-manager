@@ -40,7 +40,7 @@ export function TrainingReportDialog({ sessionId, onClose, onOpenCell, onSelectP
 
   const ranking = !error && (!scope.groupId || report?.ranking?.groupId === scope.groupId) ? report?.ranking : null
   const selectedKey = scope.groupId || report?.ranking?.groupId || ''
-  return <DetailDialog isOpen onClose={onClose} title="训练报告" size="xl" description="各阶段、各分组分别统计；保留各组赛制，不合并不同赛制的名次。">
+  return <DetailDialog isOpen onClose={onClose} title="训练报告" size="xl" description="按阶段与分组分别统计，不合并不同赛制名次。">
     {report && <>
       <p>{report.rounds.length} 个阶段 · {report.groups.length} 个分组；人数为各组已确认成员，不包含待接受邀请。</p>
       <label className={styles.reportScope}>阶段与分组
@@ -59,7 +59,7 @@ export function TrainingReportDialog({ sessionId, onClose, onOpenCell, onSelectP
     </>}
     {error && <LoadError compact message={error} onRetry={() => setRetry(value => value + 1)} />}
     {loading && <p role="status">正在加载报告…</p>}
-    {!loading && !error && report && !report.groups.length && <EmptyState compact title="还没有阶段报告" description="添加阶段后可在这里查看每组的完成情况。" />}
+    {!loading && !error && report && !report.groups.length && <EmptyState compact title="还没有阶段报告" />}
     {ranking && <TrainingProgressMatrix
       key={`${ranking.stageId}:${ranking.groupId}`}
       sessionId={sessionId}

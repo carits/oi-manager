@@ -250,6 +250,7 @@
 .resultMetric[data-tone='0'] { color: var(--success); }
 .resultMetric[data-tone='1'] { color: var(--primary); }
 .resultMetric[data-tone='2'] { color: var(--error); }
+.resultMetric[data-tone='3'] { color: var(--gray-500); }
 .monospace { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
 .teamIdPanel { padding: 0.75rem 1rem; margin-bottom: 1rem; border-radius: 6px; background: var(--gray-50); border: 1px solid var(--border); display: flex; align-items: center; gap: 0.75rem; }
 .teamIdPanel[data-error='true'] { border-color: var(--error); }

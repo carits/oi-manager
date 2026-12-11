@@ -72,9 +72,9 @@ export default function NotificationCenterPage() {
     }
   }
   return <PageFrame width="reading">
-    <PageHeader title="消息中心" description="汇总你的账号通知和所有已加入组织的通知。" actions={<Button variant="secondary" disabled={!unreadCount} onClick={async () => { const response = await readAllAccountNotifications(); if (!response.ok) return toast.error(response.error.userMessage || '全部已读失败'); await load(1) }}>全部已读</Button>} />
+    <PageHeader title="消息中心" actions={<Button variant="secondary" disabled={!unreadCount} onClick={async () => { const response = await readAllAccountNotifications(); if (!response.ok) return toast.error(response.error.userMessage || '全部已读失败'); await load(1) }}>全部已读</Button>} />
     <SegmentedControl label="通知筛选" value={filter} onChange={value => updateQuery({ notificationFilter: value === 'all' ? null : value })} items={[{ value: 'all', label: '全部' }, { value: 'unread', label: `未读${unreadCount ? ` ${unreadCount}` : ''}` }, { value: 'actionable', label: '待处理' }]} />
-    {loading && loadedFilter !== filter ? <p className={styles.state}>正在加载通知…</p> : loadError && loadedFilter !== filter ? <LoadError compact message={loadError} onRetry={() => void load(1)} /> : loadedFilter !== filter || items.length === 0 ? <Empty title="暂无通知" description={filter === 'all' ? '新的组织、团队和账号消息会显示在这里。' : '当前筛选下没有通知。'} /> : <div className={styles.list}>
+    {loading && loadedFilter !== filter ? <p className={styles.state}>正在加载通知…</p> : loadError && loadedFilter !== filter ? <LoadError compact message={loadError} onRetry={() => void load(1)} /> : loadedFilter !== filter || items.length === 0 ? <Empty title={filter === 'unread' ? '暂无未读通知' : filter === 'actionable' ? '暂无待处理通知' : '暂无通知'} /> : <div className={styles.list}>
       {loading && <p className={styles.state} role="status">正在刷新通知…</p>}
       {loadError && <LoadError compact message={loadError} onRetry={() => void load(1)} />}
       {items.map(item => <article className={`${styles.item} ${!item.readAt ? styles.unread : ''}`} key={item.id}>

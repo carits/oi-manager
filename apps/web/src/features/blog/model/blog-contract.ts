@@ -51,11 +51,11 @@ export const BLOG_VISIBILITY_LABELS: Record<BlogVisibility, string> = {
 }
 
 export const BLOG_REFERENCE_LABELS: Record<BlogReferenceType, string> = {
-  PROBLEM: '题目（跟随当前信息）',
-  SOLUTION_VERSION: '题解（固定内容）',
-  CONTEST_STANDING: '比赛榜单（固定内容）',
-  RATING_CHANGE: 'Rating 变化（固定记录）',
-  SUBMISSION_SNAPSHOT: '引用的提交记录',
+  PROBLEM: '题目',
+  SOLUTION_VERSION: '题解',
+  CONTEST_STANDING: '比赛榜单',
+  RATING_CHANGE: 'Rating 变化',
+  SUBMISSION_SNAPSHOT: '提交记录',
 }
 
 export const BLOG_PUBLISHED_REFERENCE_LABELS: Record<PublishedBlogReferenceType, string> = BLOG_REFERENCE_LABELS

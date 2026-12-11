@@ -100,6 +100,27 @@ export function fileManifestHash(files: Array<{ filename: string; size: number; 
   return crypto.createHash('sha256').update(JSON.stringify(canonical)).digest('hex')
 }
 
+const operationErrorMessages: Record<string, string> = {
+  WRITER_FAILED: '测试数据应用失败，请重试',
+  IMPORT_RECOVERED_AFTER_RESTART: '服务重启导致导入中断，请重新检查并操作',
+  DATA_OPERATION_UPLOAD_UNCERTAIN: '文件上传状态待确认，请稍后刷新或联系管理员',
+  DATA_OPERATION_UPLOAD_FAILED: '文件上传失败，请重试',
+  REMOTE_BYTES_REQUIRES_RECONCILIATION: '上次操作结果待确认，请稍后刷新或联系管理员',
+  DATA_OPERATION_FAILED: '数据操作未生效，请重试',
+  DATA_OPERATION_BASE_CHANGED: '测试数据已更新，请刷新后重试',
+  TESTDATA_EXPORT_READER_FAILED: '当前测试数据正在更新，暂时无法导出',
+  TESTDATA_EXPORT_EXPIRED: '导出任务已失效，请重新发起',
+  ACTIVE_HASH_MISMATCH: '测试数据校验不一致，请重新同步后重试',
+  ACTIVE_OBJECT_MISSING: '部分测试数据文件缺失，请重新上传',
+  INVENTORY_PENDING: '评测节点数据尚未同步完成，请稍后重试',
+  TEST_SET_SLOT_FENCE_CONFLICT: '测试数据已更新，请刷新后重试',
+}
+
+function operationErrorMessage(errorCode: string | null | undefined) {
+  if (!errorCode) return '数据操作未生效'
+  return operationErrorMessages[errorCode] || '数据操作未生效，请重试或联系管理员'
+}
+
 export function testdataOperationView(operation: {
   id: string; problemId: number; kind: string; state: string; errorCode: string | null; metadata: Prisma.JsonValue | null; createdAt: Date; updatedAt: Date
 }) {
@@ -120,9 +141,9 @@ export function testdataOperationView(operation: {
   const phase: 'checking' | 'uploading' | 'waiting' | 'applying' | 'finished' = pending
     ? operation.kind === 'EXPORT' ? 'checking' : operation.state === 'REQUESTED' ? 'uploading' : operation.state === 'VERIFYING' ? 'checking' : operation.state === 'DB_COMMITTED' ? 'waiting' : 'applying'
     : 'finished'
-  const message = pending && meta?.writerStatus === 'SUCCEEDED' ? '数据已切换，等待确认物理可用性' : pending
+  const message = pending && meta?.writerStatus === 'SUCCEEDED' ? '数据已更新，正在等待评测节点确认' : pending
     ? phase === 'uploading' ? '等待上传文件' : phase === 'checking' ? operation.kind === 'EXPORT' ? '正在准备导出数据' : '正在检查数据' : phase === 'waiting' ? '已提交，等待数据安全生效' : '正在启用数据'
-    : operation.state === 'SUCCEEDED' ? '数据操作已完成' : ['UNCERTAIN', 'RECONCILE_REQUIRED'].includes(operation.state) ? '结果待确认，请先完成对账' : (operation.errorCode || '数据操作未生效')
+    : operation.state === 'SUCCEEDED' ? '数据操作已完成' : ['UNCERTAIN', 'RECONCILE_REQUIRED'].includes(operation.state) ? '上次操作结果待确认，请稍后刷新或联系管理员' : operationErrorMessage(operation.errorCode)
   return {
     operationId: operation.id,
     problemId: operation.problemId,
@@ -780,7 +801,7 @@ export async function retryTestdataImport(user: JwtPayload, problemId: string, o
   // reconciliation must first settle UNCERTAIN/RECONCILE_REQUIRED.
   const retryPolicy = testdataOperationRetryPolicy(operation.state, operation.metadata)
   if (retryPolicy === 'reconcile') {
-    throw new TestdataApplicationError(409, '上次数据操作结果尚未完成对账，暂不能重试', 'DATA_OPERATION_RECONCILIATION_REQUIRED')
+    throw new TestdataApplicationError(409, '上次操作结果待确认，暂不能重试，请稍后刷新或联系管理员', 'DATA_OPERATION_RECONCILIATION_REQUIRED')
   }
   if (retryPolicy !== 'retry') {
     if (retryPolicy === 'observe') return testdataOperationView(operation)

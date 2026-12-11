@@ -85,6 +85,7 @@
 .manualInviteSection { padding: var(--space-3); background: var(--bg-muted); border: 1px solid var(--border); border-radius: var(--radius-md); }
 .manualInviteSection p { margin: 0; color: var(--text-muted); font-size: var(--text-xs); }
 .modalActionBar { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); color: var(--text-muted); font-size: var(--text-sm); }
+.modalActionBar > :last-child { margin-left: auto; }
 .modalActions { display: flex; align-items: center; gap: var(--space-2); }
 .inviteList { display: grid; gap: var(--space-2); }
 .inviteRow { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3); background: white; border: 1px solid var(--border); border-radius: var(--radius-md); }
@@ -140,6 +141,7 @@
   .teamOverviewAvatar { width: 64px; height: 64px; font-size: 24px; }
   .visibilityOptions { grid-template-columns: 1fr; }
   .memberToolbarActions, .memberActions, .requestActions, .modalActions { justify-content: flex-start; }
+  .modalActionBar > :last-child { margin-left: 0; }
   .candidateRow { align-items: flex-start; }
 }
 .activityOverview { display: grid; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }

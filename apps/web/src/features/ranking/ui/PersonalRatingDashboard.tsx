@@ -21,7 +21,7 @@ function accountLabel(account: RatingAccount) { return `${account.scope === 'GLO
 
 function RatingCurve({ items }: { items: RatingHistoryItem[] }) {
   const chronological = [...items].reverse()
-  if (chronological.length < 2) return <p className={styles.muted}>至少完成两场 Rated 比赛后显示 Rating 曲线。</p>
+  if (chronological.length < 2) return null
   const values = chronological.map(item => item.ratingAfter)
   const minimum = Math.min(...values)
   const maximum = Math.max(...values)
@@ -68,8 +68,8 @@ export function PersonalRatingDashboard() {
     return () => controller.abort()
   }, [active, user?.userId])
 
-  return <Section title="我的 Rating" description="按全局/组织和 OI、IOI、ACM Track 独立记录；历史使用比赛冻结规则重放。">
-    {accountsLoading ? <SkeletonRegion rows={3} /> : accountsError ? <LoadError message={accountsError} onRetry={() => setReload(value => value + 1)} /> : !accountsPayload ? <Empty text="暂无 Rating 账户" /> : accounts.length === 0 ? <div className={styles.empty}><strong>尚未参加 Rated 比赛</strong><span>首次完成符合条件的比赛后会建立对应 Rating 账户，初始值为 {accountsPayload.baseRating}。</span></div> : <div className={styles.stack}>
+  return <Section title="我的 Rating">
+    {accountsLoading ? <SkeletonRegion rows={3} /> : accountsError ? <LoadError message={accountsError} onRetry={() => setReload(value => value + 1)} /> : !accountsPayload ? <Empty text="暂无 Rating 账户" /> : accounts.length === 0 ? <div className={styles.empty}><strong>暂无 Rating 记录</strong><span>完成首场计 Rating 比赛后自动生成（初始 {accountsPayload.baseRating}）。</span></div> : <div className={styles.stack}>
         <div className={styles.accountGrid}>{accounts.map(account => <Button variant="secondary" key={accountKey(account)} className={accountKey(account) === selected ? styles.accountActive : styles.account} onClick={() => setSelected(accountKey(account))} aria-pressed={accountKey(account) === selected}>
           <span>{accountLabel(account)}</span><strong>{account.rating}</strong><small>峰值 {account.peakRating} · {account.ratedContestCount} 场</small>
         </Button>)}</div>

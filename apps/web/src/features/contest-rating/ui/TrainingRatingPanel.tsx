@@ -28,14 +28,14 @@ type ContestRatingTraining = {
 
 const stateLabel: Record<string, string> = {
   LIVE: '进行中', JUDGING: '等待评测完成', FINALIZING: '正在结算',
-  FINALIZED: '已结算', HELD: '重测后待重放', FAILED: '结算失败',
+  FINALIZED: '已结算', HELD: '重测后待重新结算', FAILED: '结算失败',
 }
 
 const skipReasonLabel: Record<string, string> = {
   INSUFFICIENT_PARTICIPANTS: '有效参赛人数未达到最低要求',
   NOT_ENOUGH_PARTICIPANTS: '有效参赛人数未达到最低要求',
   NOT_FINALIZED: '最终榜单尚未生成',
-  HELD: '赛后重测后等待重放',
+  HELD: '赛后重测后等待重新结算',
 }
 
 function scopeText(scope: string, track: string, organizationName?: string) {
@@ -118,7 +118,7 @@ export function TrainingRatingPanel({ trainingId, training, onChanged }: {
   const ended = training.status === 'finished' || training.runtimeStatus === 'finished'
   const actionButton = training.isAdmin && ended && status !== 'FINALIZED'
     ? status === 'HELD'
-      ? <Button size="sm" loading={action === 'rebuild'} onClick={() => void execute('rebuild')}>{enabled ? '重放最终榜单与 Rating' : '重放最终榜单'}</Button>
+      ? <Button size="sm" loading={action === 'rebuild'} onClick={() => void execute('rebuild')}>{enabled ? '重新结算最终榜单与 Rating' : '重新结算最终榜单'}</Button>
       : <Button size="sm" loading={action === 'finalize'} onClick={() => void execute('finalize')}>{enabled ? '生成最终榜单并结算' : '生成最终榜单'}</Button>
     : undefined
 
@@ -150,7 +150,6 @@ export function TrainingRatingPanel({ trainingId, training, onChanged }: {
           </span>
         ))}
       </div>
-      {enabled && !participation?.fixed && <p className={styles.muted}>首次提交后，你在本场比赛中的学校归属将固定。</p>}
       {data?.myChanges && data.myChanges.length > 0 && <div className={styles.myChanges}>{data.myChanges.map(change => <div key={change.batchId}><span>{scopeText(change.scope, change.track, change.organization?.shortName || change.organization?.name)}</span><strong>{change.ratingBefore} → {change.ratingAfter}（{change.appliedDelta >= 0 ? '+' : ''}{change.appliedDelta}）</strong></div>)}</div>}
       {participation?.fixed && participation.selectedOrganization && (
         <p className={styles.muted}>Rating 学校归属：{participation.selectedOrganization.name}（首次提交后固定）</p>
@@ -181,7 +180,7 @@ export function TrainingRatingPanel({ trainingId, training, onChanged }: {
       {participation?.context === 'platform' && participation.scope === 'BOTH' && participation.organizations.length === 0 && (
         <p className={styles.muted}>当前账号没有可用学校，本场只计全局 Rating。</p>
       )}
-      {status === 'HELD' && <p className={styles.warning}>赛后重测已改变可计算输入。旧榜单和 Rating 历史仍保留，但在完成重放前不应作为当前结果。</p>}
+      {status === 'HELD' && <p className={styles.warning}>赛后重测已完成，当前榜单与 Rating 需重新结算后生效。</p>}
       {loading && <p className={styles.muted}>正在读取结算状态…</p>}
       {error && <div className={styles.error} role="alert">{error}<Button size="sm" variant="outline" onClick={() => void load()}>重试</Button></div>}
       {data?.standing && data.standing.entries.length > 0 && (

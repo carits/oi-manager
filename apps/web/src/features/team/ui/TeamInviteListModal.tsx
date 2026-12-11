@@ -89,7 +89,7 @@ export function TeamInviteListModal({ isOpen, onClose, teamId }: TeamInviteListM
         size="lg"
         footer={
           <div className={styles.modalActionBar}>
-            <span>{pendingInvites.length > 0 ? `待处理邀请 ${pendingInvites.length} 个` : '暂无待处理邀请'}</span>
+            {pendingInvites.length > 0 && <span>待处理邀请 {pendingInvites.length} 个</span>}
             <Button variant="secondary" onClick={onClose}>关闭</Button>
           </div>
         }

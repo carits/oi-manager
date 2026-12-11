@@ -221,15 +221,13 @@ function StudentWorkspace({ assignment, workspace, onSubmitted }: { assignment: 
       scopeKey={`${sessionKey}:assignment:${assignment.id}`}
       refreshKey={String(assignment.statusRevision)}
     />}
-    {workspace.feedback.length > 0 && <Section title="教师反馈" description="只显示与你本人有关的反馈。"><div className={styles.reviewFeed}>
+    {workspace.feedback.length > 0 && <Section title="教师反馈"><div className={styles.reviewFeed}>
       {workspace.feedback.map(item => <div className={styles.reviewItem} key={item.id}><strong>教师反馈{item.assignmentProblemId ? ` · ${problemById.get(String(item.assignmentProblemId))?.Problem.problemId || '题目'}` : ''}</strong><span>{formatAssignmentTime(item.createdAt)}</span><p>{item.content}</p></div>)}
     </div></Section>}
     {selectedForSubmit && <SubmissionCodeDialog
       isOpen
       onClose={() => setSelectedForSubmit(null)}
       title={`${selectedForSubmit.Problem.problemId} · ${assignmentProblemTitle(selectedForSubmit)}`}
-      description="题面在发布时固定；提交成功后会自动打开评测详情。"
-      submissionHint="提交后会自动打开评测详情；源码草稿会保留在本机。"
       submitLabel="提交评测"
       language={language}
       languageOptions={availableLanguages.map(value => ({ value, label: getLanguageLabel(value) }))}
@@ -241,7 +239,7 @@ function StudentWorkspace({ assignment, workspace, onSubmitted }: { assignment: 
       readOnly={!selectedCanSubmit}
       languageMessage={languageMessage && !choices.loading ? <><span>{languageMessage}</span><Button variant="secondary" onClick={choices.retry}>重新查询语言</Button></> : undefined}
       beforeEditor={undefined}
-      afterEditor={!selectedCanSubmit ? <p className={styles.readOnlyNotice}>当前作业不接收这道题的新提交，你仍可查看发布时固定的题面。</p> : <div className={styles.submissionDivider}><strong>{'提交代码'}</strong><span>提交成功后源码草稿会保留，可继续修改。</span></div>}
+      afterEditor={!selectedCanSubmit ? <p className={styles.readOnlyNotice}>当前作业暂不接收这道题的新提交。</p> : undefined}
       submitLoading={sending}
       submitDisabled={choices.loading || !availableLanguages.includes(language)}
       onSubmit={() => void submit()}
@@ -384,7 +382,7 @@ function ManagerWorkspace({ assignment, onRefresh, onExitEdit, activityVersion, 
           return <span>{category}{stats?.correctionCount ? ` · 待订正 ${stats.correctionCount} 人` : ''}</span>
         }}
       />)}
-    {view === 'problems' && <Section title="题目" description="题面按作业发布时的版本展示；切换题目不会离开作业。">
+    {view === 'problems' && <Section title="题目">
       <AssignmentProblemWorkspace
         problems={assignment.Problems}
         selectedProblemId={problemPreview?.id || assignment.Problems[0]?.id || null}
@@ -413,7 +411,7 @@ function ManagerWorkspace({ assignment, onRefresh, onExitEdit, activityVersion, 
     <SubmissionDetailModal isOpen={submissionId !== null} onClose={() => setSubmissionId(null)} submissionId={submissionId} activity={{ kind: 'assignment', id: String(assignment.id) }} viewRole="teacher" />
     <FormDialog isOpen={Boolean(reviewingCell)} onClose={closeCell} title={reviewing && reviewingCell ? `${reviewing.user.displayName} · 题目详情` : '题目详情'} size="lg" footer={requestClose => <Button variant="secondary" onClick={requestClose}>关闭</Button>}>
       {reviewingCell && <div className={styles.cellDetail}>
-        <div><span>主状态</span><strong>{statusText(reviewingCell, assignment.Problems.find(problem => problem.id === reviewingCell.assignmentProblemId)!)}</strong></div>
+        <div><span>完成状态</span><strong>{statusText(reviewingCell, assignment.Problems.find(problem => problem.id === reviewingCell.assignmentProblemId)!)}</strong></div>
         <div><span>提交次数</span><strong>{reviewingCell.attemptCount || 0}</strong></div>
         <div><span>最好成绩</span><strong>{reviewingCell.bestScore ?? '—'}</strong></div>
         <div><span>最终成绩</span><strong>{reviewingCell.finalScore ?? '—'}</strong></div>

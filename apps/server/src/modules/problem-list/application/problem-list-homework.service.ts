@@ -105,7 +105,7 @@ export async function createAssignmentFromProblemList(user: AuthUser, problemLis
     })
     const problemsData = entries.map((entry, index) => {
       const stable = stableByProblem.get(entry.problemId)
-      if (!stable) fail(422, `题目 ${entry.Problem.problemId} 没有可用的 Stable 测试数据`)
+      if (!stable) fail(422, `题目 ${entry.Problem.problemId} 尚未配置正式测试数据`)
       return {
         assignmentId: assignment.id,
         problemId: entry.problemId,

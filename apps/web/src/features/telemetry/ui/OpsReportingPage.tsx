@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { CheckCircle2, Clock3, KeyRound, RefreshCw, ServerCog, TriangleAlert } from 'lucide-react'
+import { CheckCircle2, Clock3, KeyRound, ServerCog, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/FormControls'
 import { PageFrame } from '@/components/ui/PageFrame'
@@ -76,14 +76,14 @@ export default function OpsReportingPage() {
     <PageFrame>
       <PageHeader
         title="运维上报"
-        description="配置各环境节点向运维平台上报运行状态的地址和认证 Token。配置由 BOE 主机同步器原子应用。"
+        description="管理各环境节点的上报地址与认证 Token。"
       />
       {message && <div className={styles.notice} role="status">{message}</div>}
       <AsyncRegion
         state={resource.state}
         onRetry={() => void resource.retry()}
         skeletonRows={4}
-        empty={<div className={styles.empty}><ServerCog size={28} aria-hidden="true" /><strong>还没有注册运维节点</strong><p>部署同步器后，现有 Agent 会自动注册并显示在这里。</p></div>}
+        empty={<div className={styles.empty}><ServerCog size={28} aria-hidden="true" /><strong>还没有注册运维节点</strong><p>节点部署后会自动注册并显示。</p></div>}
       >
         {targets => <div className={styles.list}>
           {targets.map(target => {
@@ -114,7 +114,7 @@ export default function OpsReportingPage() {
                 </div>
                 <label>轮换 Token<Input type="password" value={tokenDraft} onChange={event => setTokenDraft(event.target.value)} autoComplete="new-password" placeholder="输入新 Token，不会回显旧值" /></label>
                 <div className={styles.actions}><Button variant="outline" loading={busy === `${key}:token`} onClick={() => void saveToken(target)} icon={<KeyRound size={16} />}>保存新 Token</Button></div>
-              </div> : <div className={styles.footer}><span className={styles.syncHint}><RefreshCw size={14} aria-hidden="true" />状态每 15 秒自动刷新</span><Button variant="outline" onClick={() => beginEdit(target)}>编辑配置</Button></div>}
+              </div> : <div className={styles.footer}><Button variant="outline" onClick={() => beginEdit(target)}>编辑配置</Button></div>}
             </section>
           })}
         </div>}

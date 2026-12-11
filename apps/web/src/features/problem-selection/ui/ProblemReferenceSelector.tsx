@@ -422,13 +422,12 @@ function ReferenceEditor({
   }
 
   return <section className={styles.root} aria-label={label} data-testid="problem-reference-selector">
-    <div className={styles.toolbar}>
-      {!editingRow && !textMode && <Button type="button" variant="secondary" onClick={() => { setEditingRow(true); setAddError(''); setNotice('') }} disabled={disabled || adding}>＋ 添加一道题目</Button>}
-      {!editingRow && !textMode && <Button type="button" variant="ghost" onClick={openProblemBankPicker} disabled={disabled || adding}>从题库选择</Button>}
-      {!editingRow && !textMode && <Button type="button" variant="ghost" onClick={() => void openProblemListPicker()} disabled={disabled || adding}>从题单选择</Button>}
-      {allowTextEdit && editableReferences && onReplace && !textMode && <Button type="button" variant="ghost" onClick={beginTextEdit} disabled={disabled || adding}>编辑</Button>}
-      <span className={styles.hint}>仅使用系统题库中的可用题目</span>
-    </div>
+    {!textMode && (!editingRow || (allowTextEdit && editableReferences && onReplace)) && <div className={styles.toolbar}>
+      {!editingRow && <Button type="button" variant="secondary" onClick={() => { setEditingRow(true); setAddError(''); setNotice('') }} disabled={disabled || adding}>＋ 添加一道题目</Button>}
+      {!editingRow && <Button type="button" variant="ghost" onClick={openProblemBankPicker} disabled={disabled || adding}>从题库选择</Button>}
+      {!editingRow && <Button type="button" variant="ghost" onClick={() => void openProblemListPicker()} disabled={disabled || adding}>从题单选择</Button>}
+      {allowTextEdit && editableReferences && onReplace && <Button type="button" variant="ghost" onClick={beginTextEdit} disabled={disabled || adding}>编辑</Button>}
+    </div>}
 
     {editingRow && !textMode && <div className={`${styles.composer} ${aliasLabel ? '' : styles.composerWithoutAlias}`}>
       <Select aria-label="题目平台" value={platform} onChange={event => changePlatform(event.target.value)} disabled={disabled || adding}>
@@ -476,14 +475,14 @@ function ReferenceEditor({
 
     {addError && <p className={styles.error} role="alert">{addError}</p>}
     {notice && <p className={styles.notice} role="status">{notice}</p>}
-    <DetailDialog isOpen={pickerOpen} onClose={() => { if (!pickerLoading) setPickerOpen(false) }} title="从题单选择" description="选择已有题单中的题目；当前活动仍会按可用评测数据和权限重新检查。" size="lg" footer={<><Button variant="secondary" onClick={() => setPickerOpen(false)} disabled={pickerLoading}>取消</Button><Button onClick={() => void addFromProblemList()} loading={pickerLoading} disabled={!pickerSelected.length}>加入已选题目（{pickerSelected.length}）</Button></>}>
+    <DetailDialog isOpen={pickerOpen} onClose={() => { if (!pickerLoading) setPickerOpen(false) }} title="从题单选择" description="加入前会校验所选题目的评测数据与使用权限。" size="lg" footer={<><Button variant="secondary" onClick={() => setPickerOpen(false)} disabled={pickerLoading}>取消</Button><Button onClick={() => void addFromProblemList()} loading={pickerLoading} disabled={!pickerSelected.length}>加入已选题目（{pickerSelected.length}）</Button></>}>
       {pickerError && <p className={styles.error} role="alert">{pickerError}</p>}
       {pickerLoading && !pickerEntries.length ? <p className={styles.pickerState}>正在加载题单…</p> : <div className={styles.pickerGrid}>
         <div className={styles.pickerLists} aria-label="我的题单">{pickerLists.length ? pickerLists.map(list => <Button type="button" variant="ghost" key={list.id} className={styles.pickerListButton} data-active={pickerListId === String(list.id)} onClick={() => void loadProblemListPicker(String(list.id))}><strong>{list.title}</strong><span>{list._count?.Entries ?? 0} 题</span></Button>) : <p className={styles.pickerState}>还没有可选题单。</p>}</div>
         <div className={styles.pickerEntries} aria-label="题单题目">{pickerEntries.length ? pickerEntries.map(entry => { const id = entry.id; const checked = pickerSelected.includes(id); return <label key={id} className={styles.pickerEntry}><Input type="checkbox" checked={checked} onChange={event => setPickerSelected(current => event.target.checked ? [...current, id] : current.filter(value => value !== id))} /><span><strong>{entry.Problem?.title || entry.Problem?.problemId || entry.problemId}</strong><small>{entry.Problem?.platform || '平台题目'} · {entry.Problem?.problemId || entry.problemId}{entry.alias ? ` · ${entry.alias}` : ''}</small></span></label> }) : <p className={styles.pickerState}>选择题单后显示题目。</p>}</div>
       </div>}
     </DetailDialog>
-    <DetailDialog isOpen={bankOpen} onClose={() => { if (!bankLoading) setBankOpen(false) }} title="从题库选择" description="输入题号或标题后搜索已发布题目；加入前仍会按当前业务场景重新检查。" size="lg" footer={<><Button variant="secondary" onClick={() => setBankOpen(false)} disabled={bankLoading}>取消</Button><Button onClick={() => void addFromProblemBank()} loading={bankLoading} disabled={!bankSelected.length}>加入已选题目（{bankSelected.length}）</Button></>}>
+    <DetailDialog isOpen={bankOpen} onClose={() => { if (!bankLoading) setBankOpen(false) }} title="从题库选择" description="仅检索已发布题目，加入前会校验评测数据与权限。" size="lg" footer={<><Button variant="secondary" onClick={() => setBankOpen(false)} disabled={bankLoading}>取消</Button><Button onClick={() => void addFromProblemBank()} loading={bankLoading} disabled={!bankSelected.length}>加入已选题目（{bankSelected.length}）</Button></>}>
       <div className={styles.bankFilters}>
         <label><span>题库来源</span><Select aria-label="题库来源" value={bankLibrary} onChange={event => { setBankLibrary(event.target.value as 'platform' | 'school'); setBankSelected([]) }}><option value="platform">平台题库</option><option value="school">校内题库</option></Select></label>
         <label><span>关键词或题号</span><Input aria-label="题库关键词" value={bankKeyword} onChange={event => { setBankKeyword(event.target.value); setBankError('') }} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); void loadProblemBank() } }} placeholder="输入题号或标题后搜索" /></label>

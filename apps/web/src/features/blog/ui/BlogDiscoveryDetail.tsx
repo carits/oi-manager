@@ -37,7 +37,7 @@ export function BlogDiscoveryDetail({ id, workspaceBasePath = '/blog', embedded 
         <BlogClassificationView classification={post.currentVersion.classification} />
       </header>
       <MarkdownRenderer content={post.currentVersion.contentMarkdown} securityProfile="knowledge" />
-      {post.currentVersion.references.length > 0 && <section className={styles.references}><h2>固定引用</h2><BlogReferenceCards references={post.currentVersion.references} publicRead={!embedded} /></section>}
+      {post.currentVersion.references.length > 0 && <section className={styles.references}><h2>相关引用</h2><BlogReferenceCards references={post.currentVersion.references} publicRead={!embedded} /></section>}
       {post.seriesNavigation && <nav className={styles.seriesNav} aria-label="系列文章导航">
         <div><strong>{post.seriesNavigation.title}</strong><span>第 {post.seriesNavigation.index}/{post.seriesNavigation.total} 篇</span></div>
         <div>

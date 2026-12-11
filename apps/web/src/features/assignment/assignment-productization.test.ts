@@ -21,7 +21,7 @@ describe('assignment practice v1 contract', () => {
     expect(workspace).toContain('<AssignmentProblemWorkspace')
     expect(workspace).toContain('<SubmissionCodeDialog')
     expect(workspace).toContain('提交代码')
-    expect(workspace).toContain('源码草稿会保留')
+    expect(workspace).toContain('draftKey=')
     expect(workspace).toContain("toast.success('提交成功，评测详情已打开')")
     expect(workspace).not.toContain('评测提交中…')
     expect(workspace).not.toContain('提交中…')

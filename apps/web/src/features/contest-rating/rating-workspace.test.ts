@@ -22,7 +22,7 @@ describe('contest Rating workspace contract', () => {
     expect(source).toContain('finalizeContestRating')
     expect(source).toContain('rebuildContestRating')
     expect(source).toContain('生成最终榜单并结算')
-    expect(source).toContain('重放最终榜单与 Rating')
+    expect(source).toContain('重新结算最终榜单与 Rating')
     expect(source).toContain('查看最终榜单与计算规则')
     expect(source).toContain("status === 'HELD'")
     expect(source).toContain('role="alert"')
@@ -64,7 +64,7 @@ describe('contest Rating workspace contract', () => {
 
     expect(source).toContain('本场计 Rating')
     expect(source).toContain('影响强度：标准比赛的')
-    expect(source).toContain('首次提交后，你在本场比赛中的学校归属将固定')
+    expect(source).toContain('首次提交后固定；全局 Rating 不受此选择影响。')
     expect(source).toContain('NOT_ENOUGH_PARTICIPANTS')
   })
 

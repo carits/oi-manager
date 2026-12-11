@@ -131,7 +131,7 @@ function PlatformContributionPageContent() {
         setItems(result.items); setItemsLoaded(true); setTotal(result.total); setTotalPages(result.totalPages); setPendingCount(result.pending);
       } catch {
         if (sequence !== requestSequence.current) return;
-        setItemsLoaded(false); setLoadError('贡献审计记录读取失败，已有记录不会作为空结果处理');
+        setItemsLoaded(false); setLoadError('贡献审计记录加载失败，请重新加载。');
       }
     }    setLoading(false);
   }, [page, pageSize, status, view]);
@@ -220,17 +220,14 @@ function PlatformContributionPageContent() {
         }
       : current);
   };
-  const actionCopy = action
+  const actionCopy: { title: string; description?: string; submitText: string } = action
     ? {
         accept: {
           title: "认可贡献并创建奖励任务",
-          description:
-            "请核对题目、候选测试数据和质量检查结果。接受后会创建奖励任务。",
           submitText: "确认接受",
         },
         reject: {
           title: "拒绝贡献",
-          description: "请核对晋升证据并填写可审计的拒绝原因。",
           submitText: "确认拒绝",
         },
         revoke: {
@@ -242,13 +239,12 @@ function PlatformContributionPageContent() {
         retry: {
           title: "重试奖励结算",
           description:
-            "请先核对贡献证据和失败诊断。确认后只重置奖励任务，不会重复创建贡献记录。",
+            "确认后仅重试奖励结算，不会重复创建贡献记录。",
           submitText: "确认重试",
         },
       }[action]
     : {
         title: "贡献证据",
-        description: "查看贡献来源、质量检查结果和奖励结算状态。",
         submitText: "",
       };
   return (
@@ -256,7 +252,11 @@ function PlatformContributionPageContent() {
       <div className={styles.stack}>
         <PageHeader
           title="贡献与奖励审计"
-          description="自动晋升直接接受；管理员紧急发布必须由超级管理员确认。平台管理员仅可查看。"
+          description={
+            canDecide
+              ? "系统自动采用的贡献直接生效；管理员紧急采用需超级管理员确认。"
+              : "系统自动采用的贡献直接生效；管理员紧急采用需超级管理员确认。当前仅可查看。"
+          }
         />
         <div role="tablist" aria-label="审计视图"><Button role="tab" aria-selected={view === "contributions"} variant={view === "contributions" ? "primary" : "ghost"} onClick={() => setView("contributions")}>贡献处理</Button><Button role="tab" aria-selected={view === "economy"} variant={view === "economy" ? "primary" : "ghost"} onClick={() => setView("economy")}>经济记录</Button></div>
         {loadError && (
@@ -309,7 +309,7 @@ function PlatformContributionPageContent() {
             <option value="revoked">已撤销</option>
           </Select>
         </div>}
-        {view === "economy" && (
+        {view === "economy" && (loading || economy) && (
         <section>
           <h2 className={styles.sectionTitle}>最近 Carits 账本交易</h2>
           <div className={styles.tableWrap}>
@@ -348,17 +348,12 @@ function PlatformContributionPageContent() {
                     <TableCell colSpan={3}>正在加载账本…</TableCell>
                   </TableRow>
                 )}
-                {!loading && !economy && (
-                  <TableRow>
-                    <TableCell colSpan={3}>账本加载失败，请重试</TableCell>
-                  </TableRow>
-                )}
               </TableBody>
             </TableRoot>
           </div>
         </section>
         )}
-        {view === "contributions" && <div className={styles.tableWrap}>
+        {view === "contributions" && (loading || itemsLoaded || items.length > 0) && <div className={styles.tableWrap}>
           <TableRoot>
             <TableHead>
               <TableRow>
@@ -447,11 +442,6 @@ function PlatformContributionPageContent() {
               {loading && items.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={9}>正在加载贡献记录…</TableCell>
-                </TableRow>
-              )}
-              {!loading && !itemsLoaded && (
-                <TableRow>
-                  <TableCell colSpan={9}>贡献审计记录加载失败，请重试</TableCell>
                 </TableRow>
               )}
             </TableBody>
@@ -581,7 +571,7 @@ function PlatformContributionPageContent() {
                       <span>尝试 {selected.RewardDelivery.attemptCount} 次</span>
                     )}
                     {selected.RewardDelivery.errorMessage && (
-                      <span>结算失败，请查看诊断日志后重试。</span>
+                      <span>请排查服务端日志后重试</span>
                     )}
                   </>
                 ) : (
@@ -608,7 +598,6 @@ function PlatformContributionPageContent() {
             if (!evidenceLoading) setEvidenceDetail(null);
           }}
           title={evidenceDetail?.title || "贡献证据详情"}
-          description="以下内容用于核对候选测试数据、数据变化和质量检查结果。"
           size="xl"
           footer={(
             <Button

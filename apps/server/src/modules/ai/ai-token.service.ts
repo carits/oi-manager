@@ -98,13 +98,13 @@ export async function listAiTokenUsage() {
 
 export async function adjustAiTokenPool(input: { amount: number; idempotencyKey: string; operatorUserId: number; reason: string }) {
   if (!Number.isSafeInteger(input.amount) || input.amount === 0) throw new AiTokenError(400, 'AI_TOKEN_ADJUSTMENT_INVALID', '调整 Token 必须是非零整数')
-  if (!input.idempotencyKey?.trim() || !input.reason?.trim()) throw new AiTokenError(400, 'AI_TOKEN_AUDIT_REQUIRED', '必须提供幂等键和调整原因')
+  if (!input.idempotencyKey?.trim() || !input.reason?.trim()) throw new AiTokenError(400, 'AI_TOKEN_AUDIT_REQUIRED', '请求参数异常，请填写调整原因并刷新后重试')
   const entry = await prisma.$transaction(async tx => {
     await lockPool(tx)
     const existing = await tx.aiTokenLedgerEntry.findUnique({ where: { idempotencyKey: input.idempotencyKey } })
     if (existing) {
       if (existing.type !== 'adjust' || existing.amount !== BigInt(input.amount) || existing.reason !== input.reason) {
-        throw new AiTokenError(409, 'IDEMPOTENCY_KEY_REUSED', '该幂等键已用于另一笔 Token 调整')
+        throw new AiTokenError(409, 'IDEMPOTENCY_KEY_REUSED', '该操作已提交或已失效，请刷新后重试')
       }
       return existing
     }

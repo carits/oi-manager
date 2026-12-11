@@ -100,7 +100,7 @@ export function BlogModerationWorkbench() {
   }
 
   return <PageFrame>
-    <PageHeader title="博客治理" description="处理用户举报并维护社区精选；每次查看举报证据都会写入平台审计。" actions={<Select aria-label="举报状态" value={status} onChange={event => setStatus(event.target.value as 'pending' | 'resolved' | 'dismissed')}><option value="pending">待处理</option><option value="resolved">已处理</option><option value="dismissed">已驳回</option></Select>} />
+    <PageHeader title="博客治理" description="查看举报证据将记入平台审计。" actions={<Select aria-label="举报状态" value={status} onChange={event => setStatus(event.target.value as 'pending' | 'resolved' | 'dismissed')}><option value="pending">待处理</option><option value="resolved">已处理</option><option value="dismissed">已驳回</option></Select>} />
     <Table data={items} columns={[
       { key: 'createdAt', label: '举报时间', render: item => new Date(item.createdAt).toLocaleString('zh-CN') },
       { key: 'Post.CurrentVersion.title', label: '文章' }, { key: 'Reporter.username', label: '举报人' },

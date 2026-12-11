@@ -112,7 +112,6 @@ export default function OrganizationLearnerDetailPage() {
     <PageFrame>
       <PageHeader
         title={detail ? `${terms.learner}档案：${detail.name}` : `${terms.learner}档案`}
-        description="查看成员资料、组织状态和当前教练归属。账号密码与成员状态分开管理。"
         breadcrumbs={[{ label: terms.organization, href: `/org/${organizationId}/overview` }, { label: `${terms.learner}档案` }]}
         actions={<div className={styles.actions}><Link href={`/org/${organizationId}/management?tab=students`}><Button variant="outline" icon={<ArrowLeft size={16} />}>返回学员列表</Button></Link>{detail && <Button variant="secondary" disabled={saving || reloadPending} onClick={() => editing ? cancelEdit() : setEditing(true)}>{editing ? '取消编辑' : '编辑资料'}</Button>}</div>}
       />

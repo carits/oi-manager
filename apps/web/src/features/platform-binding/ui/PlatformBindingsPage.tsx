@@ -184,9 +184,6 @@ export default function PlatformBindingsPage() {
         <h2 className={unifiedStyles.u2}>
           平台绑定
         </h2>
-        <p className={unifiedStyles.u3}>
-          绑定您的 OJ 平台账号，以便同步题目和成绩数据
-        </p>
 
         {loadError && (
           <div className={unifiedStyles.u20} role="alert">
@@ -266,7 +263,6 @@ export default function PlatformBindingsPage() {
           {!selectedPlatform?.supported ? (
             <div className={unifiedStyles.u12}>
               <p className={unifiedStyles.u13}>该平台绑定功能暂未开放</p>
-              <p className={unifiedStyles.u14}>敬请期待</p>
             </div>
           ) : configSchema ? (
             <>

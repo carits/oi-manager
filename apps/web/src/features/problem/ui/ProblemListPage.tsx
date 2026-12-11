@@ -71,7 +71,7 @@ export default function ProblemListPage({ canCreate = true, displayMode = 'table
 
   return (
     <PageFrame>
-      <PageHeader title="题单" description={teamId ? '仅显示当前团队使用的题单。' : '集中组织题目，并按需要共享或发布。'} actions={newAction} />
+      <PageHeader title="题单" description={teamId ? '仅显示当前团队使用的题单。' : undefined} actions={newAction} />
       <Toolbar>
         <ToolbarGroup>
           <Input className={styles.search} value={searchInput} onChange={event => setSearchInput(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') updateLocation(activeTab, searchInput) }} placeholder="按名称搜索题单" aria-label="搜索题单" />

@@ -162,7 +162,7 @@ export async function applyTestdataSelection(user: AuthUser, problemId: string, 
   const current = await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: numericProblemId, slot } } })
   if (!current) fail(409, '请先应用评测配置，再选择测试点', 'TEST_SET_SLOT_REQUIRED')
   if (current.mode !== 'acm') fail(409, 'OI 题请在子任务评分组中安排测试点', 'OI_GROUP_REQUIRED')
-  if (current.fencingToken !== input.expectedFencingToken) fail(409, '评测数据已变化，当前选择仍保留，请核对后重新加载', 'TEST_SET_SLOT_STALE')
+  if (current.fencingToken !== input.expectedFencingToken) fail(409, '评测数据已更新，请刷新核对后重试', 'TEST_SET_SLOT_STALE')
   const sampleCases = await prisma.problemTestcase.findMany({
     where: { problemId: numericProblemId, source: 'sample', enabled: true },
     include: { InputFile: true, OutputFile: true },
@@ -339,13 +339,13 @@ export async function reconcileJudgeLocalImportReceipt(
   files: Array<{ filename: string; size: number; sha256: string; fileId?: number }>,
   source: 'official' | 'sample',
 ) {
-  if (!files.length) fail(422, '固定评测机回执没有文件', 'TESTDATA_RECEIPT_EMPTY')
+  if (!files.length) fail(422, '上传结果缺少文件记录，请重试', 'TESTDATA_RECEIPT_EMPTY')
   const normalized = files.map(file => {
     if (!/^[a-f0-9]{64}$/i.test(file.sha256) || !Number.isSafeInteger(file.size) || file.size < 0 || !/^\d+\.[A-Za-z0-9_-]{1,16}$/.test(file.filename)) {
-      fail(422, '固定评测机回执不合法', 'TESTDATA_RECEIPT_INVALID')
+      fail(422, '上传结果异常，请重试', 'TESTDATA_RECEIPT_INVALID')
     }
     if (!Number.isSafeInteger(file.fileId) || Number(file.fileId) <= 0) {
-      fail(409, '固定评测机回执缺少数据库预留编号，请管理员对账', 'TESTDATA_RECEIPT_RESERVATION_MISSING')
+      fail(409, '上传记录同步异常，请联系平台管理员', 'TESTDATA_RECEIPT_RESERVATION_MISSING')
     }
     return { filename: file.filename, size: file.size, sha256: file.sha256, fileId: Number(file.fileId) }
   })
@@ -647,7 +647,7 @@ export async function deleteTestdata(problemId: string, fileId: string, stagingD
       if (file.pendingDeleteAt) {
         const requestHash = crypto.createHash('sha256').update(JSON.stringify({ problemId: numericProblemId, fileId: numericFileId, kind: 'DELETE' })).digest('hex')
         const intent = await tx.testdataOperation.findUnique({ where: { problemId_kind_requestHash: { problemId: numericProblemId, kind: 'DELETE', requestHash } } })
-        if (!intent) fail(409, '测试数据删除状态异常，请联系管理员对账', 'TESTDATA_DELETE_RECONCILE_REQUIRED')
+        if (!intent) fail(409, '测试数据删除状态异常，请联系平台管理员', 'TESTDATA_DELETE_RECONCILE_REQUIRED')
         return { filename: file.filename, id: file.id, deferred: fixedJudgeDelete, idempotent: true }
       }
       const references = await tx.problemTestcase.findMany({

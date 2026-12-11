@@ -117,7 +117,6 @@ export default function TeamProblemListsTab({ teamId, basePath, canManage, isOwn
       {items.length === 0 ? (
         <div className={unifiedStyles.u3}>
           <p>暂无题单</p>
-          {effectiveCanManage && <p className={unifiedStyles.u4}>点击「共享题单」将你的题单共享给团队</p>}
         </div>
       ) : (
         <div className={unifiedStyles.u5}>

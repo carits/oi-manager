@@ -51,7 +51,7 @@ async function finalizeSuccessfulWriter(candidateId: string, writerId: string, s
         promotedGraphHash: slot.graphHash,
         promotedAt: new Date(),
         evaluationStage: 'promoted',
-        message: 'Candidate 已写入当前 Evolving 数据',
+        message: '候选数据已加入训练增强集',
       },
     })
     await tx.canonicalSelectionRun.updateMany({
@@ -65,7 +65,7 @@ async function finalizeSuccessfulWriter(candidateId: string, writerId: string, s
         data: {
           canonicalStatus: 'promoted',
           promotedGraphHash: slot.graphHash,
-          message: '技术 Hack 有效；Candidate 已由 Selector 写入 Evolving 数据',
+          message: 'Hack 有效；候选数据已加入训练增强集',
         },
       })
     }
@@ -128,7 +128,7 @@ export async function reconcileSelectedCandidateWriters(limit = 100) {
         data: {
           status: 'ELIGIBLE',
           evaluationStage: 'writer_failed',
-          message: writer.errorMessage || 'Evolving 写任务失败',
+          message: writer.errorMessage || '更新训练增强集失败',
         },
       })
     }
@@ -149,7 +149,7 @@ async function requeueStaleCandidate(candidate: any) {
       baseSlot: 'EVOLVING',
       baseGraphHash: slot.graphHash,
       baseFencingToken: slot.fencingToken,
-      message: 'Evolving 数据已变化，Candidate 正在重新评估',
+      message: '测试数据已更新，正在重新评估',
     },
   })
   await queueCandidateEvaluation(candidate.id).catch(() => undefined)
@@ -249,14 +249,14 @@ export async function maybeAutoSelectCandidate(
           status: 'WAITING_REPLACEMENT',
           evaluationStage: 'waiting_replacement',
           selectionOutcome: { decisions },
-          message: '当前 Evolving 测试点已满，Candidate 等待有足够证据的替换决策',
+          message: '当前测试点已满，候选数据等待后续筛选替换',
         },
       })
       if (candidate.hackAttemptId) {
         await updateTerminalHackAttempt(tx, {
           id: candidate.hackAttemptId,
           state: 'accepted',
-          data: { canonicalStatus: 'pending', message: '技术 Hack 有效；Candidate 等待 Evolving 替换窗口' },
+          data: { canonicalStatus: 'pending', message: 'Hack 有效；候选数据等待后续筛选替换' },
         })
       }
     })
@@ -275,7 +275,7 @@ export async function maybeAutoSelectCandidate(
       candidateQuality: 1,
       qualityDelta: 1,
       selectedCandidateIds: [candidate.id],
-      publishReason: override ? `管理员紧急发布：${override.reason}` : 'Candidate 通过选择约束，排队写入 Evolving',
+      publishReason: override ? `管理员紧急发布：${override.reason}` : '候选数据通过评估，正在排队写入训练增强集',
     },
   })
   const claimed = await prisma.testcaseCandidate.updateMany({

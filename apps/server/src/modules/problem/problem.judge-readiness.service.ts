@@ -17,14 +17,14 @@ export function judgeReadinessBlockerMessage(check: { code: string; passed: bool
   if (pending) return '测试数据正在安全更新，等待更新完成后重新检查'
   const messages: Record<string, string> = {
     CONFIG_REQUIRED: '尚未应用评测配置',
-    CONFIG_NOT_APPLIED: '评测配置已经填写，但尚未应用到正式评测数据槽',
+    CONFIG_NOT_APPLIED: '评测配置尚未应用',
     CONFIG_VALID: '评测配置无效，请重新应用配置',
     SCORING_VALID: '评分规则或测试点安排未完成',
     TESTDATA_COMPLETE: '缺少完整的正式输入与答案数据',
-    TESTDATA_HOME_READY: '固定评测机尚未完成正式数据核验',
-    TESTDATA_INVENTORY_COVERAGE: '固定评测机当前库存未覆盖本题正在使用的正式数据',
-    JUDGE_HOME_CAPABILITY: '固定评测节点不支持库存核验能力，请升级评测节点',
-    JUDGE_HOME_CONNECTED: '固定评测节点当前不可用',
+    TESTDATA_HOME_READY: '评测数据尚未同步完成',
+    TESTDATA_INVENTORY_COVERAGE: '评测节点缺少本题测试数据，请重新同步',
+    JUDGE_HOME_CAPABILITY: '评测节点版本过低，请联系平台运维',
+    JUDGE_HOME_CONNECTED: '评测节点当前不可用',
     CHECKER_READY: '答案检查程序未准备好',
     INTERACTOR_READY: '交互程序未准备好',
     MANAGER_READY: '通信管理程序未准备好',
@@ -310,12 +310,12 @@ export async function getBasicEvaluationReadiness(problemId: number) {
     availabilityFailureReason = availabilityPassed
       ? null
       : !capabilityOk
-        ? '固定评测节点不支持库存核验能力，请升级评测节点'
+        ? '评测节点版本过低，请联系平台运维'
         : !inventoryOk
-          ? '固定评测机库存未覆盖本题正在使用的正式数据'
+          ? '评测节点缺少本题测试数据，请重新同步'
           : !writerReady
             ? '测试数据正在更新中，请稍后重试'
-            : '固定评测机尚未完成正式数据核验'
+            : '评测数据尚未同步完成'
   } else {
     availabilityPassed = Boolean(testdataCompleteCheck?.passed) && writerReady
     availabilityFailureReason = availabilityPassed
@@ -392,7 +392,7 @@ export async function getBasicEvaluationReadiness(problemId: number) {
   const runtimeMessage = readiness.pending
     ? '测试数据正在安全切换，完成后即可恢复评测。'
     : judgeNodeOnline === false
-      ? '固定评测节点当前离线，恢复在线后即可正常接收提交；这不代表题目配置错误。'
+      ? '评测节点当前离线，恢复后即可正常评测（题目配置正常）。'
       : null
 
   return {

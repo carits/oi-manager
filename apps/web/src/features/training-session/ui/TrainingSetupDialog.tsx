@@ -214,7 +214,7 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
   >
     <div className={styles.trainingSetupMain}>
       <section className={styles.setupSection}>
-        <div><h3>训练信息</h3><p>各阶段和提交记录会保留在本训练中。</p></div>
+        <div><h3>训练信息</h3></div>
         <div className={styles.stack}>
           <label className={styles.field}>训练名称<Input autoFocus value={title} maxLength={200} placeholder="例如：图论专项训练" onChange={event => setTitle(event.target.value)} /></label>
           <label className={styles.field}>训练说明（可选）<Textarea rows={2} maxLength={5000} value={description} onChange={event => setDescription(event.target.value)} /></label>

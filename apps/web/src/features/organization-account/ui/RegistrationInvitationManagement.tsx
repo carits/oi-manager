@@ -83,7 +83,7 @@ export function RegistrationInvitationManagement({ organizationId, isPrincipal }
   ]
   return <section className={styles.root} aria-labelledby="registration-invite-title">
     <h3 id="registration-invite-title">个人一次性邀请码</h3>
-    <p>每枚邀请码只能使用一次，有效期 7 天。明文仅在生成时显示，请通过可信线下方式发给对应学员；负责人身份请先由组织负责人确认。</p>
+    <p>有效期 7 天，明文仅生成时显示一次，请通过可信渠道发送。</p>
     {error && <p role="alert">{error}</p>}
     <div className={styles.toolbar}><Button onClick={() => { setGenerated(null); setOpen(true) }}>生成邀请码</Button></div>
     <DataTable data={items} columns={columns} loading={loading} emptyText="尚无个人邀请码" actions={item =>

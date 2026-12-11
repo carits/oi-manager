@@ -80,7 +80,7 @@ describe('单题转移', () => {
     api.recoverTransfer.mockResolvedValue({ id: 'original-task' })
     await render()
     await click('检查转移条件')
-    expect(host.textContent).toContain('预计目标占用 2 KiB，临时空间 1 KiB')
+    expect(host.textContent).toContain('预计占用空间 2 KiB')
     await click('提交申请')
     const original = api.createTransfer.mock.calls[0][0]
     expect(original).toMatchObject({ sourceProblemId: 23, targetScope: 'personal', manifestHash, mode: 'COPY' })

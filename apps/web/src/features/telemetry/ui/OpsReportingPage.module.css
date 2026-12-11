@@ -4,15 +4,14 @@
 .identity { display: flex; align-items: center; gap: 8px; font-size: 18px; }
 .identity span:first-child { color: var(--text-secondary); }
 .separator { color: var(--text-tertiary); }
-.subtle, .detail > span:first-child, .syncHint { color: var(--text-secondary); font-size: 13px; }
+.subtle, .detail > span:first-child { color: var(--text-secondary); font-size: 13px; }
 .subtle { margin: 6px 0 0; }
 .details { display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, minmax(130px, 1fr)); gap: 16px; margin: 20px 0; padding: 16px 0; border-block: 1px solid var(--border-subtle, var(--border)); }
 .detail { display: grid; gap: 7px; min-width: 0; }
 .detail code { overflow-wrap: anywhere; color: var(--text-primary); font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; }
 .error, .notice { border-radius: 10px; padding: 10px 12px; color: var(--danger-text, #9f1239); background: var(--danger-soft, #fff1f2); }
 .notice { margin-bottom: 16px; color: var(--info-text, #1d4ed8); background: var(--info-soft, #eff6ff); }
-.footer { justify-content: space-between; }
-.syncHint { display: inline-flex; align-items: center; gap: 6px; }
+.footer { justify-content: flex-end; }
 .editor { display: grid; gap: 14px; padding-top: 4px; }
 .editor label { display: grid; gap: 7px; color: var(--text-secondary); font-size: 13px; }
 .actions { justify-content: flex-end; }

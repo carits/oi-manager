@@ -46,7 +46,6 @@ describe('account and authentication productization', () => {
     const source = read('../features/notification/ui/NotificationCenterPage.tsx')
     expect(route).toContain("from '@/features/notification'")
     expect(api).toContain("view: 'account'")
-    expect(source).toContain('所有已加入组织')
     expect(source).toContain('来源组织：')
   })
 })

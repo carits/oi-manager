@@ -68,12 +68,9 @@ export function TeamEditModal({ isOpen, onClose, teamId, initialData, onSuccess 
       size="md"
       closeOnOverlay={!saving}
       footer={
-        <div className={styles.modalActionBar}>
-          <span>保存后会立即同步到团队页面。</span>
-          <div className={styles.modalActions}>
-            <Button variant="secondary" onClick={onClose} disabled={saving}>取消</Button>
-            <Button icon={<Save size={16} />} onClick={handleSave} loading={saving}>保存</Button>
-          </div>
+        <div className={styles.modalActions}>
+          <Button variant="secondary" onClick={onClose} disabled={saving}>取消</Button>
+          <Button icon={<Save size={16} />} onClick={handleSave} loading={saving}>保存</Button>
         </div>
       }
     >

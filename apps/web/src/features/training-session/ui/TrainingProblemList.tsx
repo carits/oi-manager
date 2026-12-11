@@ -82,7 +82,6 @@ export function TrainingProblemList({ sessionId, stageId, groupId, manager, cont
     <ActivityProblemList
       problems={problems}
       heading="题目列表"
-      subtitle="按训练顺序排列"
       statusHeading={manager ? (progress?.format === 'ACM' ? '通过' : '满分') : '状态'}
       resultHeading={manager ? '统计' : '成绩 / 统计'}
       showStatus

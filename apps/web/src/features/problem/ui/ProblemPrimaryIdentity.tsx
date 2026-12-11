@@ -22,11 +22,11 @@ type Props = {
   onChange: (value: ProblemPrimaryIdentityValue) => void
 }
 
-export function ProblemPrimaryIdentity({ current, value, editing, editable, disabled, stable, published, statusLabel, onEditing, onChange }: Props) {
+export function ProblemPrimaryIdentity({ current, value, editing, editable, disabled, stable, onEditing, onChange }: Props) {
   const canEditIdentity = editable && current.platform !== 'carits'
   return <section className={styles.u30} aria-label="题目主身份">
     <strong>{ojPlatformDisplayName(current.platform)} · {current.problemId}</strong>
-    <p className={styles.u32}>{statusLabel ?? (published ? '已发布' : '未发布')} · {stable ? '已有可用于正式评测的数据' : '尚无可用于正式评测的数据'}。仅通过主 OJ 和主题号检索。</p>
+    <p className={styles.u32}>{stable ? '正式评测数据就绪' : '尚无正式评测数据'}</p>
     {canEditIdentity && <Button type="button" variant="outline" disabled={disabled} onClick={() => { onChange(current); onEditing(!editing) }}>
       {editing ? '取消主身份修改' : '修改草稿主身份'}
     </Button>}
@@ -37,7 +37,7 @@ export function ProblemPrimaryIdentity({ current, value, editing, editable, disa
         {editablePlatforms.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
       </Select>
       <Input aria-label="主题号" value={value.problemId} disabled={disabled} onChange={event => onChange({ ...value, problemId: event.target.value })} />
-      <span className={styles.u32}>显式修改将在保存时校验；题号区分大小写，附加来源不会改变主身份。</span>
+      <span className={styles.u32}>题号区分大小写，保存时生效。</span>
     </div>}
   </section>
 }

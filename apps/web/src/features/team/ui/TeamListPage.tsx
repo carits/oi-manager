@@ -94,7 +94,6 @@ export function TeamListPage({
     <PageFrame>
       <PageHeader
         title="团队"
-        description={personalMode ? '个人模式团队与校园团队相互独立。' : studentView ? '查看已加入的团队或浏览可加入团队。' : '维护负责的团队、成员与训练内容。'}
         actions={showCreateButton && onCreateTeam ? <Button icon={<Plus size={17} />} onClick={onOpenCreateModal}>创建团队</Button> : undefined}
       />
 
@@ -113,7 +112,7 @@ export function TeamListPage({
       />
 
       {loading ? <SkeletonRegion rows={6} label="团队列表正在准备" /> : error ? <LoadError message={error} onRetry={onRetry || (() => undefined)} /> : teams.length === 0 ? (
-        <Empty title={activeTab === 'mine' ? '还没有加入团队' : '没有可浏览的团队'} description={activeTab === 'mine' ? '收到邀请或加入团队后会显示在这里。' : '可以稍后重试或调整范围。'} />
+        <Empty title={activeTab === 'mine' ? '还没有加入团队' : '没有可浏览的团队'} />
       ) : (
         <>
           <div className={styles.teamGrid}>
@@ -130,12 +129,9 @@ export function TeamListPage({
         size="md"
         closeOnOverlay={!creating}
         footer={(
-          <div className={styles.modalActionBar}>
-            <span>{canCreateTeam ? '准备创建团队' : '请填写团队名称和合法团队标识'}</span>
-            <div className={styles.modalActions}>
-              <Button variant="secondary" onClick={closeCreate} disabled={creating}>取消</Button>
-              <Button type="submit" form="create-team-form" loading={creating} disabled={!canCreateTeam}>创建团队</Button>
-            </div>
+          <div className={styles.modalActions}>
+            <Button variant="secondary" onClick={closeCreate} disabled={creating}>取消</Button>
+            <Button type="submit" form="create-team-form" loading={creating} disabled={!canCreateTeam}>创建团队</Button>
           </div>
         )}
       >

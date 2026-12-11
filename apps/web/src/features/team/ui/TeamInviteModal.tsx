@@ -126,7 +126,7 @@ export function TeamInviteModal({ isOpen, onClose, teamId, onSuccess }: TeamInvi
       size="lg"
       footer={
         <div className={styles.modalActionBar}>
-          <span>{totalSelected > 0 ? `已选择 ${totalSelected} 人` : '选择候选人或输入用户名后发送邀请'}</span>
+          {totalSelected > 0 && <span>已选择 {totalSelected} 人</span>}
           <div className={styles.modalActions}>
             <Button variant="secondary" onClick={onClose}>取消</Button>
             <Button icon={<UserPlus size={16} />} onClick={handleInvite} disabled={totalSelected === 0 || inviting} loading={inviting}>发送邀请</Button>

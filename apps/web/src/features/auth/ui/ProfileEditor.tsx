@@ -115,9 +115,6 @@ export function ProfileEditor() {
             onChange={handleAvatarChange}
             className={unifiedStyles.u5}
           />
-          <p className={unifiedStyles.u6}>
-            选择图片后可调整位置、缩放并预览；确认后上传。头像输出为 512×512。
-          </p>
         </div>
       </div>
 

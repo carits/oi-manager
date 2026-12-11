@@ -52,7 +52,7 @@ export function ProblemLocalJudgeReadinessPanel({ problemId, active, platformPro
     finally { setQualificationBusy(false) }
   }
   return <section className={styles.card} aria-label="本地评测就绪检查">
-    <div className={styles.readinessHeader}><div><h3>本地评测就绪</h3><p className={styles.muted}>所有条件通过后，题目才能交给本地 Judge 执行。</p></div><Button variant="ghost" icon={<RefreshCw size={16} />} disabled={loading} onClick={() => setReload(value => value + 1)}>重新检查</Button></div>
+    <div className={styles.readinessHeader}><h3>本地评测就绪</h3><Button variant="ghost" icon={<RefreshCw size={16} />} disabled={loading} onClick={() => setReload(value => value + 1)}>重新检查</Button></div>
     {loading && !state && <p>正在核对当前配置与文件…</p>}
     {loading && state && <p role="status">正在重新核对；下面保留上次检查结果，当前结论待确认。</p>}
     {failed && <p role="alert">检查读取失败，当前是否可评测尚未确认；下面保留上次检查结果。</p>}
@@ -60,14 +60,14 @@ export function ProblemLocalJudgeReadinessPanel({ problemId, active, platformPro
     {state && <>
       <div className={styles.readinessSummary} data-state={state.pending ? 'pending' : state.ready ? 'ready' : 'blocked'}>
         <strong>{state.pending ? '等待数据更新' : state.ready ? '已就绪' : '尚未就绪'}</strong>
-        <span>{state.pending ? '数据正在安全切换，完成后请重新检查。' : state.ready ? '当前配置和正式数据可以用于本地评测。' : '还有检查项需要处理。'}</span>
+        {state.pending && <span>数据正在切换，完成后请重新检查。</span>}
       </div>
       <dl className={styles.readinessChecks}>{state.checks.filter(check => check.code !== 'DATA_UNCHANGED').map((check, index) => <div key={index}>
         <dt><span className={`${styles.readinessDot} ${check.passed ? styles.readinessDotPassed : styles.readinessDotPending}`} aria-hidden="true" />{labels[check.code] || '评测条件'}</dt>
         <dd><span className={check.passed ? styles.readinessPassed : styles.readinessPending}>{check.passed ? '通过' : '待处理'}</span>{!check.passed && <Link href={problemManagementHref(workspace, problemId, { section: check.section, focus: check.focus })}>前往处理</Link>}</dd>
       </div>)}</dl>
       {platformWorkspace && <details><summary>Hack 验证用例</summary>
-        <p>反例应使已知错误程序在加入该输入后失败；非法输入应由 Validator 拒绝。验证不会采用这些数据。</p>
+        <p>反例应使错误程序失败，非法输入应被输入检查程序拒绝；验证数据不会被采用。</p>
         <label>合法反例输入<Textarea value={probe.validInput} onChange={event => setProbe({ ...probe, validInput: event.target.value })} rows={4} /></label>
         <label>非法输入<Textarea value={probe.invalidInput} onChange={event => setProbe({ ...probe, invalidInput: event.target.value })} rows={4} /></label>
         <label>错误程序语言<Select value={probe.wrongLanguage} onChange={event => setProbe({ ...probe, wrongLanguage: event.target.value as typeof probe.wrongLanguage })}><option value="cpp17">C++17</option><option value="cpp14">C++14</option><option value="python3">Python 3</option></Select></label>

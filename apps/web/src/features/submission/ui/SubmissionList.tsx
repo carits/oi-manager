@@ -81,11 +81,6 @@ export function SubmissionList({ viewRole }: SubmissionListProps) {
   const showUsernameFilter = viewRole !== 'student' || isGlobalAdmin
   const displayStart = total > 0 ? (page - 1) * pageSize + 1 : 0
   const displayEnd = total > 0 ? Math.min(page * pageSize, total) : 0
-  const pageDescription = isGlobalAdminView
-    ? '查看全平台所有用户、个人区、校园区和比赛提交。'
-    : showUsernameFilter
-      ? '按用户、平台、题目、结果和语言定位提交。'
-      : '按平台、题目、结果和语言定位自己的提交。'
 
   useEffect(() => {
     if (!submissions.some(item => item.result === 'queuing' || item.result === 'judging')) return
@@ -122,8 +117,8 @@ export function SubmissionList({ viewRole }: SubmissionListProps) {
 
   return (
     <PageFrame>
-      <PageHeader title="评测记录" description={pageDescription} />
-      {isGlobalAdminView && <div className={styles.scopeSummary} role="status"><strong>管理员全量视图</strong><span>全平台所有用户、个人区、校园区和比赛提交</span>{total > 0 && <span>当前显示第 {displayStart}–{displayEnd} 条，共 {total} 条</span>}</div>}
+      <PageHeader title="评测记录" />
+      {isGlobalAdminView && <div className={styles.scopeSummary} role="status"><strong>管理员全量视图</strong><span>全平台范围</span>{total > 0 && <span>当前显示第 {displayStart}–{displayEnd} 条，共 {total} 条</span>}</div>}
       <form
         className={styles.filterPanel}
         role="search"

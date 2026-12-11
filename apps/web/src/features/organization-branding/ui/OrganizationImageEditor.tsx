@@ -113,7 +113,6 @@ export function OrganizationImageEditor({ kind, file, onClose, onUploaded, saveA
   }
   const isPreview = Boolean(previewBlob)
   return <FormDialog isOpen onClose={onClose} title={kind === 'avatar' ? '调整组织头像' : kind === 'banner' ? '调整横向横幅' : '调整横向 LOGO'}
-    description="先调整并预览，确认后才上传；关闭不会更改已保存的图片。"
     size="lg" dirty loading={busy} footer={requestClose => <>
       <Button type="button" variant="secondary" onClick={requestClose} disabled={busy}>取消</Button>
       <Button type="button" onClick={() => void (isPreview ? upload() : makePreview())}
@@ -128,7 +127,7 @@ export function OrganizationImageEditor({ kind, file, onClose, onUploaded, saveA
             <Button type="button" aria-pressed={mode === 'contain'} variant={mode === 'contain' ? 'primary' : 'secondary'} onClick={() => setMode('contain')}>完整保留并留白</Button>
             <Button type="button" aria-pressed={mode === 'crop'} variant={mode === 'crop' ? 'primary' : 'secondary'} onClick={() => { setMode('crop'); reset() }}>拖动裁切</Button>
           </div>
-          <label className={styles.aspectLabel}>画布宽高比
+          <label className={styles.aspectLabel}>画布宽高比（1.8～8）
             <Input type="number" min={BRANDING_IMAGE_LIMITS.logoMinAspect} max={BRANDING_IMAGE_LIMITS.logoMaxAspect} step="0.001"
               value={aspectInput} onChange={event => changeAspect(event.target.value)} aria-label="画布宽高比" aria-invalid={!aspectValid} />
             <span>: 1</span>
@@ -140,7 +139,6 @@ export function OrganizationImageEditor({ kind, file, onClose, onUploaded, saveA
             <Button type="button" variant="secondary" onClick={() => changeAspect('4')}>4:1</Button>
             <Button type="button" variant="secondary" onClick={() => changeAspect('6')}>6:1</Button>
           </div>
-          <p>可输入或拖动选择 1.8:1～8:1 内的任意比例；常用比例仅为快捷选项。</p>
           {!aspectValid && <p className={styles.error} role="alert">画布宽高比须在 1.8～8 之间。</p>}
         </>}
         {mode === 'crop' ? <>
@@ -160,10 +158,13 @@ export function OrganizationImageEditor({ kind, file, onClose, onUploaded, saveA
             <image href={sourceUrl} width={output.width} height={output.height} preserveAspectRatio="xMidYMid meet" />
           </svg>
         </div>}
-        <p>{kind === 'avatar' ? '头像输出为 512×512。' : `当前输出 ${output.width}×${output.height} 像素；原图比例约 ${sourceRatio.toFixed(3)}:1，留白背景为白色。`}</p>
+        <details className={styles.details}>
+          <summary>输出参数</summary>
+          <p>{kind === 'avatar' ? '头像输出为 512×512。' : `当前输出 ${output.width}×${output.height} 像素；原图比例约 ${sourceRatio.toFixed(3)}:1，留白背景为白色。`}</p>
+        </details>
       </> : <>
         <div className={styles.resultPreview} data-kind={kind}><img src={previewUrl} alt="上传前的最终图片预览" /></div>
-        <p>确认后上传此图。点击页面上的“{saveActionLabel}”后才会正式生效。</p>
+        <p>上传后需点击页面上的“{saveActionLabel}”才会生效。</p>
         <Button type="button" variant="secondary" onClick={() => { setPreviewBlob(null); setPreviewUrl('') }}>返回调整</Button>
       </>}
       {error && <p className={styles.error} role="alert">{error}</p>}

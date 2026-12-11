@@ -49,10 +49,10 @@ export function BlogReferenceEditor({ value, onChange }: { value: BlogDraftRefer
 
   return <div className={styles.referenceEditor}>
     <div className={styles.referenceHeading}>
-      <div><strong>结构化引用</strong><p>引用在发布时会解析并固定。正文里的普通链接不会建立事实关系。</p></div>
+      <strong>关联引用</strong>
       <Button size="sm" variant="outline" icon={<Plus size={15} />} onClick={() => onChange([...value, emptyBlogReference()])}>添加引用</Button>
     </div>
-    {value.length === 0 && <p className={styles.muted}>暂未添加引用。关联题目、题解版本、比赛榜单或 Rating 后，可从对应页面反向找到本文。</p>}
+    {value.length === 0 && <p className={styles.muted}>暂未添加引用，可关联题目、题解、比赛榜单或 Rating 记录。</p>}
     {value.map((reference, index) => <article className={styles.referenceDraft} key={`${index}-${reference.type}`}>
       <div className={styles.referenceDraftHeader}><strong>引用 {index + 1}</strong><Button iconOnly aria-label={`删除引用 ${index + 1}`} size="sm" variant="ghost" icon={<Trash2 size={16} />} onClick={() => onChange(value.filter((_, itemIndex) => itemIndex !== index))} /></div>
       <div className={styles.formGrid}>

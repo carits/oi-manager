@@ -84,7 +84,6 @@ export function ContestProblemList({
       score: contest.isAdmin && problem.teacherStats ? renderTeacherScore(problem, contest) : renderScore(problem, contest),
     }))}
     heading="题目列表"
-    subtitle="按比赛顺序排列"
     statusHeading={contest.isAdmin ? (contest.format === 'icpc' ? '通过' : '满分') : '状态'}
     resultHeading={contest.isAdmin ? '统计' : '成绩 / 统计'}
     showStatus

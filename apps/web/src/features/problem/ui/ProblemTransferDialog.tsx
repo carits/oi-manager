@@ -338,8 +338,7 @@ export function ProblemTransferDialog({
               <>
                 {preview.space && (
                   <p>
-                    预计目标占用 {formatBytes(preview.space.targetBytes)}，临时空间{' '}
-                    {formatBytes(preview.space.stagingBytes)}。
+                    预计占用空间 {formatBytes(preview.space.targetBytes)}。
                   </p>
                 )}
                 {preview.blockers.map((reason) => (

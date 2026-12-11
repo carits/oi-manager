@@ -93,10 +93,10 @@ export function TrainingSessionListPage({ organizationId, teamId }: { organizati
     { value: 'IDLE', label: '等待阶段', count: countFor('IDLE') },
   ]
   const filtered = Boolean(location.keyword || (!teamId && listTeamId))
-  const emptyCopy = filtered ? ['没有符合条件的训练', '调整关键词或训练范围后再试。']
-    : listFilter === 'RUNNING' ? ['还没有进行中的训练', managerView ? '创建训练并开始一个阶段后会显示在这里。' : '目前没有正在运行的训练阶段。']
-      : listFilter === 'PAUSED' ? ['没有已暂停的训练', '暂停的阶段会保留在这里，继续后恢复计时。']
-        : ['没有等待阶段的训练', managerView ? '已创建但没有运行阶段的训练会显示在这里。' : '老师准备后续阶段时会显示在这里。']
+  const emptyCopy: [string, string | undefined] = filtered ? ['没有符合条件的训练', '调整关键词或训练范围后再试。']
+    : listFilter === 'RUNNING' ? ['还没有进行中的训练', undefined]
+      : listFilter === 'PAUSED' ? ['没有已暂停的训练', undefined]
+        : ['没有等待阶段的训练', undefined]
 
   const openSession = (item: Session) => {
     if (busyRef.current) return
@@ -128,9 +128,9 @@ export function TrainingSessionListPage({ organizationId, teamId }: { organizati
     : `当前没有运行阶段 · 已设置 ${item.stageCount || 0} 个阶段`
 
   return <PageFrame className={styles.trainingListFrame}>
-    <PageHeader title="训练" description={managerView ? '管理和布置学生训练。' : '查看老师安排的训练并继续练习。'} actions={canCreateTraining ? <Button icon={<Plus size={17} />} onClick={() => setSetupOpen(true)}>布置训练</Button> : undefined} />
+    <PageHeader title="训练" actions={canCreateTraining ? <Button icon={<Plus size={17} />} onClick={() => setSetupOpen(true)}>布置训练</Button> : undefined} />
     {invitationError && <LoadError compact message={invitationError} onRetry={() => void resource.retry()} />}
-    {!resource.showingPreviousQuery && Boolean(resource.data?.invitations.total) && <Section title="待接受的训练邀请" description="接受后才能进入课堂；拒绝不会加入训练。">
+    {!resource.showingPreviousQuery && Boolean(resource.data?.invitations.total) && <Section title="待接受的训练邀请">
       <div className={styles.sessionGrid}>{resource.data!.invitations.items.map(invitation => <article className={styles.sessionCard} key={invitation.id}>
         <h3>{invitation.title}</h3>
         <div className={styles.actions}>

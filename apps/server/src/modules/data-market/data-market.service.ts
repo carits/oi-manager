@@ -107,11 +107,17 @@ const productInclude = {
   Prices: { where: { supersededAt: null }, orderBy: [{ licenseType: 'asc' as const }, { pricingVersion: 'desc' as const }] },
 }
 async function includeProduct(id: number) { return prisma.dataProduct.findUnique({ where: { id }, include: productInclude }) }
+const INCLUDE_LABELS: Record<string, string> = {
+  validator: '输入检查程序',
+  generator: '数据生成程序',
+  std: '标准程序',
+  editorial: '题解',
+}
 function normalizeIncludes(value: unknown) {
   const input = value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
   const unsupported = ['validator', 'generator', 'std', 'editorial'].filter(key => input[key] === true)
-  if (unsupported.length) policyFail(422, 'DATA_PRODUCT_INCLUDE_UNSUPPORTED', `V1 暂不支持交付：${unsupported.join(', ')}`)
-  if (input.testdata === false) policyFail(422, 'DATA_PRODUCT_TESTDATA_REQUIRED', '数据商品必须包含 testdata')
+  if (unsupported.length) policyFail(422, 'DATA_PRODUCT_INCLUDE_UNSUPPORTED', `暂不支持交付：${unsupported.map(key => INCLUDE_LABELS[key] || key).join('、')}`)
+  if (input.testdata === false) policyFail(422, 'DATA_PRODUCT_TESTDATA_REQUIRED', '数据商品必须包含测试数据')
   return { testdata: true, checker: input.checker === true }
 }
 
@@ -145,8 +151,8 @@ export async function createDataProduct(user: JwtPayload, problemId: number, bod
   const snapshotId = Number(body?.qualitySnapshotId)
   const updatePolicy = enumValue(body?.updatePolicy, SALE_UPDATE_POLICIES, '数据访问方式')
   const requestedLicenses: DataLicenseType[] = body?.allowedLicenses === undefined ? [...LICENSES] : Array.isArray(body.allowedLicenses)
-    ? [...new Set<DataLicenseType>(body.allowedLicenses.map((item: unknown) => enumValue(item, LICENSES, 'allowedLicenses')))] : []
-  if (!Number.isSafeInteger(snapshotId) || snapshotId <= 0) policyFail(422, 'DATA_PRODUCT_BINDING_REQUIRED', '必须绑定当前数据槽的质量快照')
+    ? [...new Set<DataLicenseType>(body.allowedLicenses.map((item: unknown) => enumValue(item, LICENSES, '授权范围')))] : []
+  if (!Number.isSafeInteger(snapshotId) || snapshotId <= 0) policyFail(422, 'DATA_PRODUCT_BINDING_REQUIRED', '必须关联当前测试数据的质量报告')
   if (!requestedLicenses.length) policyFail(422, 'DATA_PRODUCT_LICENSE_REQUIRED', '至少开放一种许可证')
   const [problem, current, snapshot] = await Promise.all([
     prisma.problem.findUnique({ where: { id: problemId } }),
@@ -154,11 +160,11 @@ export async function createDataProduct(user: JwtPayload, problemId: number, bod
     prisma.testSetQualitySnapshot.findFirst({ where: { id: snapshotId, problemId, slot } }),
   ])
   if (!problem || problem.libraryScope === 'personal' || !canModifyProblem(user, problem)) policyFail(403, 'DATA_PRODUCT_FORBIDDEN', '只有题目管理员可以发布数据商品')
-  if (!current || !snapshot || snapshot.graphHash !== current.graphHash) policyFail(422, 'DATA_PRODUCT_BINDING_INVALID', '质量快照不属于当前数据槽')
+  if (!current || !snapshot || snapshot.graphHash !== current.graphHash) policyFail(422, 'DATA_PRODUCT_BINDING_INVALID', '质量报告与当前测试数据不匹配')
   const critical = await prisma.testSetQualityIncident.count({ where: { problemId, slot, affectedGraphHash: current.graphHash, severity: 'CRITICAL', status: { not: 'RESOLVED' } } })
-  if (critical) policyFail(409, 'DATA_PRODUCT_CRITICAL_INCIDENT', '当前数据槽存在未解决的严重质量事故')
+  if (critical) policyFail(409, 'DATA_PRODUCT_CRITICAL_INCIDENT', '当前测试数据存在未解决的严重质量问题')
   const grade = determineDataProductGrade(snapshot as GradeInput)
-  if (!grade) policyFail(409, 'DATA_PRODUCT_QUALITY_INELIGIBLE', '质量快照尚未达到出售门槛')
+  if (!grade) policyFail(409, 'DATA_PRODUCT_QUALITY_INELIGIBLE', '质量报告尚未达到出售门槛')
   const sellerOrganizationId = problem.libraryScope === 'school' ? problem.organizationId : null
   return prisma.$transaction(async tx => {
   await acquireProblemMutationLock(tx, problemId)
@@ -202,12 +208,12 @@ async function purchaseScope(user: JwtPayload, licenseType: DataLicenseType, bod
   if (licenseType === 'PERSONAL') return { buyerOrganizationId: null, contestId: null, payer: { ownerType: 'USER' as const, userId: user.userId } }
   if (licenseType === 'ORGANIZATION') {
     const organizationId = Number(body?.organizationId)
-    if (!Number.isSafeInteger(organizationId) || organizationId <= 0) policyFail(422, 'DATA_LICENSE_SCOPE_REQUIRED', '组织许可证必须指定 organizationId')
+    if (!Number.isSafeInteger(organizationId) || organizationId <= 0) policyFail(422, 'DATA_LICENSE_SCOPE_REQUIRED', '组织许可证必须选择所属组织')
     if (!await hasOrganizationCapability(user.userId, organizationId, 'organization.finance.spend', { requireMembership: true })) policyFail(403, 'DATA_LICENSE_SCOPE_FORBIDDEN', '当前身份没有组织资产支出权限，请联系组织负责人')
     return { buyerOrganizationId: organizationId, contestId: null, payer: { ownerType: 'ORGANIZATION' as const, organizationId } }
   }
   const publicContestId = String(body?.contestId ?? '')
-  if (!/^\d+$/.test(publicContestId)) policyFail(422, 'DATA_LICENSE_SCOPE_REQUIRED', '比赛许可证必须指定有效的 contestId')
+  if (!/^\d+$/.test(publicContestId)) policyFail(422, 'DATA_LICENSE_SCOPE_REQUIRED', '比赛许可证必须选择有效比赛')
   const resolved = await findContestForLicense(Number(publicContestId))
   const contest = resolved?.contest || null
   const teamManager = contest?.Team?.TeamMember.some((member: any) => member.userId === user.userId && member.status === 'active' && ['owner', 'admin'].includes(member.role))
@@ -240,9 +246,9 @@ function qualityCertificate(product: any) {
   return { certificateVersion: 2, generatedAt: new Date().toISOString(), productId: product.id, problem: publicProblem(product.Problem), testSet: { slot: product.slot, graphHash: product.graphHash }, grade: product.grade, quality: publicSnapshot(product.QualitySnapshot) }
 }
 export async function purchaseDataProduct(user: JwtPayload, productId: number, body: any, idempotencyKey: string) {
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) policyFail(400, 'IDEMPOTENCY_KEY_REQUIRED', '购买请求需要 UUID 格式的 Idempotency-Key')
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) policyFail(400, 'IDEMPOTENCY_KEY_REQUIRED', '请求参数异常，请刷新后重试')
   if (body && ['price', 'amount', 'amountCarits', 'priceId'].some(key => Object.prototype.hasOwnProperty.call(body, key))) policyFail(422, 'CLIENT_PRICE_FORBIDDEN', '购买价格只能由服务端读取')
-  const licenseType = enumValue(body?.license, LICENSES, 'license')
+  const licenseType = enumValue(body?.license, LICENSES, '授权类型')
   const scope = await purchaseScope(user, licenseType, body)
   const fingerprint = requestFingerprint({ productId, licenseType, buyerUserId: user.userId, buyerOrganizationId: scope.buyerOrganizationId, contestId: scope.contestId })
   // SERIALIZABLE 在等待锁前即可取得快照；冲突必须用新事务重读，不复用旧快照。
@@ -256,7 +262,7 @@ export async function purchaseDataProduct(user: JwtPayload, productId: number, b
         await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`data-purchase:${idempotencyKey}`}, 0)) IS NULL AS locked`
         const existing = await tx.dataPurchase.findUnique({ where: { idempotencyKey }, include: { Entitlement: true } })
         if (existing) {
-          if (existing.requestFingerprint !== fingerprint) policyFail(409, 'IDEMPOTENCY_KEY_REUSED', '同一幂等键不能用于不同购买请求')
+          if (existing.requestFingerprint !== fingerprint) policyFail(409, 'IDEMPOTENCY_KEY_REUSED', '该操作已提交或已失效，请刷新后重试')
           return DataMarketContracts.purchase.data.parse(purchaseDto(existing))
         }
         const product = await tx.dataProduct.findUnique({ where: { id: productId }, include: productInclude })
@@ -265,7 +271,7 @@ export async function purchaseDataProduct(user: JwtPayload, productId: number, b
         if (product.updatePolicy !== 'CURRENT_SLOT') policyFail(409, 'DATA_PRODUCT_POLICY_RETIRED', '该商品使用已停售的旧版访问承诺，已有购买权益保留，请选择当前数据访问权商品')
         await acquireProblemMutationLock(tx, product.problemId)
         const current = await tx.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: product.problemId, slot: product.slot } } })
-        if (!current || current.writerGateClosed || current.graphHash !== product.graphHash) policyFail(409, 'DATA_PRODUCT_TEST_SET_CHANGED', '商品对应的数据槽已更新，请由发布者重新认证并发布')
+        if (!current || current.writerGateClosed || current.graphHash !== product.graphHash) policyFail(409, 'DATA_PRODUCT_TEST_SET_CHANGED', '商品对应的测试数据已更新，请由发布者重新认证并发布')
         if (product.QualitySnapshot.qualityStatus !== 'READY' || product.QualitySnapshot.criticalIssueCount > 0) policyFail(409, 'DATA_PRODUCT_CERTIFICATE_INVALID', '商品质量证书当前不可用于购买')
         // Lock the active price row, then re-read it. Difficulty confirmation can rotate
         // prices concurrently; a purchase must debit exactly the version it locked.
@@ -478,11 +484,11 @@ async function suspendForCriticalIncident(tx: Prisma.TransactionClient, incident
 export async function createQualityIncident(user: JwtPayload, body: any) {
   const problemId = Number(body?.problemId)
   const slot = body?.slot === 'EVOLVING' ? 'EVOLVING' : 'STABLE'
-  const severity = enumValue(body?.severity, INCIDENT_SEVERITIES, 'severity')
+  const severity = enumValue(body?.severity, INCIDENT_SEVERITIES, '严重程度')
   if (!Number.isSafeInteger(problemId) || problemId <= 0) policyFail(422, 'QUALITY_INCIDENT_FORBIDDEN', '题目标识无效')
   const type = text(body?.type, 100), description = text(body?.description, 10_000)
   const [problem, current] = await Promise.all([prisma.problem.findUnique({ where: { id: problemId } }), prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId, slot } } })])
-  if (!problem || !current || !canModifyProblem(user, problem)) policyFail(403, 'QUALITY_INCIDENT_FORBIDDEN', '只有题目管理员可以登记当前数据槽的质量事故')
+  if (!problem || !current || !canModifyProblem(user, problem)) policyFail(403, 'QUALITY_INCIDENT_FORBIDDEN', '只有题目管理员可以登记当前测试数据的质量问题')
   if (!type || description.length < 10) policyFail(422, 'QUALITY_INCIDENT_DETAILS_REQUIRED', '事故类型和至少 10 个字符的说明为必填项')
   const evidence = body?.evidence && typeof body.evidence === 'object' ? body.evidence : {}
   const incident = await prisma.$transaction(async tx => {

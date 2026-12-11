@@ -284,7 +284,7 @@ export function StatementVersionWorkspace({ problemId, managementOpen, onManagem
       </DetailDialog>
       <FormDialog isOpen={createOpen} onClose={() => setCreateOpen(false)} title="创建题面版本" size="md" footer={<div className={unifiedStyles.u18}><Button variant="ghost" onClick={() => setCreateOpen(false)}>取消</Button><Button variant="ghost" onClick={create} disabled={saving || !name.trim()}>{saving ? '创建中…' : '创建并编辑'}</Button></div>}>
         <div className={unifiedStyles.u19}>
-          <div className={unifiedStyles.u20}>基于：{createMode === 'current' && selected ? `${selected.authorUsername || 'System'} / ${selected.name}` : '空白题面'}</div>
+          {createMode === 'current' && selected && <div className={unifiedStyles.u20}>基于：{selected.authorUsername || '系统'} / {selected.name}</div>}
           <label>创建方式<Select value={createMode} onChange={event => setCreateMode(event.target.value as 'current' | 'blank')} className={unifiedStyles.u21}><option value="current">基于当前题面创建</option><option value="blank">创建空白题面</option></Select></label>
           <label>题面名称 *<Input value={name} onChange={event => setName(event.target.value)} maxLength={80} className={unifiedStyles.u22} /></label>
           <label>语言<Select value={language} onChange={event => setLanguage(event.target.value)} className={unifiedStyles.u21}><option value="zh">中文</option><option value="en">English</option></Select></label>

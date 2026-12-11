@@ -58,12 +58,18 @@ export async function collectHackCapabilityChecks(problemId: number, db: Prisma.
     validator: { passed: false, configured: false, version: undefined },
     classifier: { passed: mode !== 'oi', configured: false, version: undefined },
   }
+  const programLabels: Record<'standard' | 'validator' | 'classifier', string> = {
+    standard: '标准程序',
+    validator: '输入检查程序',
+    classifier: '分组判定程序',
+  }
   const programChecks = pointers.map(pointer => {
     const version = pointer.id ? byId.get(Number(pointer.id)) : undefined
     const passed = Boolean(version && crypto.createHash('sha256').update(version.source).digest('hex') === version.sourceSha256 && version.Program.kind === pointer.name && version.Program.status === 'active' && version.Program.currentVersionId === String(version.id) && version.compileStatus === 'passed' && ['active', 'verified'].includes(version.lifecycleStatus))
     programStates[pointer.name] = { passed: pointer.required ? passed : !pointer.id || passed, configured: Boolean(version), version }
     if (version) identity[pointer.name] = { programId: version.Program.id, versionId: version.id, sourceSha256: version.sourceSha256 }
-    return { code: `${pointer.name.toUpperCase()}_PROGRAM_READY`, passed: pointer.required ? passed : !pointer.id || passed, message: passed ? `${pointer.name} 程序已固定` : pointer.required ? `缺少已固定的 ${pointer.name} 程序版本` : `${pointer.name} 程序未固定` }
+    const label = programLabels[pointer.name]
+    return { code: `${pointer.name.toUpperCase()}_PROGRAM_READY`, passed: pointer.required ? passed : !pointer.id || passed, message: passed ? `${label}已就绪` : pointer.required ? `缺少已启用的${label}` : `${label}未配置` }
   })
 
   const qualityEvidence = qualitySnapshot?.evidence && typeof qualitySnapshot.evidence === 'object' && !Array.isArray(qualitySnapshot.evidence)
@@ -181,7 +187,7 @@ export async function collectPlatformEvaluatorChecks(problemId: number, db: Pris
     { code: 'HACK_ENABLED', passed: hack.hackEnabled, message: '平台题必须启用 Hack' },
     { code: 'HACK_TYPE_SUPPORTED', passed: hack.hackSupported, message: '题型必须支持 Hack' },
     { code: 'HACK_EVOLVING_READY', passed: Boolean(hack.evolvingDep && !hack.evolvingDep.writerGateClosed), message: 'Hack 增强数据必须可用' },
-    { code: 'HACK_GATE_READY', passed: hack.oiHackGateReady, message: 'OI Hack Gate 必须完整' },
+    { code: 'HACK_GATE_READY', passed: hack.oiHackGateReady, message: '每个 OI 子任务必须配置反例测试分组' },
   ]
   return { checks, identity: hack.identity, dependencies: hack.dependencies }
 }

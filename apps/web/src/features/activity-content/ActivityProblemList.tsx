@@ -84,7 +84,7 @@ export function ActivityProblemList({
         <span className={styles.titleCell}><i className={styles.skeletonBlock} /><i className={styles.skeletonBlock} /></span>
         {hasResult && <span className={styles.result}><i className={styles.skeletonBlock} /></span>}
       </div>)}
-      {!loading && problems.length === 0 && <div className={styles.empty}><strong>暂无题目</strong><span>{emptyText}</span></div>}
+      {!loading && problems.length === 0 && <div className={styles.empty}><strong>暂无题目</strong>{emptyText && emptyText !== '暂无题目' && <span>{emptyText}</span>}</div>}
       {!loading && problems.map(problem => <div
         className={styles.row + ' ' + columnsClass}
         role={onSelect ? 'button' : 'listitem'}

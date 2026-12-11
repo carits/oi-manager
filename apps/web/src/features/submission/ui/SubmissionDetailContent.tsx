@@ -72,6 +72,7 @@ export function SubmissionDetailContent({ detail }: { detail: SubmissionDetailDt
   const sourceLabel = detail.sourcePlatform
     ? ojPlatformDisplayName(detail.sourcePlatform)
     : null
+  const failureSummary = judgeFailureSummary(detail.result)
 
   return (
     <div className={styles.content}>
@@ -98,9 +99,9 @@ export function SubmissionDetailContent({ detail }: { detail: SubmissionDetailDt
             <div className={styles.compileTitle}>编译错误信息</div>
             <pre className={styles.compileError}>{detail.errorMessage.trim()}</pre>
           </section>
-        ) : (
-          <div className={styles.warning}>{judgeFailureSummary(detail.result)}</div>
-        )
+        ) : failureSummary ? (
+          <div className={styles.warning}>{failureSummary}</div>
+        ) : null
       )}
       <SubmissionJudgeResult key={detail.id} judgeMode={detail.judgeMode} result={detail.result} score={detail.score} cases={detail.cases} subtasks={detail.subtasks} hidden={detail.hidden} />
 

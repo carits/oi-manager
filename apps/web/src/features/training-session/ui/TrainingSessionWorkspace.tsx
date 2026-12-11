@@ -778,7 +778,6 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   return <PageFrame>
     <PageHeader
       title={data.session.title}
-      description={[currentStage?.name, currentStage ? stageStatusText[currentStage.lifecycle] : '当前没有运行中的阶段'].filter(Boolean).join(' · ')}
       actions={<><StatusBadge variant={data.session.state === 'RUNNING' ? 'success' : data.session.state === 'PAUSED' ? 'warning' : 'neutral'}>{data.session.state === 'IDLE' ? idleStateLabel : data.session.state === 'RUNNING' ? '进行中' : '已暂停'}</StatusBadge>{data.manager && <><Button variant="outline" onClick={() => { setDefaultVisibility({ problemIdVisible: data.session.problemIdVisible !== false, solutionReleasePolicy: data.session.solutionReleasePolicy || 'ALWAYS', includeAdminInRanking: data.session.includeAdminInRanking === true }); setVisibilityOpen(true) }}>训练设置</Button><Button variant="outline" onClick={() => setReportOpen(true)}>查看训练报告</Button></>}<Button variant="outline" icon={<RefreshCw size={16} />} onClick={() => void refresh()}>刷新</Button></>}
     />
 
@@ -833,7 +832,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       <div><Clock3 size={18} /><span>正在运行</span><strong>{currentStage.name}</strong><RuntimeClock elapsed={currentStage.activeElapsedSeconds} runningSince={currentStage.runningSince} limit={currentStage.timeLimitSeconds} /></div>
     </Section>}
 
-    {data.manager && <Section title="阶段控制" description="这里控制当前运行状态；下方分组标签统一控制题目和排名的查看范围。" actions={<div className={styles.actions}>{currentStage && <Button variant="outline" icon={<Focus size={16} />} onClick={() => openFocus(selected?.id)}>聚焦题目</Button>}<Button icon={<Plus size={16} />} loading={busy === 'stage-load'} onClick={() => void openStageEditor()}>添加阶段</Button></div>}>
+    {data.manager && <Section title="阶段控制" actions={<div className={styles.actions}>{currentStage && <Button variant="outline" icon={<Focus size={16} />} onClick={() => openFocus(selected?.id)}>聚焦题目</Button>}<Button icon={<Plus size={16} />} loading={busy === 'stage-load'} onClick={() => void openStageEditor()}>添加阶段</Button></div>}>
       {controlStage && renderStageControl(controlStage)}
       {Boolean(otherStages.length) && <details className={styles.stageManagement}>
         <summary>其他阶段（{otherStages.length}）</summary>
@@ -843,7 +842,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       </details>}
     </Section>}
 
-    {!data.manager && !visibleStages.length ? <Section title="等待老师开始阶段" description="老师开始阶段后，这里会显示你的分组、题目和提交入口。无需重复加入训练。">{null}</Section> : <>
+    {!data.manager && !visibleStages.length ? <Section title="等待老师开始阶段" description="阶段开始后将自动显示题目，无需重复加入。">{null}</Section> : <>
     <Section>
       <div className={classroomStyles.scopeBar}>
         <strong>正在查看：{displayedStage?.name || '暂无阶段'} / {displayedGroup?.name || '暂无分组'}</strong>
@@ -1021,7 +1020,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       isOpen={stageOpen}
       onClose={() => setStageOpen(false)}
       title={stageReadOnly ? '查看阶段' : editingStageId ? '设置阶段' : '添加阶段'}
-      description={stageReadOnly ? '本阶段已结束，以下为保存的历史安排。' : editingStage?.lifecycle === 'PENDING' ? '可先保存不完整安排，补齐学生和题目后才能开始。' : editingStageId ? '保存后应用于本阶段。' : '保存只会建立阶段，不会结束或切换当前阶段。'}
+      description={stageReadOnly ? '本阶段已结束，以下为保存的历史安排。' : editingStage?.lifecycle === 'PENDING' ? '可先保存不完整安排，补齐学生和题目后才能开始。' : editingStageId ? undefined : data.session.currentRoundId ? '保存不会影响当前进行中的阶段。' : undefined}
       size="wide"
       dirty={!stageReadOnly && stageDirty}
       loading={busy === 'stage-save'}
@@ -1102,7 +1101,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         {focusAssignments.map(assignment => <option key={assignment.sessionProblemId} value={assignment.sessionProblemId}>{assignment.alias || assignment.SessionProblem.titleSnapshot}</option>)}
       </Select></label>
       {focusScope === 'ALL' && !focusAssignments.length && <p className={styles.stageEditorError}>本阶段各组没有共同题目，请选择一个分组进行聚焦。</p>}
-      <p className={classroomStyles.focusSummary}>将影响 {focusAffectedCount} 名已确认且仍有训练访问权的学生。聚焦不会改变题目分配、成绩、题解权限或计时。</p>
+      <p className={classroomStyles.focusSummary}>将影响 {focusAffectedCount} 名学生，不影响计时与成绩。</p>
       {currentStage && data.session.Overlays.some(overlay => overlay.type === 'FOCUS_PROBLEM' && overlay.status === 'active') && <div className={styles.stageCandidateList}>
         {focusGroups.flatMap(group => {
           const overlay = data.session.Overlays.find(item => item.type === 'FOCUS_PROBLEM' && item.status === 'active' && item.targetType === 'GROUP' && item.targetId === group.id)
@@ -1127,8 +1126,6 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       isOpen={submitOpen}
       onClose={() => setSubmitOpen(false)}
       title={`提交 · ${selected.alias || selected.Problem.title}`}
-      description="代码只会提交到当前训练题目；提交成功后会自动打开评测详情。"
-      submissionHint="提交后会自动打开评测详情；训练草稿会保留在本机和训练草稿中。"
       submitLabel="提交评测"
       language={language}
       languageOptions={languageChoices.languageOptions}

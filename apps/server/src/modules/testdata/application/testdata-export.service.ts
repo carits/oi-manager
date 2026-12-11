@@ -113,14 +113,14 @@ async function verifyFixedJudgeSnapshot(problemId: number, files: SnapshotFile[]
     include: { CurrentInventory: { include: { Entries: true } }, JudgeNode: true },
   })
   if (!home || !home.CurrentInventory || home.CurrentInventory.status !== 'VERIFIED' || !home.JudgeNode.connected) {
-    throw new TestdataApplicationError(409, '固定评测机尚未提供当前数据的完整库存证明', 'INVENTORY_PENDING')
+    throw new TestdataApplicationError(409, '评测节点数据尚未同步完成，请稍后导出', 'INVENTORY_PENDING')
   }
   const entries = new Map(home.CurrentInventory.Entries.map(item => [item.filename, item]))
   const missing = files.filter(file => {
     const entry = entries.get(file.filename)
     return !entry || entry.size !== file.size || entry.sha256 !== file.sha256
   })
-  if (missing.length) throw new TestdataApplicationError(409, `固定评测机缺少或未核验 ${missing[0].filename}`, 'ACTIVE_HASH_MISMATCH', { filenames: missing.map(file => file.filename) })
+  if (missing.length) throw new TestdataApplicationError(409, `评测节点缺少或未核验文件 ${missing[0].filename}，请稍后导出`, 'ACTIVE_HASH_MISMATCH', { filenames: missing.map(file => file.filename) })
   return { homeEpoch: home.homeEpoch, inventorySnapshotId: home.CurrentInventory.id }
 }
 
@@ -217,7 +217,7 @@ export async function streamTestdataExport(user: JwtPayload, problemId: string, 
   if (!operation) throw new TestdataApplicationError(404, '数据导出操作不存在', 'DATA_OPERATION_NOT_FOUND')
   if (operation.state === 'SUCCEEDED') throw new TestdataApplicationError(409, '该导出已完成，请重新创建导出操作', 'DATA_OPERATION_NOT_RETRYABLE')
   const meta = parseMeta(operation.metadata)
-  if (!meta || !meta.readerId) throw new TestdataApplicationError(409, '导出操作缺少有效的数据快照', 'DATA_OPERATION_INVALID')
+  if (!meta || !meta.readerId) throw new TestdataApplicationError(409, '导出任务已失效，请重新发起', 'DATA_OPERATION_INVALID')
   const reader = await prisma.problemTestSetReader.findUnique({ where: { id: meta.readerId }, select: { status: true, expiresAt: true } })
   if (!reader || reader.status !== 'ACTIVE' || (reader.expiresAt && reader.expiresAt <= new Date())) {
     throw new TestdataApplicationError(409, '导出保护已失效，请重新创建导出操作', 'DATA_OPERATION_NOT_RETRYABLE')

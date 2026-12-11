@@ -1,6 +1,10 @@
 .fields { min-width: 0; margin: 0; padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md); }
 .fields legend { padding: 0 var(--space-2); font-weight: 700; }
 .fields p { margin: 0 0 var(--space-3); color: var(--text-secondary); font-size: var(--text-sm); }
+.details { margin: 0 0 var(--space-3); color: var(--text-secondary); font-size: var(--text-sm); }
+.details summary { cursor: pointer; }
+.details p { margin: var(--space-2) 0 0; }
+.editor .details { margin: 0; }
 .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
 .field { min-width: 0; display: grid; align-content: start; gap: var(--space-2); }
 .field span, .field small { color: var(--text-secondary); font-size: var(--text-xs); }

@@ -81,7 +81,6 @@ export function ProblemNote({ role, problemId }: ProblemNoteProps) {
   const [noteContent, setNoteContent] = useState('')
   const [loading, setLoading] = useState(true)
   const [noteSaving, setNoteSaving] = useState(false)
-  const [noteLastSaved, setNoteLastSaved] = useState<Date | null>(null)
   const [noteSaveError, setNoteSaveError] = useState('')
   const [lastSavedContent, setLastSavedContent] = useState('')
   const [editMode, setEditMode] = useState<'edit' | 'preview' | 'split'>('split')
@@ -127,7 +126,6 @@ export function ProblemNote({ role, problemId }: ProblemNoteProps) {
         return false
       }
       setLastSavedContent(content)
-      setNoteLastSaved(new Date())
       return true
     } catch (error) {
       console.error('Save error:', error)
@@ -202,17 +200,11 @@ export function ProblemNote({ role, problemId }: ProblemNoteProps) {
           <span className={unifiedStyles.difficultyBadge} style={difficultyColorStyle(problem.difficulty)}>{formatProblemDifficulty(problem.difficulty)}</span>
         </div>
         <div className={unifiedStyles.u5}>
-          <div className={`${unifiedStyles.saveStatus} ${noteSaving ? unifiedStyles.savePending : noteLastSaved ? unifiedStyles.saveComplete : ''}`}>
-            {noteSaving ? (
-              <span>⏳ 保存中...</span>
-            ) : noteLastSaved ? (
-              <span>✓ 已保存 {noteLastSaved.toLocaleTimeString()}</span>
-            ) : noteSaveError ? (
+          {noteSaveError && (
+            <div className={unifiedStyles.saveStatus}>
               <span role="alert">保存失败，请重试</span>
-            ) : (
-              <span>输入后自动保存</span>
-            )}
-          </div>
+            </div>
+          )}
           <Button variant="primary" size="sm"
             onClick={handleSave}
             disabled={noteSaving}

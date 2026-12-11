@@ -62,7 +62,7 @@ describe('contest and assignment productization regressions', () => {
     expect(source).toContain('statusCounts')
     expect(source).toContain('statusGroup=${filter}')
     expect(source).toContain('查看历史作业')
-    expect(source).toContain('先填写作业名称和截止时间，随后选择题目和学生。')
+    expect(source).not.toContain('先填写作业名称和截止时间，随后选择题目和学生。')
     expect(source).not.toContain('创建作业草稿')
   })
 })

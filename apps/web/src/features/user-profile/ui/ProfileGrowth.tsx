@@ -35,22 +35,22 @@ export function ProfileGrowth({ overview }: { overview: PersonalProfileOverview 
   return (
     <div className={styles.growth}>
       <section className={styles.panel} aria-labelledby="personal-learning-progress-heading">
-        <div className={styles.sectionHeading}><div><h2 id="personal-learning-progress-heading">学习进展</h2><p>只根据已有练习记录展示，不把提交次数推断成掌握程度。</p></div></div>
+        <div className={styles.sectionHeading}><h2 id="personal-learning-progress-heading">学习进展</h2></div>
         <dl className={styles.progressMetrics}>{progressItems.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value ?? '—'}</dd></div>)}</dl>
-        {difficulties.length === 0 ? <p className={styles.muted}>完成带有难度信息的练习后，这里会补充难度分布。</p> : <p className={styles.muted}>已记录 {difficulties.reduce((sum, item) => sum + item.problemCount, 0)} 道题的难度信息；难度记录不等同于知识点掌握。</p>}
+        {difficulties.length > 0 && <p className={styles.muted}>已记录 {difficulties.reduce((sum, item) => sum + item.problemCount, 0)} 道题的难度信息</p>}
         <h3 className={styles.subheading}>练习过的知识点</h3>
-        {overview.practice.knowledgeEvidence.length ? <ul className={styles.knowledgeList}>{overview.practice.knowledgeEvidence.map(item => <li key={item.name}><span>{item.name}</span><strong>{item.problemCount} 题有练习证据</strong></li>)}</ul> : <p className={styles.muted}>暂无已审核的知识点练习证据。</p>}
+        {overview.practice.knowledgeEvidence.length ? <ul className={styles.knowledgeList}>{overview.practice.knowledgeEvidence.map(item => <li key={item.name}><span>{item.name}</span><strong>已练 {item.problemCount} 题</strong></li>)}</ul> : <p className={styles.muted}>暂无知识点练习记录</p>}
       </section>
       <section className={styles.panel} aria-labelledby="personal-rating-heading">
         <div className={styles.sectionHeading}>
-          <div><h2 id="personal-rating-heading">Rating 与成长</h2><p>各赛道和范围独立记录，不合并为一个分数。</p></div>
+          <h2 id="personal-rating-heading">Rating 与成长</h2>
           {overview.ratings.length > 1 && <div className={styles.trackPicker}><FormField label="赛道与范围">
             <Select value={selected ? ratingKey(selected) : ''} onChange={event => setSelection(event.target.value)}>
               {overview.ratings.map(item => <option key={ratingKey(item)} value={ratingKey(item)}>{ratingName(item)}</option>)}
             </Select>
           </FormField></div>}
         </div>
-        {!selected ? <p className={styles.muted}>参加计分比赛后，这里会显示对应赛道的 Rating 和变化。</p> : <>
+        {!selected ? <p className={styles.muted}>暂无计分比赛记录</p> : <>
           <p className={styles.meta}>{ratingName(selected)}{selected.provisional ? ' · 暂定等级' : ''}</p>
           <dl className={styles.ratingMetrics}>
             <div><dt>当前 Rating</dt><dd>{selected.rating ?? '暂无记录'}</dd></div>
@@ -58,7 +58,7 @@ export function ProfileGrowth({ overview }: { overview: PersonalProfileOverview 
             <div><dt>计分比赛</dt><dd>{selected.ratedContestCount}<small> 场</small></dd></div>
           </dl>
           <h3 className={styles.subheading}>Rating 历史</h3>
-          {history.length < 2 ? <p className={styles.muted}>至少两次计分记录后显示趋势，现有记录保留在下方。</p> : <figure className={styles.chart}>
+          {history.length < 2 ? <p className={styles.muted}>满 2 场计分比赛后展示趋势图</p> : <figure className={styles.chart}>
             <div className={styles.chartBody}>
               <div className={styles.chartAxis} aria-hidden="true"><span>{max}</span><span>{min}</span></div>
               <svg viewBox="0 0 600 170" preserveAspectRatio="none" role="img" aria-label={ratingName(selected) + '，从 ' + history[0].ratingAfter + ' 变为 ' + history.at(-1)!.ratingAfter + '；逐场数值见下方记录'}>
@@ -76,7 +76,7 @@ export function ProfileGrowth({ overview }: { overview: PersonalProfileOverview 
       </section>
       <div className={styles.growthColumns}>
         <section className={styles.panel} aria-labelledby="personal-difficulty-heading">
-          <div className={styles.sectionHeading}><div><h2 id="personal-difficulty-heading">练习难度分布</h2><p>按已有题目难度记录统计。</p></div></div>
+          <div className={styles.sectionHeading}><h2 id="personal-difficulty-heading">练习难度分布</h2></div>
           {difficulties.length === 0 ? <p className={styles.muted}>暂无已记录难度的练习。</p> : <ul className={styles.difficultyList}>{difficulties.map(item => <li key={item.difficulty}>
             <span>{item.difficulty}</span><meter min={0} max={maxDifficulty} value={item.problemCount} aria-label={item.difficulty + '，' + item.problemCount + ' 题'} /><strong>{item.problemCount} 题</strong>
           </li>)}</ul>}

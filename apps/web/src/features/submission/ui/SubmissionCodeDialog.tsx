@@ -179,7 +179,7 @@ export function SubmissionCodeDialog({
       </>}
       {afterEditor}
       <div className={styles.actions}>
-        <span className={styles.hint}>{submissionHint || '提交成功后可在评测详情中查看结果，代码草稿会保留。'}</span>
+        {submissionHint && <span className={styles.hint}>{submissionHint}</span>}
         <div className={styles.buttons}>
           {onSaveDraft && <Button variant="outline" onClick={onSaveDraft} loading={saveDraftLoading} disabled={saveDraftDisabled || readOnly}>保存草稿</Button>}
           {!readOnly && showEditor && <Button variant="primary" onClick={onSubmit} loading={submitLoading} disabled={submitDisabled || !language || !code.trim()}>{submitLabel}</Button>}

@@ -306,7 +306,7 @@ async function buildPinnedInput(problemId: number, slot: 'STABLE' | 'EVOLVING', 
     const corpus = corpusRevisionId
       ? await prisma.wrongCorpusRevision.findFirst({ where: { id: corpusRevisionId, problemId: String(problemId) } })
       : await prisma.wrongCorpusRevision.findFirst({ where: { problemId: String(problemId), status: 'active' }, orderBy: { revisionNumber: 'desc' } })
-    if (!corpus) fail(409, 'QUALITY_CORPUS_NOT_READY', '题目尚无可用的 Wrong Behavior Corpus 版本')
+    if (!corpus) fail(409, 'QUALITY_CORPUS_NOT_READY', '题目尚无可用的错误程序样本库版本')
 
     const [liveAcmCases, liveGroupCases, liveSlotSubtasks, liveSlotGroups, liveDependencies, clusters, features, programs, candidates, submissionCount, submissions, validHackCount, criticalIncidents, solutionProfiles] = await Promise.all([
       prisma.problemTestSetSlotCase.findMany({ where: { problemId, slot }, orderBy: { orderIndex: 'asc' } }),
@@ -715,8 +715,8 @@ function scoreValue(value: unknown, field: string) {
 
 async function parseSolutionProfileDefinition(user: JwtPayload, problemId: number, value: unknown, existing?: { key: string; name: string; expectedClass: string; expectedComplexity: string | null; expectedScoreMin: number; expectedScoreMax: number; expectedSubtaskScores: Prisma.JsonValue | null; submissionId: number; status: string }): Promise<SolutionProfileDefinition> {
   const input = asObject(value)
-  const key = requiredText(input.key ?? existing?.key, 'Profile Key', 64).toLowerCase()
-  if (!/^[a-z0-9][a-z0-9_.-]*$/.test(key)) fail(422, 'INVALID_SOLUTION_PROFILE', 'Profile Key 只能包含小写字母、数字、点、下划线和连字符')
+  const key = requiredText(input.key ?? existing?.key, '参考解标识', 64).toLowerCase()
+  if (!/^[a-z0-9][a-z0-9_.-]*$/.test(key)) fail(422, 'INVALID_SOLUTION_PROFILE', '参考解标识只能包含小写字母、数字、点、下划线和连字符')
   const name = requiredText(input.name ?? existing?.name, '名称', 100)
   const expectedClass = requiredText(input.expectedClass ?? existing?.expectedClass, '预期算法类别', 100)
   const complexityValue = input.expectedComplexity === undefined ? existing?.expectedComplexity : input.expectedComplexity
@@ -725,24 +725,24 @@ async function parseSolutionProfileDefinition(user: JwtPayload, problemId: numbe
   const expectedScoreMax = scoreValue(input.expectedScoreMax ?? existing?.expectedScoreMax, '最高预期得分')
   if (expectedScoreMin > expectedScoreMax) fail(422, 'INVALID_SOLUTION_PROFILE', '最低预期得分不能高于最高预期得分')
   const submissionId = Number(input.submissionId ?? existing?.submissionId)
-  if (!Number.isSafeInteger(submissionId) || submissionId <= 0) fail(422, 'INVALID_SOLUTION_PROFILE', '必须选择一条本题本地提交作为 Reference Solution')
+  if (!Number.isSafeInteger(submissionId) || submissionId <= 0) fail(422, 'INVALID_SOLUTION_PROFILE', '必须选择一条本题本地提交作为参考解')
   const statusValue = String(input.status ?? existing?.status ?? 'active')
-  if (statusValue !== 'active' && statusValue !== 'retired') fail(422, 'INVALID_SOLUTION_PROFILE', 'Profile 状态无效')
+  if (statusValue !== 'active' && statusValue !== 'retired') fail(422, 'INVALID_SOLUTION_PROFILE', '参考解状态无效')
 
   const rawSubtasks = input.expectedSubtaskScores === undefined
     ? expectedSubtaskScores(existing?.expectedSubtaskScores)
     : input.expectedSubtaskScores
-  if (!Array.isArray(rawSubtasks)) fail(422, 'INVALID_SOLUTION_PROFILE', 'Subtask 预期分必须是数组')
+  if (!Array.isArray(rawSubtasks)) fail(422, 'INVALID_SOLUTION_PROFILE', '子任务预期分必须是数组')
   const parsedSubtasks = rawSubtasks.map((item, index) => {
     const record = asObject(item)
     const subtaskId = Number(record.subtaskId)
-    if (!Number.isSafeInteger(subtaskId) || subtaskId <= 0) fail(422, 'INVALID_SOLUTION_PROFILE', `Subtask 预期分第 ${index + 1} 项 ID 无效`)
-    const min = scoreValue(record.min, `Subtask ${subtaskId} 最低分`)
-    const max = scoreValue(record.max, `Subtask ${subtaskId} 最高分`)
-    if (min > max) fail(422, 'INVALID_SOLUTION_PROFILE', `Subtask ${subtaskId} 最低分不能高于最高分`)
+    if (!Number.isSafeInteger(subtaskId) || subtaskId <= 0) fail(422, 'INVALID_SOLUTION_PROFILE', `子任务预期分第 ${index + 1} 项编号无效`)
+    const min = scoreValue(record.min, `子任务 ${subtaskId} 最低分`)
+    const max = scoreValue(record.max, `子任务 ${subtaskId} 最高分`)
+    if (min > max) fail(422, 'INVALID_SOLUTION_PROFILE', `子任务 ${subtaskId} 最低分不能高于最高分`)
     return { subtaskId, min, max }
   })
-  if (new Set(parsedSubtasks.map(item => item.subtaskId)).size !== parsedSubtasks.length) fail(422, 'INVALID_SOLUTION_PROFILE', '同一个 Subtask 只能配置一次预期分')
+  if (new Set(parsedSubtasks.map(item => item.subtaskId)).size !== parsedSubtasks.length) fail(422, 'INVALID_SOLUTION_PROFILE', '同一个子任务只能配置一次预期分')
 
   const stableSlot = await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId, slot: 'STABLE' } }, select: { graphHash: true } })
   const [submission, revisionSubtasks] = await Promise.all([
@@ -757,21 +757,21 @@ async function parseSolutionProfileDefinition(user: JwtPayload, problemId: numbe
       ? prisma.problemTestSetSlotSubtask.findMany({ where: { problemId, slot: 'STABLE' }, select: { subtaskId: true, score: true } })
       : Promise.resolve([]),
   ])
-  if (!submission) fail(422, 'SOLUTION_PROFILE_SUBMISSION_INVALID', 'Reference Solution 必须是本题可追溯的本地提交')
+  if (!submission) fail(422, 'SOLUTION_PROFILE_SUBMISSION_INVALID', '参考解必须是本题可追溯的本地提交')
   const unstableResults = new Set(['queuing', 'judging', 'compiling', 'system_error'])
   const run = submission.CurrentJudgeRun
   const currentRunFinalized = run?.status === 'FINALIZED' && run.testSetSlot === 'STABLE' && run.testSetGraphHash === stableSlot?.graphHash && Boolean(run.result) && !unstableResults.has(String(run.result).toLowerCase())
   const evaluatedGraphHash = currentRunFinalized ? run!.testSetGraphHash : null
-  if (!evaluatedGraphHash) fail(422, 'SOLUTION_PROFILE_SUBMISSION_NOT_FINALIZED', 'Reference Solution 尚未形成当前 Stable 数据的终态评测')
+  if (!evaluatedGraphHash) fail(422, 'SOLUTION_PROFILE_SUBMISSION_NOT_FINALIZED', '参考解尚未在当前正式测试数据上完成评测')
   const validSubtaskIds = new Set(revisionSubtasks.map(item => item.subtaskId))
-  if (parsedSubtasks.some(item => !validSubtaskIds.has(item.subtaskId))) fail(422, 'SOLUTION_PROFILE_SUBTASK_INVALID', '预期分包含当前 Stable 数据中不存在的 Subtask')
+  if (parsedSubtasks.some(item => !validSubtaskIds.has(item.subtaskId))) fail(422, 'SOLUTION_PROFILE_SUBTASK_INVALID', '预期分包含当前正式测试数据中不存在的子任务')
   const subtaskFullScores = new Map(revisionSubtasks.map(item => [item.subtaskId, item.score]))
   const scoreAboveSubtaskMaximum = parsedSubtasks.find(item => item.max > (subtaskFullScores.get(item.subtaskId) ?? 0))
   if (scoreAboveSubtaskMaximum) {
     fail(
       422,
       'SOLUTION_PROFILE_SUBTASK_SCORE_INVALID',
-      `Subtask ${scoreAboveSubtaskMaximum.subtaskId} 的预期分不能高于该 Subtask 满分 ${subtaskFullScores.get(scoreAboveSubtaskMaximum.subtaskId)}`,
+      `子任务 ${scoreAboveSubtaskMaximum.subtaskId} 的预期分不能高于该子任务满分 ${subtaskFullScores.get(scoreAboveSubtaskMaximum.subtaskId)}`,
     )
   }
   return { key, name, expectedClass, expectedComplexity, expectedScoreMin, expectedScoreMax, expectedSubtaskScores: parsedSubtasks.sort((a, b) => a.subtaskId - b.subtaskId), submissionId, status: statusValue }
@@ -849,7 +849,7 @@ export async function createSolutionProfile(user: JwtPayload, problemId: number,
     await enqueueLatestQualityAfterEvidenceChange(problemId, user.userId)
     return solutionProfileDto(profile)
   } catch (error) {
-    if (asObject(error).code === 'P2002') fail(409, 'SOLUTION_PROFILE_CONFLICT', 'Profile Key 或 Reference Submission 已被使用')
+    if (asObject(error).code === 'P2002') fail(409, 'SOLUTION_PROFILE_CONFLICT', '参考解标识或关联提交已被使用')
     throw error
   }
 }
@@ -857,9 +857,9 @@ export async function createSolutionProfile(user: JwtPayload, problemId: number,
 export async function updateSolutionProfile(user: JwtPayload, problemId: number, profileId: string, body: unknown) {
   await manageableProblem(user, problemId)
   const current = await prisma.problemSolutionProfile.findFirst({ where: { id: profileId, problemId } })
-  if (!current) fail(404, 'SOLUTION_PROFILE_NOT_FOUND', 'Solution Profile 不存在')
+  if (!current) fail(404, 'SOLUTION_PROFILE_NOT_FOUND', '参考解配置不存在')
   const expectedRevision = Number(asObject(body).expectedRevision)
-  if (!Number.isSafeInteger(expectedRevision) || expectedRevision <= 0) fail(422, 'SOLUTION_PROFILE_REVISION_REQUIRED', '必须提供当前 Profile revision')
+  if (!Number.isSafeInteger(expectedRevision) || expectedRevision <= 0) fail(422, 'SOLUTION_PROFILE_REVISION_REQUIRED', '缺少当前参考解版本号，请刷新后重试')
   const definition = await parseSolutionProfileDefinition(user, problemId, body, current)
   const definitionHash = stableHash(definition)
   try {
@@ -868,13 +868,13 @@ export async function updateSolutionProfile(user: JwtPayload, problemId: number,
       expectedSubtaskScores: definition.expectedSubtaskScores as unknown as Prisma.InputJsonValue,
       definitionHash, revision: { increment: 1 },
     } })
-    if (!changed.count) fail(409, 'SOLUTION_PROFILE_STALE', 'Profile 已被其他管理员修改，请重新加载')
+    if (!changed.count) fail(409, 'SOLUTION_PROFILE_STALE', '参考解配置已被其他管理员修改，请重新加载')
     const profile = await prisma.problemSolutionProfile.findUniqueOrThrow({ where: { id: profileId }, include: { Submission: solutionProfileSubmission } })
     await enqueueLatestQualityAfterEvidenceChange(problemId, user.userId)
     return solutionProfileDto(profile)
   } catch (error) {
     if (error instanceof ProblemQualityError) throw error
-    if (asObject(error).code === 'P2002') fail(409, 'SOLUTION_PROFILE_CONFLICT', 'Profile Key 或 Reference Submission 已被使用')
+    if (asObject(error).code === 'P2002') fail(409, 'SOLUTION_PROFILE_CONFLICT', '参考解标识或关联提交已被使用')
     throw error
   }
 }
@@ -923,11 +923,11 @@ async function verifyCheckerIntegrity(problemId: number, testSet: { materialized
     if (absolute === slotRoot || !absolute.startsWith(`${slotRoot}${path.sep}`)) throw new Error('invalid checker path')
     const content = await fs.promises.readFile(absolute)
     if (content.length !== checker.asset.size || sha256(content) !== checker.asset.sha256) {
-      return [{ code: 'CHECKER_ASSET_HASH_MISMATCH', objectId: checker.asset.fileName, message: '当前数据槽中的的 Checker 文件大小或哈希不一致' }]
+      return [{ code: 'CHECKER_ASSET_HASH_MISMATCH', objectId: checker.asset.fileName, message: '当前测试数据中的答案检查程序文件大小或校验和不一致' }]
     }
     return []
   } catch {
-    return [{ code: 'CHECKER_ASSET_MISSING', objectId: checker.asset.fileName, message: '当前数据槽中的固定的 Checker 文件不可读' }]
+    return [{ code: 'CHECKER_ASSET_MISSING', objectId: checker.asset.fileName, message: '当前测试数据中的答案检查程序文件不可读' }]
   }
 }
 
@@ -982,17 +982,17 @@ export async function calculateQualitySnapshot(job: {
       criticalIssues.push({
         code: item.code || (!item.validatorPassed ? 'VALIDATOR_REJECTED_CANONICAL_INPUT' : 'CLASSIFIER_SUBTASK_MISMATCH'),
         objectId: item.key,
-        message: !item.validatorPassed ? 'Validator 拒绝正式测试点输入' : 'Classifier 结果与当前数据槽的 Subtask 关系不一致',
+        message: !item.validatorPassed ? '输入检查程序拒绝了正式测试点输入' : '分组判定程序结果与当前子任务分组不一致',
       })
     }
-    if (!verification.standard?.passed) criticalIssues.push({ code: 'STANDARD_CHECKER_SELF_TEST_FAILED', objectId: job.graphHash, message: 'STD 无法通过当前数据槽 与 Checker 的全量自检' })
-    if (!verification.checker?.passed) criticalIssues.push({ code: 'CHECKER_NEGATIVE_PROBE_ACCEPTED', objectId: job.graphHash, message: 'Checker 接受了确定错误的负向探针输出' })
+    if (!verification.standard?.passed) criticalIssues.push({ code: 'STANDARD_CHECKER_SELF_TEST_FAILED', objectId: job.graphHash, message: '标准程序未通过当前测试数据与答案检查程序的全量校验' })
+    if (!verification.checker?.passed) criticalIssues.push({ code: 'CHECKER_NEGATIVE_PROBE_ACCEPTED', objectId: job.graphHash, message: '答案检查程序未能拦截错误输出' })
   }
   for (const incident of input.criticalIncidents || []) {
     criticalIssues.push({
       code: 'CONFIRMED_CRITICAL_INCIDENT',
       objectId: String(incident.id),
-      message: `该数据槽 存在已确认的严重质量事故（${incident.type}）`,
+      message: `当前测试数据存在已确认的严重质量问题（${incident.type}）`,
     })
   }
   const warnings: Array<{ code: string; message: string }> = []
@@ -1000,7 +1000,7 @@ export async function calculateQualitySnapshot(job: {
     ? await loadPromotionCapture(job.problemId, input.promotionJobId).then(capture => ({ judgeConfig: capture.judgeConfig, judgeConfigHash: sha256(capture.judgeConfig), graphHash: capture.graphHash })).catch(() => null)
     : await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: job.problemId, slot: job.slot } }, select: { judgeConfig: true, judgeConfigHash: true, graphHash: true } })
   if (!currentSlot || sha256(currentSlot.judgeConfig) !== input.testSet.judgeConfigHash || currentSlot.judgeConfigHash !== input.testSet.judgeConfigHash || currentSlot.graphHash !== input.testSet.graphHash) {
-    criticalIssues.push({ code: 'TEST_SET_SLOT_INTEGRITY_MISMATCH', objectId: job.graphHash, message: '不可变测试集投影完整性校验失败' })
+    criticalIssues.push({ code: 'TEST_SET_SLOT_INTEGRITY_MISMATCH', objectId: job.graphHash, message: '当前测试数据完整性校验失败' })
   }
   const uniqueObjects = new Set(input.objects.map(item => item.id))
   const testSetComplete = input.cases.length > 0 && uniqueObjects.size === new Set(input.cases.flatMap(item => [item.inputObjectId, item.outputObjectId])).size
@@ -1012,9 +1012,9 @@ export async function calculateQualitySnapshot(job: {
   const evaluationClusters = input.corpus.clusters.filter(item => item.partition === 'evaluation')
   const holdoutClusters = input.corpus.clusters.filter(item => item.partition === 'holdout')
   const corpusReady = evaluationClusters.length > 0 && holdoutClusters.length > 0
-  if (!classifierReady) warnings.push({ code: 'CLASSIFIER_NOT_ACTIVE', message: 'OI Classifier 未激活，Subtask 一致性无法获得满分' })
-  if (!input.features.length) warnings.push({ code: 'FEATURE_SCHEMA_EMPTY', message: '未配置 Feature Definition，语义覆盖证据不足' })
-  if (!input.corpus.clusters.some(item => item.partition === 'holdout')) warnings.push({ code: 'HOLDOUT_EMPTY', message: 'Hidden Holdout 为空，区分能力置信度受限' })
+  if (!classifierReady) warnings.push({ code: 'CLASSIFIER_NOT_ACTIVE', message: 'OI 分组判定程序未启用，子任务一致性无法获得满分' })
+  if (!input.features.length) warnings.push({ code: 'FEATURE_SCHEMA_EMPTY', message: '未配置数据特征定义，覆盖度评估信息不足' })
+  if (!input.corpus.clusters.some(item => item.partition === 'holdout')) warnings.push({ code: 'HOLDOUT_EMPTY', message: '隐藏测试样本为空，区分能力评估置信度受限' })
 
   const checkerReady = input.checker.configured && verificationReady && verification.checker.passed
   const qualityStatus = criticalIssues.length ? 'CRITICAL' as const : !standardReady || !validatorReady || !checkerReady || !testSetComplete || !corpusReady ? 'NOT_READY' as const : 'READY' as const
@@ -1096,9 +1096,9 @@ export async function calculateQualitySnapshot(job: {
     const evaluatedProfiles = input.solutionProfiles.filter(profile => profile.source.evaluatedSlot === input.testSet.slot && profile.source.evaluatedGraphHash === input.testSet.graphHash && profile.source.score != null)
     evaluatedSolutionProfileCount = evaluatedProfiles.length
     if (!input.solutionProfiles.length) {
-      warnings.push({ code: 'SOLUTION_PROFILE_EMPTY', message: '未配置 Reference Solution Profile，Subtask 只能获得结构分' })
+      warnings.push({ code: 'SOLUTION_PROFILE_EMPTY', message: '未配置参考解预期方案，子任务只能获得结构分' })
     } else if (evaluatedProfiles.length !== input.solutionProfiles.length) {
-      warnings.push({ code: 'SOLUTION_PROFILE_EVIDENCE_INCOMPLETE', message: '部分 Reference Solution Profile 尚未在当前数据槽 上形成终态评分' })
+      warnings.push({ code: 'SOLUTION_PROFILE_EVIDENCE_INCOMPLETE', message: '部分参考解尚未在当前测试数据上完成评分' })
     }
     if (evaluatedProfiles.length) {
       const aligned = evaluatedProfiles.filter(profile => {
@@ -1221,7 +1221,7 @@ export async function calculateQualitySnapshot(job: {
 
 export async function claimQualityEvaluationJob(workerId: string) {
   return prisma.$transaction(async tx => {
-    await tx.qualityEvaluationJob.updateMany({ where: { status: 'RUNNING', leaseExpiresAt: { lte: new Date() }, attempts: { lt: 3 } }, data: { status: 'QUEUED', leaseOwner: null, fencingToken: null, leaseExpiresAt: null, startedAt: null, errorCode: 'LEASE_EXPIRED', errorMessage: '质量评估租约过期，已重新排队' } })
+    await tx.qualityEvaluationJob.updateMany({ where: { status: 'RUNNING', leaseExpiresAt: { lte: new Date() }, attempts: { lt: 3 } }, data: { status: 'QUEUED', leaseOwner: null, fencingToken: null, leaseExpiresAt: null, startedAt: null, errorCode: 'LEASE_EXPIRED', errorMessage: '质量评估超时，已自动重新排队' } })
     await tx.qualityEvaluationJob.updateMany({ where: { status: 'RUNNING', leaseExpiresAt: { lte: new Date() }, attempts: { gte: 3 } }, data: { status: 'FAILED', leaseOwner: null, fencingToken: null, leaseExpiresAt: null, errorCode: 'QUALITY_EVALUATION_RETRY_EXHAUSTED', errorMessage: '质量评估连续三次未完成', finishedAt: new Date() } })
     const rows = await tx.$queryRaw<Array<{ id: number }>>`SELECT id FROM "QualityEvaluationJob" WHERE status = 'QUEUED' AND "verificationStatus" = 'complete' ORDER BY "queuedAt" ASC FOR UPDATE SKIP LOCKED LIMIT 1`
     if (!rows[0]) return null
@@ -1240,7 +1240,7 @@ export async function claimQualityEvaluationJob(workerId: string) {
     const held = input.promotionJobId ? null : await acquireTestSetReaderTx(tx, { problemId: job.problemId, slot: job.slot, ownerType: 'QUALITY_EVALUATION', ownerId: String(job.id), expiresAt: new Date(Date.now() + 15 * 60_000) })
     if (held && held.slot.graphHash !== job.graphHash) {
       await releaseTestSetReaderTx(tx, held.reader.id)
-      await tx.qualityEvaluationJob.update({ where: { id: job.id }, data: { status: 'FAILED', errorCode: 'QUALITY_TEST_SET_STALE', errorMessage: '数据槽已更新，请重新创建质量评估', finishedAt: new Date() } })
+      await tx.qualityEvaluationJob.update({ where: { id: job.id }, data: { status: 'FAILED', errorCode: 'QUALITY_TEST_SET_STALE', errorMessage: '测试数据已更新，请重新发起质量评估', finishedAt: new Date() } })
       return null
     }
     const fencingToken = crypto.randomUUID()
