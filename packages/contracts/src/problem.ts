@@ -126,14 +126,121 @@ export const PlatformProblemQualificationInputSchema = z.object({
     wrongSource: z.string().min(1).max(262144), wrongLanguage: z.enum(['cpp14', 'cpp17', 'python3']) }).optional(),
 });
 export const PlatformProblemAdmissionStatusSchema = z.enum(['NOT_APPLIED', 'SUBMITTED', 'REVIEWING', 'NEEDS_WORK', 'QUALIFYING', 'APPROVED', 'REJECTED', 'WITHDRAWN']);
+export const PlatformProblemAdmissionUserRefSchema = z.object({
+  id: z.number().int().positive(),
+  username: z.string(),
+  realName: z.string().nullable(),
+});
+export const PlatformProblemAdmissionAuthorDeclarationSchema = z.object({
+  authorName: z.string().nullable(),
+  contributors: z.string().nullable(),
+  organizationCredit: z.string().nullable(),
+  authorizationConfirmed: z.boolean(),
+  confirmedAt: DateTimeWireSchema.nullable(),
+});
+export const PlatformProblemAdmissionSourceSummarySchema = z.object({
+  difficulty: z.string().nullable(),
+  tags: z.array(z.string()),
+  judgeMode: z.enum(['acm', 'oi']),
+  formalCaseCount: z.number().int().nonnegative(),
+  sampleCount: z.number().int().nonnegative(),
+  programs: z.array(z.object({
+    kind: z.string(),
+    active: z.boolean(),
+    name: z.string().nullable(),
+  })),
+  releaseQualityPassed: z.boolean(),
+  sourceArchivedOrMissing: z.boolean(),
+  statements: z.array(z.object({
+    id: z.string(),
+    type: z.string(),
+    language: z.string(),
+    format: z.string(),
+    content: z.string().nullable(),
+    fileUrl: z.string().nullable(),
+  })).optional(),
+});
+export const PlatformProblemAdmissionHistoryItemSchema = z.object({
+  id: z.string(),
+  action: z.string(),
+  actorName: z.string().nullable(),
+  note: z.string().nullable(),
+  status: z.string().nullable(),
+  createdAt: DateTimeWireSchema,
+});
 export const PlatformProblemAdmissionSchema = z.object({
   id: z.string(), sourceProblemId: z.number().int().positive(), applicantUserId: z.number().int().positive(), organizationId: z.number().int().positive().nullable(),
   status: PlatformProblemAdmissionStatusSchema, revision: z.number().int().positive(), requestReason: z.string().nullable(), evidence: z.unknown().nullable(), snapshot: z.unknown().nullable(),
   candidate: z.object({ problemId: z.number().int().positive().nullable(), stage: z.string(), snapshotHash: z.string(), hasError: z.boolean() }).nullable(),
   reviewNote: z.string().nullable(), reviewedById: z.number().int().positive().nullable(), reviewedAt: DateTimeWireSchema.nullable(), approvedProblemId: z.number().int().positive().nullable(),
   createdAt: DateTimeWireSchema, updatedAt: DateTimeWireSchema,
+  sourceLibraryScope: z.enum(['personal', 'organization']).optional(),
+  applicant: PlatformProblemAdmissionUserRefSchema.nullable().optional(),
+  reviewer: PlatformProblemAdmissionUserRefSchema.nullable().optional(),
+  organization: z.object({ id: z.number().int().positive(), name: z.string() }).nullable().optional(),
+  authorDeclaration: PlatformProblemAdmissionAuthorDeclarationSchema.nullable().optional(),
+  sourceSummary: PlatformProblemAdmissionSourceSummarySchema.nullable().optional(),
+  history: z.array(PlatformProblemAdmissionHistoryItemSchema).optional(),
+  approvedProblem: z.object({
+    id: z.number().int().positive(),
+    platform: z.string(),
+    problemId: z.string(),
+    title: z.string(),
+    status: z.string(),
+    visibility: z.enum(['public', 'private']),
+  }).nullable().optional(),
   sourceProblem: z.object({ id: z.number().int().positive(), platform: z.string(), problemId: z.string(), title: z.string(), status: z.string(), updatedAt: DateTimeWireSchema }).optional(),
   copiedProblemId: z.number().int().positive().nullable().optional(), skippedFiles: z.array(z.string()).optional(), testdataOperationId: z.string().nullable().optional(),
+});
+export const PlatformProblemAdmissionPrecheckItemSchema = z.object({
+  code: z.string(),
+  label: z.string(),
+  passed: z.boolean(),
+  message: z.string(),
+  actionHref: z.string().nullable(),
+});
+export const PlatformProblemAdmissionPrecheckSchema = z.object({
+  sourceProblemId: z.number().int().positive(),
+  sourceLibraryScope: z.enum(['personal', 'organization']),
+  organizationId: z.number().int().positive().nullable(),
+  organizationName: z.string().nullable(),
+  canApply: z.boolean(),
+  willAllocatePlatformId: z.boolean(),
+  problem: z.object({
+    id: z.number().int().positive(),
+    platform: z.string(),
+    problemId: z.string(),
+    title: z.string(),
+    status: z.string(),
+    difficulty: z.string().nullable(),
+    tags: z.array(z.object({ id: z.number().int().positive(), name: z.string(), slug: z.string() })),
+    judgeMode: z.enum(['acm', 'oi']),
+    formalCaseCount: z.number().int().nonnegative(),
+    sampleCount: z.number().int().nonnegative(),
+    statementCount: z.number().int().nonnegative(),
+  }),
+  defaultAuthor: z.object({
+    applicantUserId: z.number().int().positive(),
+    applicantName: z.string(),
+    applicantUsername: z.string(),
+    ownerName: z.string().nullable(),
+    ownerUsername: z.string().nullable(),
+    organizationName: z.string().nullable(),
+  }),
+  existingAdmission: PlatformProblemAdmissionSchema.nullable(),
+  blockingChecks: z.array(PlatformProblemAdmissionPrecheckItemSchema),
+  warningChecks: z.array(PlatformProblemAdmissionPrecheckItemSchema),
+});
+export const PlatformProblemProvenanceSchema = z.object({
+  admissionId: z.string(),
+  sourceProblemId: z.number().int().positive(),
+  sourceLibraryScope: z.enum(['personal', 'organization']),
+  organizationName: z.string().nullable(),
+  applicantName: z.string().nullable(),
+  authorName: z.string().nullable(),
+  contributors: z.string().nullable(),
+  organizationCredit: z.string().nullable(),
+  approvedAt: DateTimeWireSchema.nullable(),
 });
 
 export const ReleaseStatusSchema = z.enum(['passed', 'failed', 'pending', 'checking', 'not_applicable', 'evidence_expired']);
@@ -329,6 +436,7 @@ export const ReleaseWorkbenchSchema = z.object({
     platformPublish: ReleasePlatformPublishLayerSchema,
   }),
   releaseQuality: ReleaseQualityPipelineSchema,
+  provenance: PlatformProblemProvenanceSchema.nullable().optional(),
   sections: z.object({
     localReadiness: ReleaseSectionSchema,
     evaluatorVerification: ReleaseEvaluatorSectionSchema,
@@ -338,9 +446,27 @@ export const ReleaseWorkbenchSchema = z.object({
     history: z.array(ReleaseHistoryItemSchema),
   }),
 });
-export const PlatformProblemAdmissionCreateInputSchema = z.object({ sourceProblemId: z.number().int().positive(), requestReason: z.string().trim().max(2000).optional(), evidence: z.unknown().optional() });
+export const PlatformProblemAdmissionPrecheckQuerySchema = z.object({
+  sourceProblemId: z.coerce.number().int().positive(),
+});
+export const PlatformProblemAdmissionCreateInputSchema = z.object({
+  sourceProblemId: z.number().int().positive(),
+  requestReason: z.string().trim().max(2000).optional(),
+  authorName: z.string().trim().max(120).optional(),
+  contributors: z.string().trim().max(500).optional(),
+  organizationCredit: z.string().trim().max(200).optional(),
+  authorizationConfirmed: z.boolean().optional(),
+  evidence: z.unknown().optional(),
+});
 export const PlatformProblemAdmissionRevisionInputSchema = z.object({ expectedRevision: z.number().int().positive() });
-export const PlatformProblemAdmissionSupplementInputSchema = PlatformProblemAdmissionRevisionInputSchema.extend({ requestReason: z.string().trim().max(2000).optional(), evidence: z.unknown().optional() });
+export const PlatformProblemAdmissionSupplementInputSchema = PlatformProblemAdmissionRevisionInputSchema.extend({
+  requestReason: z.string().trim().max(2000).optional(),
+  authorName: z.string().trim().max(120).optional(),
+  contributors: z.string().trim().max(500).optional(),
+  organizationCredit: z.string().trim().max(200).optional(),
+  authorizationConfirmed: z.boolean().optional(),
+  evidence: z.unknown().optional(),
+});
 export const PlatformProblemAdmissionReviewInputSchema = z.object({ decision: z.enum(['advance', 'request_changes', 'reject']), note: z.string().trim().max(2000).optional(), expectedRevision: z.number().int().positive() });
 export const PlatformProblemAdmissionListQuerySchema = PaginationQuerySchema.extend({
   status: PlatformProblemAdmissionStatusSchema.optional(),
@@ -1739,6 +1865,7 @@ export const ProblemContracts = {
     key: "problem.platform-qualification.verify", method: "POST", scope: "platform",
     body: PlatformProblemQualificationInputSchema, data: PlatformProblemQualificationSchema,
   }),
+  precheckPlatformAdmission: defineApiEndpoint({ key: 'problem.platform-admission.precheck', method: 'GET', scope: 'context', query: PlatformProblemAdmissionPrecheckQuerySchema, data: PlatformProblemAdmissionPrecheckSchema }),
   createPlatformAdmission: defineApiEndpoint({ key: 'problem.platform-admission.create', method: 'POST', scope: 'context', body: PlatformProblemAdmissionCreateInputSchema, data: PlatformProblemAdmissionSchema }),
   getPlatformAdmission: defineApiEndpoint({ key: 'problem.platform-admission.get', method: 'GET', scope: 'context', data: PlatformProblemAdmissionSchema }),
   submitPlatformAdmission: defineApiEndpoint({ key: 'problem.platform-admission.submit', method: 'POST', scope: 'context', body: PlatformProblemAdmissionSupplementInputSchema, data: PlatformProblemAdmissionSchema }),

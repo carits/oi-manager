@@ -1,5 +1,5 @@
 import {
-  Activity, BookOpen, CircleHelp, ClipboardList, Database, Dumbbell, GraduationCap,
+  Activity, BookOpen, CircleHelp, ClipboardList, Database, Dumbbell, FileCheck2, GraduationCap,
   Home, Library, Link2, ListChecks, PenLine, School, ShieldCheck, Trophy, Users, UsersRound,
   WalletCards, type LucideIcon,
 } from 'lucide-react'
@@ -14,7 +14,7 @@ const labelIcons: Record<string, LucideIcon> = {
   '题库管理': Library, '排名': Activity, '评测记录': BookOpen, 'OJ账号': Link2, '平台绑定': Link2,
   '贡献': Activity, '钱包': WalletCards, '我的组织': School, '家长中心': Users, '贡献审计': ShieldCheck, 'AI Token': WalletCards,
   '私信举报': ShieldCheck, '博客治理': ShieldCheck, '运维上报': Activity, '知识广场': BookOpen, '我的文章': PenLine, '数据市场': Database,
-  '标签与评价': ListChecks,
+  '标签与评价': ListChecks, '收录申请': FileCheck2,
 }
 
 export function hasNavigationIcon(label: string) { return Boolean(labelIcons[label]) }

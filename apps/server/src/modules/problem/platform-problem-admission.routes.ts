@@ -3,7 +3,7 @@ import { ProblemContracts } from '@oi-manager/contracts'
 import { authenticate, type AuthRequest } from '../../middleware/auth'
 import { asyncHandler } from '../../lib/asyncHandler'
 import { parseContractBody, parseContractQuery, sendContractData, sendContractError } from '../../lib/api-contract'
-import { PlatformAdmissionError, approvePlatformAdmission, createPlatformAdmission, getPlatformAdmission, listPlatformAdmissions, qualifyPlatformAdmission, reviewPlatformAdmission, submitPlatformAdmission, withdrawPlatformAdmission } from './platform-problem-admission.service'
+import { PlatformAdmissionError, approvePlatformAdmission, createPlatformAdmission, getPlatformAdmission, listPlatformAdmissions, precheckPlatformAdmission, qualifyPlatformAdmission, reviewPlatformAdmission, submitPlatformAdmission, withdrawPlatformAdmission } from './platform-problem-admission.service'
 
 export const platformProblemAdmissionRouter = Router()
 function endpoint(handler: (req: AuthRequest, res: any) => Promise<unknown>) {
@@ -25,6 +25,10 @@ platformProblemAdmissionRouter.post('/platform-admissions', authenticate, endpoi
 platformProblemAdmissionRouter.get('/platform-admissions', authenticate, endpoint(async (req, res) => {
   const query = parseContractQuery(ProblemContracts.listPlatformAdmissions, req.query)
   sendContractData(res, ProblemContracts.listPlatformAdmissions, await listPlatformAdmissions(req.user!, query))
+}))
+platformProblemAdmissionRouter.get('/platform-admissions/precheck', authenticate, endpoint(async (req, res) => {
+  const query = parseContractQuery(ProblemContracts.precheckPlatformAdmission, req.query)
+  sendContractData(res, ProblemContracts.precheckPlatformAdmission, await precheckPlatformAdmission(req.user!, query.sourceProblemId))
 }))
 platformProblemAdmissionRouter.get('/platform-admissions/:id', authenticate, endpoint(async (req, res) => {
   sendContractData(res, ProblemContracts.getPlatformAdmission, await getPlatformAdmission(req.user!, id(req)))

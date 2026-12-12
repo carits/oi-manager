@@ -294,8 +294,25 @@ export async function getProblemReleaseWorkbench(user: JwtPayload, problemId: nu
   // 3. 发布前质量检查（6 步流水线）与平台题库发布门禁
   const releaseQuality = await getProblemReleaseQualityView(problem.id, basicReadiness.basicReady, judgeMode)
   const releaseQualityPassed = releaseQuality.status === 'passed' && !releaseQuality.stale
-  const admission = admissions[0] ? await import('./platform-problem-admission.service').then(module => module.getPlatformAdmission(user, admissions[0].id)) : null
-  const admissionApplicable = problem.libraryScope !== 'personal'
+  const admission = admissions[0]
+    ? await import('./platform-problem-admission.service')
+      .then(module => module.getPlatformAdmission(user, admissions[0].id))
+      .catch(() => null)
+    : null
+  const admissionApplicable = true
+  const provenance = problem.libraryScope === 'platform' && admission && admission.status === 'APPROVED' && admission.approvedProblemId === problem.id
+    ? {
+      admissionId: admission.id,
+      sourceProblemId: admission.sourceProblemId,
+      sourceLibraryScope: admission.sourceLibraryScope ?? 'organization',
+      organizationName: admission.organization?.name ?? null,
+      applicantName: admission.applicant?.realName || admission.applicant?.username || null,
+      authorName: admission.authorDeclaration?.authorName ?? null,
+      contributors: admission.authorDeclaration?.contributors ?? null,
+      organizationCredit: admission.authorDeclaration?.organizationCredit ?? null,
+      approvedAt: admission.reviewedAt ?? admission.updatedAt,
+    }
+    : null
   const qualificationSnapshotMatches = Boolean(qualification?.snapshot && qualificationDependenciesMatch((qualification.snapshot as any).dependencies || null, dependencies))
   const qualificationStatus = qualification && qualification.status === 'qualified' && !qualificationSnapshotMatches ? 'stale' : qualification?.status || null
   const qualificationDto = qualification ? { id: qualification.id, problemId: qualification.problemId, revision: qualification.revision, status: qualificationStatus || qualification.status, snapshot: qualification.snapshot as Record<string, unknown>, checks: qualification.checks as Array<{ code: string; passed: boolean; message: string }>, reviewedById: qualification.reviewedById, reviewedAt: qualification.reviewedAt, expiresAt: qualification.expiresAt, createdAt: qualification.createdAt, updatedAt: qualification.updatedAt } : null
@@ -405,6 +422,7 @@ export async function getProblemReleaseWorkbench(user: JwtPayload, problemId: nu
       platformPublish: platformPublishLayer,
     },
     releaseQuality,
+    provenance,
     sections: { localReadiness: localSection, evaluatorVerification: evaluatorSection, dataQualityHack: dataSection, admission: admissionSection, publication, history },
   }
 }

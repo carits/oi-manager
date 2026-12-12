@@ -560,6 +560,9 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
             source={{ label: '来源', value: `${sourcePlatform === 'carits' ? 'Carits' : ojPlatformDisplayName(problem.platform)} ${problem.problemId}`, href: sourceHref, external: sourcePlatform !== 'carits' }}
             metadata={metadata}
             actions={canModify() && <div className={unifiedStyles.u11}>
+              {problem.libraryScope && problem.libraryScope !== 'platform' && (
+                <Button variant="outline" onClick={() => router.push(problemManagementHref(pathPrefix, problemId, { section: 'publish', returnTo: pathname }))}>申请平台收录</Button>
+              )}
               <Button variant="primary" title="修改标题、来源、题面、题解、附件和评测设置" onClick={() => router.push(problemManagementHref(pathPrefix, problemId, { returnTo: pathname }))}>编辑题目</Button>
             </div>}
           />

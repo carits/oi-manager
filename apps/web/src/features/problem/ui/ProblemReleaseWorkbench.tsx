@@ -23,6 +23,7 @@ import {
   runProblemReleaseQualityCheck,
 } from '../api/problemJudgeSettingsApi'
 import { getPublishStatusPresentation, getVisibilityPresentation } from '../model/problemVisibilityPresentation'
+import { PlatformAdmissionDialog, platformAdmissionStatusPresentation } from './PlatformAdmissionDialog'
 import styles from './ProblemReleaseWorkbench.module.css'
 
 type Workbench = EndpointData<typeof ProblemContracts.getReleaseWorkbench>
@@ -173,6 +174,7 @@ export function ProblemReleaseWorkbench({
   const [selectedOrgId, setSelectedOrgId] = useState('')
   const [grantNote, setGrantNote] = useState('')
   const [grantBusy, setGrantBusy] = useState(false)
+  const [admissionModalMode, setAdmissionModalMode] = useState<'apply' | 'resubmit' | 'detail' | null>(null)
   const qualityRef = useRef<HTMLElement | null>(null)
 
   const load = useCallback(async (silent = false) => {
@@ -665,15 +667,15 @@ export function ProblemReleaseWorkbench({
                 ? '数据或程序已更新，请重新通过上方「发布前质量检查」后再发布'
                 : '请先通过上方「发布前质量检查」后再发布'
             : null
-          if (!publishNotice && !layers.platformPublish.admissionId && !canPublish) return null
+          if (!publishNotice && !(isPlatform && layers.platformPublish.admissionId) && !canPublish) return null
           return (
             <div className={styles.layerFooter}>
-              {(publishNotice || layers.platformPublish.admissionId) && (
+              {(publishNotice || (isPlatform && layers.platformPublish.admissionId)) && (
                 <div className={styles.publishMeta}>
                   {publishNotice && <span>{publishNotice}</span>}
-                  {layers.platformPublish.admissionId && (
+                  {isPlatform && layers.platformPublish.admissionId && (
                     <Link className={styles.rowActionLink} href={`/platform-admin/platform-admissions?admission=${encodeURIComponent(layers.platformPublish.admissionId)}`}>
-                      <span>打开平台收录中心</span>
+                      <span>查看收录申请</span>
                       <ChevronRight size={14} aria-hidden="true" />
                     </Link>
                   )}
@@ -709,6 +711,123 @@ export function ProblemReleaseWorkbench({
           )
         })()}
       </section>
+
+      {!isPlatform && (() => {
+        const admission = data.sections.admission.admission
+        const admissionStatus = admission?.status || 'NOT_APPLIED'
+        const admissionBadge = platformAdmissionStatusPresentation(admissionStatus)
+        const isActive = ['SUBMITTED', 'REVIEWING', 'QUALIFYING'].includes(admissionStatus)
+        const isNeedsWork = admissionStatus === 'NEEDS_WORK'
+        const isApproved = admissionStatus === 'APPROVED'
+        const canReapply = admissionStatus === 'REJECTED' || admissionStatus === 'WITHDRAWN'
+        return (
+          <section className={styles.layerCard} aria-label="平台题库收录">
+            <header className={styles.layerHeader}>
+              <div>
+                <h3>平台题库收录</h3>
+                <p>
+                  {isApproved
+                    ? '本题已复制收录为独立平台题目，原题目可继续在当前题库独立维护。'
+                    : isNeedsWork
+                      ? `审核退回：${admission?.reviewNote || '请按意见补充后重新提交。'}`
+                      : admissionStatus === 'REJECTED'
+                        ? `未通过原因：${admission?.reviewNote || '本次收录申请未通过，可修改后重新申请。'}`
+                        : isActive
+                          ? '收录申请正在平台审核流程中，审核通过后将独立复制收录至平台题库。'
+                          : '将这道题提交至平台题库审核。审核通过后将作为独立平台题目收录，原题目不受影响。'}
+                </p>
+              </div>
+              <StatusBadge variant={admissionBadge.variant}>{admissionBadge.label}</StatusBadge>
+            </header>
+
+            <div className={styles.layerFooter}>
+              <div className={styles.publishMeta}>
+                {isApproved && admission?.approvedProblem && (
+                  <span>
+                    平台题目：{admission.approvedProblem.platform} {admission.approvedProblem.problemId}（{admission.approvedProblem.visibility === 'public' ? '公开题库' : '仅授权使用'}）
+                  </span>
+                )}
+              </div>
+              <div className={styles.publishActions}>
+                {!admission && (
+                  <Button type="button" variant="primary" size="sm" onClick={() => setAdmissionModalMode('apply')}>
+                    申请收录至平台题库
+                  </Button>
+                )}
+                {isNeedsWork && (
+                  <>
+                    <Button type="button" variant="outline" size="sm" onClick={() => setAdmissionModalMode('detail')}>
+                      查看申请
+                    </Button>
+                    <Button type="button" variant="primary" size="sm" onClick={() => setAdmissionModalMode('resubmit')}>
+                      修改并重新提交
+                    </Button>
+                  </>
+                )}
+                {isActive && (
+                  <Button type="button" variant="outline" size="sm" onClick={() => setAdmissionModalMode('detail')}>
+                    查看申请
+                  </Button>
+                )}
+                {isApproved && (
+                  <Button type="button" variant="outline" size="sm" onClick={() => setAdmissionModalMode('detail')}>
+                    查看收录记录
+                  </Button>
+                )}
+                {canReapply && (
+                  <>
+                    <Button type="button" variant="outline" size="sm" onClick={() => setAdmissionModalMode('detail')}>
+                      查看原因
+                    </Button>
+                    <Button type="button" variant="primary" size="sm" onClick={() => setAdmissionModalMode('apply')}>
+                      重新申请
+                    </Button>
+                  </>
+                )}
+              </div>
+            </div>
+          </section>
+        )
+      })()}
+
+      {isPlatform && data.provenance && (
+        <section className={styles.layerCard} aria-label="题目来源追溯">
+          <header className={styles.layerHeader}>
+            <div>
+              <h3>来源追溯</h3>
+              <p>该平台题目通过平台题库收录审核独立复制生成。</p>
+            </div>
+            <Link className={styles.rowActionLink} href={`/platform-admin/platform-admissions?admission=${encodeURIComponent(data.provenance.admissionId)}`}>
+              <span>查看收录申请</span>
+              <ChevronRight size={14} aria-hidden="true" />
+            </Link>
+          </header>
+          <dl className={styles.provenanceGrid}>
+            <div>
+              <dt>来源题库</dt>
+              <dd>{data.provenance.sourceLibraryScope === 'personal' ? '个人题库' : (data.provenance.organizationName ? `组织题库 · ${data.provenance.organizationName}` : '组织题库')}</dd>
+            </div>
+            <div>
+              <dt>原作者</dt>
+              <dd>{data.provenance.authorName || data.provenance.applicantName || '-'}</dd>
+            </div>
+            {data.provenance.contributors && (
+              <div>
+                <dt>贡献者</dt>
+                <dd>{data.provenance.contributors}</dd>
+              </div>
+            )}
+            <div>
+              <dt>申请人</dt>
+              <dd>{data.provenance.applicantName || '-'}</dd>
+            </div>
+            <div>
+              <dt>收录时间</dt>
+              <dd>{data.provenance.approvedAt ? new Date(data.provenance.approvedAt).toLocaleString('zh-CN') : '-'}</dd>
+            </div>
+          </dl>
+        </section>
+      )}
 
       {isPlatform && (
         <section className={styles.layerCard} aria-label="可见范围">
@@ -839,6 +958,18 @@ export function ProblemReleaseWorkbench({
         }
         confirmText={pendingVisibilityTarget === 'public' ? '确认公开' : '确认设为仅授权使用'}
       />
+
+      {!isPlatform && (
+        <PlatformAdmissionDialog
+          isOpen={admissionModalMode !== null}
+          mode={admissionModalMode || 'apply'}
+          problemId={problemId}
+          admissionId={data.sections.admission.admission?.id ?? null}
+          hrefPrefix={hrefPrefix}
+          onClose={() => setAdmissionModalMode(null)}
+          onCompleted={() => void load(true)}
+        />
+      )}
     </div>
   )
 }

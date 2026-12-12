@@ -9,6 +9,7 @@ import type { JwtPayload } from '@oi-manager/shared'
 import yaml from 'js-yaml'
 import { isPortableReplicatedProblemConfig, isSafeDatasetLogicalName } from '@carits/oi-manager-judge-protocol'
 import { prisma } from '../../prisma'
+import { isPlatformManager } from './problem.access'
 import { copySchoolProblemToPlatform } from './problem.copy'
 import { captureQualificationDependencies } from './problem-platform-identity'
 import { hashQualityEvidence } from './problem.quality-hash'
@@ -61,7 +62,18 @@ export async function portableFrozenConfig(problemId: number, text: string, dire
 /** 只冻结维护者有权提交的这道题；此后准备候选不再读源题最新配置/程序。 */
 export async function freezeAdmissionAssets(problemId: number): Promise<AdmissionAssets> {
   const before = await captureQualificationDependencies(problemId)
-  const source = await prisma.problem.findUniqueOrThrow({ where: { id: problemId }, include: { ProblemStatement: true, ProblemAttachment: true, TestdataFile: true } })
+  const source = await prisma.problem.findUniqueOrThrow({
+    where: { id: problemId },
+    include: {
+      ProblemStatement: true,
+      ProblemAttachment: true,
+      TestdataFile: true,
+      TagAssignments: {
+        where: { solutionVersionId: null, problemListEntryId: null, trainingRoundId: null, status: { not: 'REJECTED' } },
+        include: { Tag: { select: { id: true, name: true, code: true } } },
+      },
+    },
+  })
   const rows = await prisma.problemTestSetSlot.findMany({ where: { problemId }, orderBy: { slot: 'asc' } })
   const slots: FrozenSlot[] = []
   const logicalNames = new Map<number, string>()
@@ -208,7 +220,23 @@ export async function prepareAdmissionCandidate(user: JwtPayload, admissionId: s
         }
         waitingPrograms = true
       } else if (current.lifecycleStatus === 'verified' && version.primary) {
-        if (current.Reviews.some(review => review.status === 'approved') || version.Program.kind === 'validator') {
+        let canActivate = current.Reviews.some(review => review.status === 'approved') || version.Program.kind === 'validator'
+        if (!canActivate && isPlatformManager(user.accountRole)) {
+          await prisma.problemJudgeProgramReview.create({
+            data: {
+              problemId: targetId,
+              programId: mapped.programId,
+              versionId: mapped.versionId,
+              requestedBy: user.userId,
+              reviewerId: user.userId,
+              status: 'approved',
+              reviewNote: '平台题库收录审核自动复核通过',
+              reviewedAt: new Date(),
+            },
+          })
+          canActivate = true
+        }
+        if (canActivate) {
           await updateJudgeProgram({ user, problemId: targetKey, programId: String(mapped.programId), currentVersionId: String(mapped.versionId) })
         } else waitingPrograms = true
       } else if (!['verified', 'active'].includes(current.lifecycleStatus)) waitingPrograms = true

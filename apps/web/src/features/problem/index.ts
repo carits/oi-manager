@@ -15,5 +15,15 @@ export const PlatformProblemManagementPage = dynamic(() =>
 export { listProblemLists } from './api/problemListApi'
 
 export { listProblems } from './api/platformProblemAdminApi'
-export { getPlatformAdmission, approvePlatformAdmission, createPlatformAdmission, listPlatformAdmissions, qualifyPlatformAdmission, reviewPlatformAdmission } from './api/platformProblemAdminApi'
+export {
+  getPlatformAdmission,
+  precheckPlatformAdmission,
+  approvePlatformAdmission,
+  createPlatformAdmission,
+  listPlatformAdmissions,
+  qualifyPlatformAdmission,
+  reviewPlatformAdmission,
+  submitPlatformAdmission,
+  withdrawPlatformAdmission,
+} from './api/platformProblemAdminApi'
 export { listProblemTestSetSlots } from './api/problemJudgeSettingsApi'
