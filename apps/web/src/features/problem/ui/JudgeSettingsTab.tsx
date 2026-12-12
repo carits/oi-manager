@@ -122,15 +122,28 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
     if (managementSection === 'testdata' && dataView === 'files' && judgeMode === 'acm') setTestdataVisited(true)
     if (managementSection === 'contributions') setHackVisited(true)
   }, [managementSection, judgeMode, dataView])
+  const lastScrolledFocusRef = useRef<string | null>(null)
   useEffect(() => {
     const root = managementRoot.current
-    if (!active || loading || !focus || !root) return
+    if (!active || !focus) {
+      lastScrolledFocusRef.current = null
+      return
+    }
+    if (loading || !root) return
+    // 分区顶部锚点默认已在视口上方，切换标签或进入分区时不强制滚屏，避免把顶部标题与分区栏滚出视野
+    if (['programs', 'configuration', 'groups', 'import'].includes(focus)) {
+      lastScrolledFocusRef.current = `${managementSection || ''}:${focus}`
+      return
+    }
+    const focusKey = `${managementSection || ''}:${focus}`
+    if (lastScrolledFocusRef.current === focusKey) return
     let frame = 0, observer: MutationObserver | undefined
     const locate = () => {
       const target = Array.from(root.querySelectorAll<HTMLElement>('[data-management-focus]')).find(item => item.dataset.managementFocus === focus && item.getClientRects().length > 0)
       if (!target) return
       observer?.disconnect()
-      frame = requestAnimationFrame(() => target.scrollIntoView({ block: 'start', behavior: 'auto' }))
+      lastScrolledFocusRef.current = focusKey
+      frame = requestAnimationFrame(() => target.scrollIntoView({ block: 'nearest', behavior: 'auto' }))
     }
     observer = new MutationObserver(locate)
     observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] })
@@ -806,7 +819,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
 
       </div>
       {managementSection === 'testdata' && <nav aria-label="测试数据分区" className={unifiedStyles.dataViews}>
-        {([['files', '数据与样例', undefined], ['generation', '生成与检查', 'generate']] as const).map(([view, title, target]) =>
+        {([['files', '数据与样例', undefined], ['generation', '生成与检查', 'programs']] as const).map(([view, title, target]) =>
           <Button key={view} variant={dataView === view ? 'secondary' : 'ghost'} aria-current={dataView === view ? 'page' : undefined} onClick={() => onDataFocus?.(target)}>{title}</Button>
         )}
       </nav>}

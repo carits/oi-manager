@@ -521,11 +521,22 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
   }
 
 
+  const lastScrolledFocusRef = useRef<string | null>(null)
   useEffect(() => {
-    if (loading || !location.focus) return
+    if (!location.focus) {
+      lastScrolledFocusRef.current = null
+      return
+    }
+    if (loading || location.focus === 'identity') return
+    const focusKey = `${activeTab}:${location.focus}`
+    if (lastScrolledFocusRef.current === focusKey) return
     const frame = window.requestAnimationFrame(() => {
       const element = document.getElementById(`problem-manage-${location.focus}`)
-      if (element && !element.closest('[hidden]')) { element.scrollIntoView({ block: 'nearest' }); element.focus({ preventScroll: true }) }
+      if (element && !element.closest('[hidden]')) {
+        lastScrolledFocusRef.current = focusKey
+        element.scrollIntoView({ block: 'nearest' })
+        element.focus({ preventScroll: true })
+      }
     })
     return () => window.cancelAnimationFrame(frame)
   }, [loading, activeTab, location.focus])
