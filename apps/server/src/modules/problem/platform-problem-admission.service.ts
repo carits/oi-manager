@@ -524,30 +524,10 @@ export async function listPlatformAdmissions(user: JwtPayload, input: { page: nu
   }
 }
 
-function buildAdmissionEvidence(
-  input: {
-    authorName?: string
-    contributors?: string
-    organizationCredit?: string
-    authorizationConfirmed?: boolean
-    evidence?: unknown
-  },
-  fallbackAuthorName: string,
-  fallbackOrgName: string | null,
-  now: Date,
-) {
-  const extra = input.evidence && typeof input.evidence === 'object' && !Array.isArray(input.evidence)
-    ? input.evidence as Record<string, unknown>
-    : {}
+function buildAuthorizationEvidence(now: Date) {
   return {
-    ...extra,
-    authorDeclaration: {
-      authorName: input.authorName?.trim() || fallbackAuthorName,
-      contributors: input.contributors?.trim() || null,
-      organizationCredit: input.organizationCredit?.trim() || fallbackOrgName || null,
-      authorizationConfirmed: true,
-      confirmedAt: now.toISOString(),
-    },
+    authorizationConfirmed: true,
+    confirmedAt: now.toISOString(),
   }
 }
 
@@ -555,20 +535,13 @@ export async function createPlatformAdmission(
   user: JwtPayload,
   input: {
     sourceProblemId: number
-    requestReason?: string
-    authorName?: string
-    contributors?: string
-    organizationCredit?: string
     authorizationConfirmed?: boolean
-    evidence?: unknown
+    requestReason?: string
   },
 ) {
   const sourceProblemId = idOf(input.sourceProblemId)
-  if (input.authorizationConfirmed === false || (input.authorizationConfirmed === undefined && !input.evidence)) {
-    fail(422, 'PLATFORM_ADMISSION_AUTHORIZATION_REQUIRED', '请先确认题目内容、测试数据及程序资产的版权收录授权声明')
-  }
-  if (!input.requestReason?.trim()) {
-    fail(422, 'PLATFORM_ADMISSION_REASON_REQUIRED', '请填写平台收录理由')
+  if (input.authorizationConfirmed !== true) {
+    fail(422, 'PLATFORM_ADMISSION_AUTHORIZATION_REQUIRED', '请先确认题目内容、测试数据、评测程序及相关附件的平台收录授权声明')
   }
 
   const eligibility = await evaluateSourceAdmissionEligibility(user, sourceProblemId)
@@ -585,12 +558,8 @@ export async function createPlatformAdmission(
 
   const source = eligibility.source
   const now = new Date()
-  const evidence = buildAdmissionEvidence(
-    input,
-    eligibility.defaultAuthor.ownerName || eligibility.defaultAuthor.applicantName,
-    eligibility.organizationName,
-    now,
-  )
+  const evidence = buildAuthorizationEvidence(now)
+  const requestReason = input.requestReason?.trim() || null
   const snapshot = {
     sourceProblemId,
     problemUpdatedAt: source.updatedAt.toISOString(),
@@ -627,7 +596,7 @@ export async function createPlatformAdmission(
         organizationId: source.libraryScope === 'personal' ? null : (source.organizationId ?? user.organizationId ?? null),
         status: 'SUBMITTED',
         revision: 1,
-        requestReason: input.requestReason!.trim(),
+        requestReason,
         evidence: evidence as unknown as Prisma.InputJsonValue,
         snapshot: snapshot as unknown as Prisma.InputJsonValue,
         Candidate: { create: { snapshotHash: hashQualityEvidence(assets), frozenSnapshot: assets as unknown as Prisma.InputJsonValue, progress: {} } },
@@ -645,7 +614,7 @@ export async function createPlatformAdmission(
           sourceLibraryScope: eligibility.sourceLibraryScope,
           snapshotHash: created.Candidate!.snapshotHash,
           status: 'SUBMITTED',
-          note: input.requestReason!.trim(),
+          ...(requestReason ? { note: requestReason } : {}),
         },
       },
     })
@@ -666,12 +635,8 @@ export async function submitPlatformAdmission(
   id: string,
   expectedRevision?: number,
   supplement?: {
-    requestReason?: string
-    authorName?: string
-    contributors?: string
-    organizationCredit?: string
     authorizationConfirmed?: boolean
-    evidence?: unknown
+    requestReason?: string
   },
 ) {
   const row = await loadAdmission(id)
@@ -679,10 +644,11 @@ export async function submitPlatformAdmission(
   assertRevision(row, expectedRevision)
   assertStatus(row, ['SUBMITTED', 'NEEDS_WORK'])
 
+  if (supplement?.authorizationConfirmed !== true) {
+    fail(422, 'PLATFORM_ADMISSION_AUTHORIZATION_REQUIRED', '重新提交前请先确认题目收录授权声明')
+  }
+
   if (row.status === 'NEEDS_WORK') {
-    if (supplement?.authorizationConfirmed === false) {
-      fail(422, 'PLATFORM_ADMISSION_AUTHORIZATION_REQUIRED', '重新提交前请确认版权与收录授权声明')
-    }
     const eligibility = await evaluateSourceAdmissionEligibility(user, row.sourceProblemId, { allowResubmitAdmissionId: row.id })
     const failedBlockers = eligibility.blockingChecks.filter(item => !item.passed)
     if (failedBlockers.length > 0) {
@@ -693,21 +659,8 @@ export async function submitPlatformAdmission(
       fail(409, 'PLATFORM_ADMISSION_SOURCE_NOT_FROZEN', '来源数据正在变化或尚不能冻结，请完成数据更新后重新提交')
     }
     const now = new Date()
-    const nextReason = supplement?.requestReason !== undefined ? supplement.requestReason.trim() : (row.requestReason || '')
-    if (!nextReason) fail(422, 'PLATFORM_ADMISSION_REASON_REQUIRED', '请填写平台收录理由')
-    const prevDecl = extractAuthorDeclaration(row.evidence)
-    const nextEvidence = buildAdmissionEvidence(
-      {
-        authorName: supplement?.authorName ?? prevDecl?.authorName ?? undefined,
-        contributors: supplement?.contributors ?? prevDecl?.contributors ?? undefined,
-        organizationCredit: supplement?.organizationCredit ?? prevDecl?.organizationCredit ?? undefined,
-        authorizationConfirmed: true,
-        evidence: supplement?.evidence ?? row.evidence,
-      },
-      eligibility.defaultAuthor.ownerName || eligibility.defaultAuthor.applicantName,
-      eligibility.organizationName,
-      now,
-    )
+    const nextReason = supplement?.requestReason !== undefined ? (supplement.requestReason.trim() || null) : (row.requestReason || null)
+    const nextEvidence = buildAuthorizationEvidence(now)
     const nextSnapshot = {
       sourceProblemId: row.sourceProblemId,
       problemUpdatedAt: eligibility.source.updatedAt.toISOString(),
@@ -745,7 +698,14 @@ export async function submitPlatformAdmission(
           action: 'platform_admission_submitted',
           targetType: 'PlatformProblemAdmission',
           targetId: row.id,
-          metadata: { actorUserId: user.userId, previousRevision: row.revision, previousStatus: row.status, status: 'SUBMITTED', snapshotHash: nextHash, note: nextReason },
+          metadata: {
+            actorUserId: user.userId,
+            previousRevision: row.revision,
+            previousStatus: row.status,
+            status: 'SUBMITTED',
+            snapshotHash: nextHash,
+            ...(nextReason ? { note: nextReason } : {}),
+          },
         },
       })
       return tx.platformProblemAdmission.findUniqueOrThrow({ where: { id: row.id }, include: ADMISSION_INCLUDE })
@@ -753,12 +713,13 @@ export async function submitPlatformAdmission(
     return serialize(result)
   }
 
+  const nextReason = supplement?.requestReason !== undefined ? (supplement.requestReason.trim() || null) : row.requestReason
   const updated = await transition(row, user, 'submitted', {
     status: 'SUBMITTED',
     reviewNote: null,
-    ...(supplement?.requestReason !== undefined ? { requestReason: supplement.requestReason.trim() } : {}),
-    ...(supplement?.evidence !== undefined ? { evidence: supplement.evidence as Prisma.InputJsonValue } : {}),
-  }, supplement?.requestReason?.trim() || null)
+    requestReason: nextReason,
+    evidence: buildAuthorizationEvidence(new Date()) as unknown as Prisma.InputJsonValue,
+  }, nextReason)
   return serialize(updated)
 }
 
@@ -815,7 +776,7 @@ async function runCandidateQualificationStep(user: JwtPayload, row: any, isTrans
   }
 
   const targetQualified = qualityPassed || qualification?.status === 'qualified'
-  const evidenceReady = Boolean(row.requestReason?.trim() || (row.evidence && typeof row.evidence === 'object' && Object.keys(row.evidence as Record<string, unknown>).length))
+  const evidenceReady = Boolean(extractAuthorDeclaration(row.evidence)?.authorizationConfirmed || row.requestReason?.trim() || (row.evidence && typeof row.evidence === 'object' && Object.keys(row.evidence as Record<string, unknown>).length))
   const checks = [
     { code: 'INDEPENDENT_CANDIDATE', passed: Boolean(targetId), message: targetId ? '已创建独立平台题目副本' : '独立平台题目尚未创建' },
     { code: 'ASSETS_DELIVERED', passed: candidate.stage === 'awaiting_target_qualification', message: candidate.stage === 'awaiting_target_qualification' ? '题目内容、程序与测试数据复制完成' : '正在复制与验证测试数据及程序，请稍候' },

@@ -808,19 +808,15 @@ export function ProblemReleaseWorkbench({
               <dd>{data.provenance.sourceLibraryScope === 'personal' ? '个人题库' : (data.provenance.organizationName ? `组织题库 · ${data.provenance.organizationName}` : '组织题库')}</dd>
             </div>
             <div>
-              <dt>原作者</dt>
-              <dd>{data.provenance.authorName || data.provenance.applicantName || '-'}</dd>
-            </div>
-            {data.provenance.contributors && (
-              <div>
-                <dt>贡献者</dt>
-                <dd>{data.provenance.contributors}</dd>
-              </div>
-            )}
-            <div>
               <dt>申请人</dt>
               <dd>{data.provenance.applicantName || '-'}</dd>
             </div>
+            {data.provenance.authorName && (
+              <div>
+                <dt>历史署名</dt>
+                <dd>{data.provenance.authorName}{data.provenance.contributors ? `（${data.provenance.contributors}）` : ''}</dd>
+              </div>
+            )}
             <div>
               <dt>收录时间</dt>
               <dd>{data.provenance.approvedAt ? new Date(data.provenance.approvedAt).toLocaleString('zh-CN') : '-'}</dd>

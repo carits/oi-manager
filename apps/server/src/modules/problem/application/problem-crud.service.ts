@@ -1,4 +1,5 @@
 import { canManageTransferAssets } from '../problem-transfer-candidate'
+import { canApplyForAdmission } from '../platform-problem-admission.service'
 import { Prisma } from '@prisma/client'
 import { assertPlatformPublication, PlatformQualificationError } from '../problem-platform-qualification.service'
 import { invalidateAutomaticProblemTags } from '../problem-tags-freshness'
@@ -618,6 +619,21 @@ export async function getProblemDetail(user: JwtPayload, problemId: string) {
   const { ProblemHackConfig, Owner, TestSetSlots, ...data } = problem
   const practice = data.libraryScope === 'personal' && !sourceArchive
     ? await getProblemDataStatus(user, data.id, 'practice') : null
+  const canApplyAdmission = canApplyForAdmission(user, data)
+  const latestAdmission = canApplyAdmission
+    ? await prisma.platformProblemAdmission.findFirst({
+      where: { sourceProblemId: data.id },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        status: true,
+        revision: true,
+        approvedProblemId: true,
+        reviewNote: true,
+        ApprovedProblem: { select: { id: true, status: true, visibility: true } },
+      },
+    })
+    : null
   const permissions = problemPermissions(user, data, accessOptions)
   const judgeConfig = parseJudgeConfig(data.judgeConfig)
   const hackable = isHackableJudgeConfig(judgeConfig)
@@ -643,6 +659,7 @@ export async function getProblemDetail(user: JwtPayload, problemId: string) {
       ...permissions,
       canView: true,
       canEdit,
+      canApplyAdmission,
       canEditIdentity: !transferAssets && canEdit && await canChangePrimaryIdentity(prisma, problem),
       canSubmit: data.libraryScope === 'personal'
         ? canUseProblem(user, data, accessOptions) && practice?.local.canSubmit === true
@@ -650,6 +667,16 @@ export async function getProblemDetail(user: JwtPayload, problemId: string) {
       canContributePrograms: canEdit,
       canContributeData: canEdit || (data.status === 'published' && canUseProblem(user, data, accessOptions) && (data.dataContributionEnabled || Boolean(ProblemHackConfig?.enabled))),
     },
+    platformAdmission: latestAdmission
+      ? {
+        id: latestAdmission.id,
+        status: latestAdmission.status,
+        revision: latestAdmission.revision,
+        approvedProblemId: latestAdmission.approvedProblemId,
+        approvedProblemPublic: Boolean(latestAdmission.ApprovedProblem && latestAdmission.ApprovedProblem.status === 'published' && latestAdmission.ApprovedProblem.visibility === 'public'),
+        reviewNote: latestAdmission.reviewNote,
+      }
+      : null,
     hack: {
       enabled: Boolean(ProblemHackConfig?.enabled) && hackable,
       acceptedCount: acceptedHackCount,

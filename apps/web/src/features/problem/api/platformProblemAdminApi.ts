@@ -101,28 +101,17 @@ export const precheckPlatformAdmission = (sourceProblemId: number) =>
   )
 
 export const createPlatformAdmission = (
-  input: number | {
+  input: {
     sourceProblemId: number
+    authorizationConfirmed: true
     requestReason?: string
-    authorName?: string
-    contributors?: string
-    organizationCredit?: string
-    authorizationConfirmed?: boolean
   },
-  legacyRequestReason?: string,
-) => {
-  const payload = typeof input === 'number'
-    ? { sourceProblemId: input, ...(legacyRequestReason?.trim() ? { requestReason: legacyRequestReason.trim() } : {}) }
-    : {
-      sourceProblemId: input.sourceProblemId,
-      ...(input.requestReason?.trim() ? { requestReason: input.requestReason.trim() } : {}),
-      ...(input.authorName?.trim() ? { authorName: input.authorName.trim() } : {}),
-      ...(input.contributors?.trim() ? { contributors: input.contributors.trim() } : {}),
-      ...(input.organizationCredit?.trim() ? { organizationCredit: input.organizationCredit.trim() } : {}),
-      ...(input.authorizationConfirmed !== undefined ? { authorizationConfirmed: input.authorizationConfirmed } : {}),
-    }
-  return apiClient.mutateContract(ProblemContracts.createPlatformAdmission, '/api/platform-admissions', payload)
-}
+) =>
+  apiClient.mutateContract(ProblemContracts.createPlatformAdmission, '/api/platform-admissions', {
+    sourceProblemId: input.sourceProblemId,
+    authorizationConfirmed: input.authorizationConfirmed,
+    ...(input.requestReason?.trim() ? { requestReason: input.requestReason.trim() } : {}),
+  })
 
 export const reviewPlatformAdmission = (id: string, body: { decision: 'advance' | 'request_changes' | 'reject'; note?: string; expectedRevision: number }) =>
   apiClient.mutateContract(ProblemContracts.reviewPlatformAdmission, `/api/platform-admissions/${encodeURIComponent(id)}/review`, body)
@@ -143,26 +132,16 @@ export const archivePlatformManagedProblem = (problemId: string) =>
 export const submitPlatformAdmission = (
   id: string,
   expectedRevision: number,
-  input?: string | {
+  input: {
+    authorizationConfirmed: true
     requestReason?: string
-    authorName?: string
-    contributors?: string
-    organizationCredit?: string
-    authorizationConfirmed?: boolean
   },
-) => {
-  const payload = typeof input === 'string'
-    ? { expectedRevision, requestReason: input }
-    : {
-      expectedRevision,
-      ...(input?.requestReason !== undefined ? { requestReason: input.requestReason } : {}),
-      ...(input?.authorName !== undefined ? { authorName: input.authorName } : {}),
-      ...(input?.contributors !== undefined ? { contributors: input.contributors } : {}),
-      ...(input?.organizationCredit !== undefined ? { organizationCredit: input.organizationCredit } : {}),
-      ...(input?.authorizationConfirmed !== undefined ? { authorizationConfirmed: input.authorizationConfirmed } : {}),
-    }
-  return apiClient.mutateContract(ProblemContracts.submitPlatformAdmission, `/api/platform-admissions/${encodeURIComponent(id)}/submit`, payload)
-}
+) =>
+  apiClient.mutateContract(ProblemContracts.submitPlatformAdmission, `/api/platform-admissions/${encodeURIComponent(id)}/submit`, {
+    expectedRevision,
+    authorizationConfirmed: input.authorizationConfirmed,
+    ...(input.requestReason?.trim() ? { requestReason: input.requestReason.trim() } : {}),
+  })
 export const withdrawPlatformAdmission = (id: string, expectedRevision: number) =>
   apiClient.mutateContract(ProblemContracts.withdrawPlatformAdmission, `/api/platform-admissions/${encodeURIComponent(id)}/withdraw`, { expectedRevision })
 

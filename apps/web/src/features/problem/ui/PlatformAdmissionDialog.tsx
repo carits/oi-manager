@@ -6,10 +6,11 @@ import { AlertCircle, CheckCircle2, Info } from 'lucide-react'
 import { type EndpointData, ProblemContracts } from '@oi-manager/contracts'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog, DetailDialog } from '@/components/ui/Dialogs'
-import { Input, Textarea } from '@/components/ui/FormControls'
+import { Input } from '@/components/ui/FormControls'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { useToast } from '@/components/ui/Toast'
 import { publicErrorMessage } from '@/lib/humanErrors'
+import { ojPlatformDisplayName } from '@/lib/oj-platforms'
 import {
   createPlatformAdmission,
   getPlatformAdmission,
@@ -27,14 +28,44 @@ const ADMISSION_STATUS_META: Record<string, { label: string; variant: 'neutral' 
   SUBMITTED: { label: '审核中', variant: 'info' },
   REVIEWING: { label: '审核中', variant: 'info' },
   QUALIFYING: { label: '收录处理中', variant: 'info' },
-  NEEDS_WORK: { label: '等待补充', variant: 'warning' },
+  NEEDS_WORK: { label: '待修改', variant: 'warning' },
   APPROVED: { label: '已收录', variant: 'success' },
-  REJECTED: { label: '未通过', variant: 'error' },
+  REJECTED: { label: '已拒绝', variant: 'error' },
   WITHDRAWN: { label: '已撤回', variant: 'neutral' },
 }
 
 export function platformAdmissionStatusPresentation(status?: string | null) {
   return ADMISSION_STATUS_META[status || 'NOT_APPLIED'] || ADMISSION_STATUS_META.NOT_APPLIED
+}
+
+export function problemDetailAdmissionAction(
+  admission?: { id: string; status: string; approvedProblemId?: number | null; approvedProblemPublic?: boolean } | null,
+): { label: string; mode: 'apply' | 'resubmit' | 'detail' | 'view_platform' } {
+  if (!admission || admission.status === 'NOT_APPLIED') {
+    return { label: '申请平台收录', mode: 'apply' }
+  }
+  if (admission.status === 'SUBMITTED' || admission.status === 'REVIEWING') {
+    return { label: '查看申请', mode: 'detail' }
+  }
+  if (admission.status === 'QUALIFYING') {
+    return { label: '查看进度', mode: 'detail' }
+  }
+  if (admission.status === 'NEEDS_WORK') {
+    return { label: '重新提交', mode: 'resubmit' }
+  }
+  if (admission.status === 'APPROVED') {
+    return {
+      label: '查看平台题目',
+      mode: admission.approvedProblemId && admission.approvedProblemPublic ? 'view_platform' : 'detail',
+    }
+  }
+  return { label: '重新申请', mode: 'apply' }
+}
+
+function sourceDisplayLabel(platform: string, problemId: string) {
+  const normalized = platform.toLowerCase()
+  const label = normalized === 'carits' || normalized === 'local' ? 'Carits' : ojPlatformDisplayName(platform)
+  return `${label} ${problemId}`
 }
 
 export function PlatformAdmissionDialog({
@@ -60,10 +91,6 @@ export function PlatformAdmissionDialog({
   const [loadError, setLoadError] = useState('')
   const [precheck, setPrecheck] = useState<PrecheckData | null>(null)
   const [detail, setDetail] = useState<AdmissionDetail | null>(null)
-  const [authorName, setAuthorName] = useState('')
-  const [contributors, setContributors] = useState('')
-  const [organizationCredit, setOrganizationCredit] = useState('')
-  const [requestReason, setRequestReason] = useState('')
   const [authorizationConfirmed, setAuthorizationConfirmed] = useState(false)
   const [withdrawConfirmOpen, setWithdrawConfirmOpen] = useState(false)
 
@@ -86,11 +113,6 @@ export function PlatformAdmissionDialog({
       ])
       setPrecheck(precheckData)
       setDetail(existingDetail)
-      const prevDecl = existingDetail?.authorDeclaration
-      setAuthorName(prevDecl?.authorName || precheckData.defaultAuthor.ownerName || precheckData.defaultAuthor.applicantName)
-      setContributors(prevDecl?.contributors || '')
-      setOrganizationCredit(prevDecl?.organizationCredit || precheckData.organizationName || '')
-      setRequestReason(existingDetail?.requestReason || '')
       setAuthorizationConfirmed(false)
     } catch (cause) {
       setLoadError(publicErrorMessage(cause, '加载平台收录信息失败'))
@@ -106,26 +128,15 @@ export function PlatformAdmissionDialog({
 
   const handleSubmit = async () => {
     if (submitting || !precheck) return
-    if (!requestReason.trim()) {
-      toast.error('请填写收录说明')
-      return
-    }
     if (!authorizationConfirmed) {
-      toast.error('请先勾选确认版权与收录授权声明')
+      toast.error('请先勾选确认授权声明')
       return
     }
     setSubmitting(true)
     try {
-      const payload = {
-        requestReason: requestReason.trim(),
-        authorName: authorName.trim() || undefined,
-        contributors: contributors.trim() || undefined,
-        organizationCredit: organizationCredit.trim() || undefined,
-        authorizationConfirmed: true,
-      }
       const result = mode === 'resubmit' && detail
-        ? await submitPlatformAdmission(detail.id, detail.revision, payload)
-        : await createPlatformAdmission({ sourceProblemId: Number(problemId), ...payload })
+        ? await submitPlatformAdmission(detail.id, detail.revision, { authorizationConfirmed: true })
+        : await createPlatformAdmission({ sourceProblemId: Number(problemId), authorizationConfirmed: true })
       if (!result.ok) {
         toast.error(result.error.userMessage || '提交平台收录申请失败')
         await load()
@@ -162,19 +173,16 @@ export function PlatformAdmissionDialog({
   }
 
   const isApplyForm = mode === 'apply' || mode === 'resubmit'
-  const effectiveCanSubmit = Boolean(
-    precheck
-    && (mode === 'resubmit'
-      ? precheck.blockingChecks.filter(item => item.code !== 'ACTIVE_ADMISSION_EXISTS').every(item => item.passed)
-      : precheck.canApply)
-    && requestReason.trim()
-    && authorizationConfirmed,
-  )
+  const visibleBlockingChecks = precheck
+    ? precheck.blockingChecks.filter(item => !(mode === 'resubmit' && item.code === 'ACTIVE_ADMISSION_EXISTS'))
+    : []
+  const allBlockingPassed = visibleBlockingChecks.length > 0 && visibleBlockingChecks.every(item => item.passed)
+  const effectiveCanSubmit = Boolean(precheck && allBlockingPassed && authorizationConfirmed)
 
   const modalTitle = mode === 'detail'
-    ? '平台题库收录申请详情'
+    ? '平台题库收录申请'
     : mode === 'resubmit'
-      ? '修改并重新提交收录申请'
+      ? '重新提交平台收录申请'
       : '申请收录至平台题库'
 
   const statusMeta = platformAdmissionStatusPresentation(detail?.status)
@@ -186,10 +194,10 @@ export function PlatformAdmissionDialog({
         isOpen={isOpen}
         onClose={() => { if (!submitting) onClose() }}
         title={modalTitle}
-        size="lg"
+        size="md"
       >
         <div className={styles.body}>
-          {loading && <div role="status">正在加载收录信息…</div>}
+          {loading && <div role="status">正在检查题目收录资格…</div>}
           {!loading && loadError && (
             <div className={styles.errorBox} role="alert">
               {loadError}
@@ -204,7 +212,7 @@ export function PlatformAdmissionDialog({
                 </div>
               )}
 
-              <section className={styles.section} aria-label="题目基本信息">
+              <section className={styles.section} aria-label="题目信息">
                 <h4 className={styles.sectionTitle}>题目信息</h4>
                 <div className={styles.summaryGrid}>
                   <div className={styles.summaryItem}>
@@ -212,26 +220,35 @@ export function PlatformAdmissionDialog({
                     <span className={styles.summaryValue}>{precheck.problem.title}</span>
                   </div>
                   <div className={styles.summaryItem}>
-                    <span className={styles.summaryLabel}>来源题库</span>
+                    <span className={styles.summaryLabel}>题目来源</span>
+                    <span className={styles.summaryValue}>{sourceDisplayLabel(precheck.problem.platform, precheck.problem.problemId)}</span>
+                  </div>
+                  <div className={styles.summaryItem}>
+                    <span className={styles.summaryLabel}>所属题库</span>
                     <span className={styles.summaryValue}>
-                      {precheck.sourceLibraryScope === 'personal' ? '个人题库' : (precheck.organizationName ? `组织题库 · ${precheck.organizationName}` : '组织题库')}
+                      {precheck.sourceLibraryScope === 'personal' ? '个人题库' : (precheck.organizationName || '组织题库')}
                     </span>
                   </div>
                   <div className={styles.summaryItem}>
-                    <span className={styles.summaryLabel}>测试数据与赛制</span>
-                    <span className={styles.summaryValue}>
-                      {precheck.problem.judgeMode.toUpperCase()} · {precheck.problem.formalCaseCount} 组正式数据
-                    </span>
+                    <span className={styles.summaryLabel}>创建者</span>
+                    <span className={styles.summaryValue}>{precheck.defaultAuthor.ownerName || precheck.defaultAuthor.applicantName}</span>
                   </div>
                 </div>
               </section>
 
-              <section className={styles.section} aria-label="收录资格预检">
-                <h4 className={styles.sectionTitle}>收录资格预检</h4>
-                <ul className={styles.checkList}>
-                  {precheck.blockingChecks
-                    .filter(item => !(mode === 'resubmit' && item.code === 'ACTIVE_ADMISSION_EXISTS'))
-                    .map(item => (
+              <section className={styles.section} aria-label="收录资格">
+                <h4 className={styles.sectionTitle}>收录资格</h4>
+                {allBlockingPassed ? (
+                  <div className={styles.passedBox}>
+                    <CheckCircle2 size={18} className={styles.iconPassed} aria-hidden="true" />
+                    <div>
+                      <div className={styles.passedTitle}>系统检查已通过</div>
+                      <div className={styles.passedDesc}>题目配置、测试数据及评测程序符合申请条件。</div>
+                    </div>
+                  </div>
+                ) : (
+                  <ul className={styles.checkList}>
+                    {visibleBlockingChecks.map(item => (
                       <li key={item.code} className={styles.checkItem} data-state={item.passed ? 'passed' : 'failed'}>
                         <div className={styles.checkLead}>
                           {item.passed
@@ -253,78 +270,24 @@ export function PlatformAdmissionDialog({
                         )}
                       </li>
                     ))}
-                  {precheck.warningChecks.filter(item => !item.passed || item.code === 'LOCAL_ID_AUTO_ALLOCATE').map(item => (
-                    <li key={item.code} className={styles.checkItem} data-state="warning">
+                  </ul>
+                )}
+                {precheck.willAllocatePlatformId && (
+                  <ul className={styles.checkList}>
+                    <li className={styles.checkItem} data-state="warning">
                       <div className={styles.checkLead}>
                         <Info size={16} className={styles.iconWarning} aria-hidden="true" />
                         <div className={styles.checkText}>
-                          <span className={styles.checkLabel}>{item.label}（提醒项）</span>
-                          <span className={styles.checkMessage}>{item.message}</span>
+                          <span className={styles.checkMessage}>平台题库已有相同题号，审核通过后将自动分配新的平台题号。</span>
                         </div>
                       </div>
-                      {!item.passed && item.actionHref && (
-                        <Link
-                          className={styles.actionLink}
-                          href={item.actionHref.replace(/^\/problems\//, `${hrefPrefix}/problems/`)}
-                          onClick={onClose}
-                        >
-                          去补充
-                        </Link>
-                      )}
                     </li>
-                  ))}
-                </ul>
+                  </ul>
+                )}
               </section>
 
-              <section className={styles.section} aria-label="作者与贡献信息">
-                <h4 className={styles.sectionTitle}>作者与贡献信息</h4>
-                <div className={styles.formGrid}>
-                  <label className={styles.field}>
-                    原作者署名
-                    <Input
-                      value={authorName}
-                      onChange={event => setAuthorName(event.target.value)}
-                      maxLength={120}
-                      placeholder="填写原作者名称或账号"
-                    />
-                  </label>
-                  <label className={styles.field}>
-                    贡献者（可选）
-                    <Input
-                      value={contributors}
-                      onChange={event => setContributors(event.target.value)}
-                      maxLength={500}
-                      placeholder="如有数据或标程贡献者可一并注明"
-                    />
-                  </label>
-                  {precheck.sourceLibraryScope === 'organization' && (
-                    <label className={`${styles.field} ${styles.fieldFull}`}>
-                      组织署名
-                      <Input
-                        value={organizationCredit}
-                        onChange={event => setOrganizationCredit(event.target.value)}
-                        maxLength={200}
-                        placeholder="填写所属学校或组织名称"
-                      />
-                    </label>
-                  )}
-                </div>
-              </section>
-
-              <section className={styles.section} aria-label="收录说明">
-                <label className={styles.field}>
-                  收录说明 *
-                  <Textarea
-                    rows={4}
-                    maxLength={2000}
-                    value={requestReason}
-                    onChange={event => setRequestReason(event.target.value)}
-                    placeholder="简述题目来源、考查知识点与收录价值"
-                  />
-                </label>
-              </section>
-
-              <section className={styles.section} aria-label="版权与收录授权声明">
+              <section className={styles.section} aria-label="授权确认">
+                <h4 className={styles.sectionTitle}>授权确认</h4>
                 <label className={styles.checkboxRow}>
                   <Input
                     type="checkbox"
@@ -333,9 +296,7 @@ export function PlatformAdmissionDialog({
                     onChange={event => setAuthorizationConfirmed(event.target.checked)}
                   />
                   <span>
-                    {precheck.sourceLibraryScope === 'organization'
-                      ? '我确认已获得组织内部授权，有权提交本题题面、测试数据、评测程序及相关附件，同意平台按收录规则独立复制维护，并保留作者与组织署名。审核通过后原题目保持不变，平台题目默认设为仅授权使用。'
-                      : '我确认拥有本题题面、测试数据、评测程序及相关附件的合法授权，同意平台按收录规则独立复制维护，并保留原作者署名。审核通过后原题目保持不变，平台题目默认设为仅授权使用。'}
+                    我确认本人或所属组织有权提交本题，并已取得题面、测试数据、评测程序及相关附件用于平台收录的必要授权。同意平台独立复制和维护，原题保持不变。
                   </span>
                 </label>
               </section>
@@ -363,32 +324,26 @@ export function PlatformAdmissionDialog({
                   <dd><StatusBadge variant={statusMeta.variant}>{statusMeta.label}</StatusBadge></dd>
                 </div>
                 <div className={styles.detailMetaRow}>
-                  <dt>来源题库</dt>
+                  <dt>所属题库</dt>
                   <dd>
                     {detail.sourceLibraryScope === 'personal'
                       ? '个人题库'
-                      : detail.organization?.name ? `组织题库 · ${detail.organization.name}` : '组织题库'}
+                      : (detail.organization?.name || '组织题库')}
                   </dd>
                 </div>
                 <div className={styles.detailMetaRow}>
-                  <dt>作者署名</dt>
-                  <dd>{detail.authorDeclaration?.authorName || detail.applicant?.username || '-'}</dd>
+                  <dt>申请人</dt>
+                  <dd>{detail.applicant?.username || '-'}</dd>
                 </div>
                 <div className={styles.detailMetaRow}>
                   <dt>提交时间</dt>
                   <dd>{new Date(detail.createdAt).toLocaleString('zh-CN')}</dd>
                 </div>
-                {detail.authorDeclaration?.contributors && (
-                  <div className={styles.detailMetaRow}>
-                    <dt>贡献者</dt>
-                    <dd>{detail.authorDeclaration.contributors}</dd>
-                  </div>
-                )}
                 {detail.approvedProblem && (
                   <div className={styles.detailMetaRow}>
                     <dt>已收录平台题目</dt>
                     <dd>
-                      {detail.approvedProblem.platform} {detail.approvedProblem.problemId}（{detail.approvedProblem.visibility === 'public' ? '公开题库' : '仅授权使用'}）
+                      {sourceDisplayLabel(detail.approvedProblem.platform, detail.approvedProblem.problemId)}（{detail.approvedProblem.visibility === 'public' ? '公开题库' : '仅授权使用'}）
                     </dd>
                   </div>
                 )}
@@ -400,10 +355,12 @@ export function PlatformAdmissionDialog({
                 </div>
               )}
 
-              <section className={styles.section}>
-                <h4 className={styles.sectionTitle}>收录说明</h4>
-                <p className={styles.reasonBox}>{detail.requestReason || '未填写'}</p>
-              </section>
+              {detail.requestReason && (
+                <section className={styles.section}>
+                  <h4 className={styles.sectionTitle}>补充说明</h4>
+                  <p className={styles.reasonBox}>{detail.requestReason}</p>
+                </section>
+              )}
 
               {detail.history && detail.history.length > 0 && (
                 <section className={styles.section}>

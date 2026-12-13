@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { JwtPayload } from '@oi-manager/shared'
 import { ProblemContracts } from '@oi-manager/contracts'
-import { ADMISSION_STATUS_LABELS, canApplyForAdmission } from '../src/modules/problem/platform-problem-admission.service'
+import { ADMISSION_STATUS_LABELS, canApplyForAdmission, createPlatformAdmission } from '../src/modules/problem/platform-problem-admission.service'
 
 const makeUser = (overrides: Partial<JwtPayload>): JwtPayload => ({
   userId: 100,
@@ -15,8 +15,8 @@ const makeUser = (overrides: Partial<JwtPayload>): JwtPayload => ({
   ...overrides,
 })
 
-describe('platform problem admission authorization & contract rules', () => {
-  it('allows only personal owner to apply for personal problem admission', () => {
+describe('platform problem admission MVP rules', () => {
+  it('allows only personal owner (in personal context) to apply for personal problem admission', () => {
     const personalProblem = {
       id: 1,
       libraryScope: 'personal',
@@ -74,19 +74,30 @@ describe('platform problem admission authorization & contract rules', () => {
     expect(canApplyForAdmission(otherOrgTeacher, orgProblem)).toBe(false)
   })
 
-  it('validates create/precheck contracts and exposes Chinese status labels', () => {
-    const precheckQuery = ProblemContracts.precheckPlatformAdmission.query.parse({ sourceProblemId: '150' })
-    expect(precheckQuery.sourceProblemId).toBe(150)
+  it('rejects unconfirmed or forged authorization requests at both contract and service layers', async () => {
+    expect(ProblemContracts.createPlatformAdmission.body.safeParse({ sourceProblemId: 40 }).success).toBe(false)
+    expect(ProblemContracts.createPlatformAdmission.body.safeParse({ sourceProblemId: 40, authorizationConfirmed: false }).success).toBe(false)
+    expect(ProblemContracts.submitPlatformAdmission.body.safeParse({ expectedRevision: 1 }).success).toBe(false)
+    expect(ProblemContracts.submitPlatformAdmission.body.safeParse({ expectedRevision: 1, authorizationConfirmed: false }).success).toBe(false)
 
-    const createBody = ProblemContracts.createPlatformAdmission.body.parse({
-      sourceProblemId: 150,
-      requestReason: '适合入门练习',
-      authorName: '教师 A',
-      contributors: '助教 B',
-      organizationCredit: '示范中学',
+    // Minimal valid MVP payload: no requestReason, no author fields
+    const validCreate = ProblemContracts.createPlatformAdmission.body.parse({
+      sourceProblemId: 40,
       authorizationConfirmed: true,
     })
-    expect(createBody.authorizationConfirmed).toBe(true)
+    expect(validCreate).toEqual({ sourceProblemId: 40, authorizationConfirmed: true })
+
+    // Direct service call without authorizationConfirmed: true must reject with 422 before touching DB
+    const owner = makeUser({ userId: 100, organizationId: null, organizationRole: null })
+    await expect(createPlatformAdmission(owner, { sourceProblemId: 40, authorizationConfirmed: false })).rejects.toMatchObject({
+      statusCode: 422,
+      code: 'PLATFORM_ADMISSION_AUTHORIZATION_REQUIRED',
+    })
+    await expect(createPlatformAdmission(owner, { sourceProblemId: 40 })).rejects.toMatchObject({
+      statusCode: 422,
+      code: 'PLATFORM_ADMISSION_AUTHORIZATION_REQUIRED',
+    })
+
     expect(ADMISSION_STATUS_LABELS.APPROVED).toBe('已收录')
     expect(ADMISSION_STATUS_LABELS.NEEDS_WORK).toBe('待修改')
   })

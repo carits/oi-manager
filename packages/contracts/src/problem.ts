@@ -451,21 +451,13 @@ export const PlatformProblemAdmissionPrecheckQuerySchema = z.object({
 });
 export const PlatformProblemAdmissionCreateInputSchema = z.object({
   sourceProblemId: z.number().int().positive(),
+  authorizationConfirmed: z.literal(true),
   requestReason: z.string().trim().max(2000).optional(),
-  authorName: z.string().trim().max(120).optional(),
-  contributors: z.string().trim().max(500).optional(),
-  organizationCredit: z.string().trim().max(200).optional(),
-  authorizationConfirmed: z.boolean().optional(),
-  evidence: z.unknown().optional(),
 });
 export const PlatformProblemAdmissionRevisionInputSchema = z.object({ expectedRevision: z.number().int().positive() });
 export const PlatformProblemAdmissionSupplementInputSchema = PlatformProblemAdmissionRevisionInputSchema.extend({
+  authorizationConfirmed: z.literal(true),
   requestReason: z.string().trim().max(2000).optional(),
-  authorName: z.string().trim().max(120).optional(),
-  contributors: z.string().trim().max(500).optional(),
-  organizationCredit: z.string().trim().max(200).optional(),
-  authorizationConfirmed: z.boolean().optional(),
-  evidence: z.unknown().optional(),
 });
 export const PlatformProblemAdmissionReviewInputSchema = z.object({ decision: z.enum(['advance', 'request_changes', 'reject']), note: z.string().trim().max(2000).optional(), expectedRevision: z.number().int().positive() });
 export const PlatformProblemAdmissionListQuerySchema = PaginationQuerySchema.extend({

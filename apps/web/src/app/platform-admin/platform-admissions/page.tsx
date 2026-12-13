@@ -363,13 +363,15 @@ export default function PlatformAdmissionsPage() {
                     <dt>申请人</dt>
                     <dd>{detail.applicant?.username || `用户 #${detail.applicantUserId}`}</dd>
                   </div>
-                  <div>
-                    <dt>原作者与贡献者</dt>
-                    <dd>
-                      {detail.authorDeclaration?.authorName || detail.applicant?.username || '-'}
-                      {detail.authorDeclaration?.contributors ? `（贡献者：${detail.authorDeclaration.contributors}）` : ''}
-                    </dd>
-                  </div>
+                  {detail.authorDeclaration?.authorName && (
+                    <div>
+                      <dt>历史署名记录</dt>
+                      <dd>
+                        {detail.authorDeclaration.authorName}
+                        {detail.authorDeclaration.contributors ? `（贡献者：${detail.authorDeclaration.contributors}）` : ''}
+                      </dd>
+                    </div>
+                  )}
                   <div>
                     <dt>难度与测试数据</dt>
                     <dd>
@@ -377,11 +379,11 @@ export default function PlatformAdmissionsPage() {
                     </dd>
                   </div>
                   <div>
-                    <dt>版权授权声明</dt>
+                    <dt>收录授权确认</dt>
                     <dd>
                       {detail.authorDeclaration?.authorizationConfirmed
                         ? `已确认授权（${detail.authorDeclaration.confirmedAt ? new Date(detail.authorDeclaration.confirmedAt).toLocaleString('zh-CN') : '提交时确认'}）`
-                        : '未记录结构化授权声明'}
+                        : '未记录授权确认'}
                     </dd>
                   </div>
                 </dl>
@@ -411,10 +413,12 @@ export default function PlatformAdmissionsPage() {
                   </section>
                 )}
 
-                <section className={styles.detailSection}>
-                  <h4>收录理由</h4>
-                  <p className={styles.reasonPreview}>{detail.requestReason || '未填写收录理由'}</p>
-                </section>
+                {detail.requestReason && (
+                  <section className={styles.detailSection}>
+                    <h4>补充说明</h4>
+                    <p className={styles.reasonPreview}>{detail.requestReason}</p>
+                  </section>
+                )}
 
                 <section className={styles.detailSection}>
                   <h4>题目内容预览（提交时冻结快照）</h4>
