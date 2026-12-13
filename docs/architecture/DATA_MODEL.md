@@ -196,6 +196,7 @@ QualityEvaluationJob 使用 verificationHomeIdentity。它们记录一次执行�
 追加 20261009122500_judge_task_progress_lease 同时增加 Hack 的独立 fencingToken（唯一索引）和 leaseExpiresAt；
 数据槽 baseFencingToken 不承担执行尝试身份。已有运行 Hack 仅回填原 15 分钟恢复边界，不改结果或消费事实。
 每次新领取清空旧 deadline 后，由派发服务在当前 fence/Home/session 下设置不可续长的截止时间。
+追加迁移 20261213233500_hack_attempt_request_id 为 ProblemHackAttempt 增加可空 requestId 与 `(userId, problemId, requestId)` 唯一索引，支持客户端提交幂等重放与未知结果按请求编号查询恢复。
 续租只更新执行租约，不改墙钟上限；该迁移仍只用于隔离演练。
 
 ## 身份与授权
