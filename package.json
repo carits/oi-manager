@@ -113,7 +113,8 @@
     "ui:layout-audit": "node scripts/ui-layout-audit.mjs --strict",
     "deploy:production": "bash scripts/deploy-production.sh",
     "deploy:production:dry-run": "bash scripts/deploy-production.sh --dry-run",
-    "deploy:cleanup:check": "bash scripts/deploy-production.sh --cleanup --dry-run"
+    "deploy:cleanup:check": "bash scripts/deploy-production.sh --cleanup --dry-run",
+    "deploy:restore": "bash scripts/deploy-restore.sh"
   },
   "keywords": [
     "oi",

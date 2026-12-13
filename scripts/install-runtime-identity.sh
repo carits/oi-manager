@@ -10,7 +10,17 @@ MANIFEST="$(realpath "$4")"
 case "$COMPONENT:$INSTANCE" in
   api:3302|api:3303) UNIT="oi-manager-server@$INSTANCE.service";;
   api:legacy) UNIT="oi-manager-server.service";;
-  web:3000) UNIT="oi-manager-web.service";;
+  web:3000|web:3001)
+    if [[ -f /etc/systemd/system/oi-manager-web@.service ]]; then
+      UNIT="oi-manager-web@$INSTANCE.service"
+    elif [[ "$INSTANCE" == 3000 ]]; then
+      UNIT="oi-manager-web.service"
+    else
+      echo "未安装 oi-manager-web@.service，无法启用双槽位实例 $INSTANCE" >&2
+      exit 1
+    fi
+    ;;
+  web:legacy) UNIT="oi-manager-web.service";;
   worker:singleton) UNIT="oi-manager-worker.service";;
   executor:[1-9]*) [[ "$INSTANCE" =~ ^[1-9][0-9]*$ ]] || exit 1; UNIT="oi-manager-executor@$INSTANCE.service";;
   judge:local) UNIT="oi-manager-judge.service";;
@@ -50,7 +60,7 @@ START_ARGS=""
 case "$COMPONENT" in
   api) WORK_DIR="$ROOT/apps/server"; START_ENV="PORT=$INSTANCE API_HOST=127.0.0.1 SKIP_JUDGE_RECOVERY=true DISABLE_BACKGROUND_JOBS=true";;
   worker|executor) WORK_DIR="$ROOT/apps/server";;
-  web) WORK_DIR="$ROOT/apps/web"; START_ARGS="start -H 0.0.0.0 -p 3000";;
+  web) WORK_DIR="$ROOT/apps/web"; WEB_PORT="$INSTANCE"; [[ "$WEB_PORT" == legacy ]] && WEB_PORT=3000; START_ARGS="start -H 127.0.0.1 -p $WEB_PORT";;
   judge) WORK_DIR="$ROOT";;
 esac
 [[ "$ENTRY" =~ ^[a-zA-Z0-9_./-]+$ ]] || { echo "非法入口"; exit 1; }

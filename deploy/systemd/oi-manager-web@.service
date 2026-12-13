@@ -1,0 +1,37 @@
+[Unit]
+Description=OI Manager web server (slot %i)
+Documentation=file:///data/oi-manager/develop/docs/operations/SYSTEMD_DEPLOYMENT.md
+Wants=network-online.target
+After=network-online.target oi-manager-api-router.service
+Wants=oi-manager-api-router.service
+StartLimitIntervalSec=60s
+StartLimitBurst=10
+
+[Service]
+Type=simple
+User=ecs-user
+Group=ecs-user
+WorkingDirectory=/opt/oi-manager/slots/web-%i
+Environment=APP_ENV=development
+Environment=CSP_MODE=off
+Environment=NODE_ENV=production
+Environment=NEXT_DIST_DIR=.next-current
+Environment=HOME=/home/ecs-user
+Environment=RUNTIME_COMPONENT=web
+Environment=RUNTIME_ARTIFACT_ROOT=/opt/oi-manager/slots/web-%i/../..
+Environment=RUNTIME_IDENTITY_FILE=/opt/oi-manager/slots/web-%i/../../.run/runtime-identities/web-%i.json
+ExecStart=/usr/bin/node /opt/oi-manager/slots/web-%i/../../scripts/start-with-runtime-identity.mjs apps/web/node_modules/next/dist/bin/next start -H 127.0.0.1 -p %i
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=45s
+MemoryMax=1024M
+TasksMax=256
+LimitNOFILE=65536
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
+ReadWritePaths=/opt/oi-manager/slots/web-%i/.next-current /opt/oi-manager/slots/web-%i/../../.run
+
+[Install]
+WantedBy=multi-user.target

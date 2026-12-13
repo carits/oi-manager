@@ -15,7 +15,7 @@ if [[ "$(id -u)" -ne 0 ]]; then
   exit 1
 fi
 
-for unit in oi-manager-server.service oi-manager-server@.service oi-manager-api-router.service oi-manager-worker.service oi-manager-executor@.service oi-manager-web.service; do
+for unit in oi-manager-server.service oi-manager-server@.service oi-manager-api-router.service oi-manager-worker.service oi-manager-executor@.service oi-manager-web.service oi-manager-web@.service; do
   test -f "$UNIT_DIR/$unit" || { echo "Missing unit: $UNIT_DIR/$unit" >&2; exit 1; }
   install -o root -g root -m 0644 "$UNIT_DIR/$unit" "/etc/systemd/system/$unit"
 done

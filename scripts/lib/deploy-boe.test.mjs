@@ -118,3 +118,71 @@ test('Judge 数据中继 unit 按发布环境渲染运行身份和 Node 路径',
   assert.match(source, /EnvironmentFile=%s\\n.*OI_MANAGER_SERVER_ENV/);
   assert.match(source, /ExecStart=%s \/opt\/oi-manager\/judge-data-relay\/server\.mjs/);
 });
+
+test('Release 清理默认保留当前活动版本与最近 3 个稳定 Release', () => {
+  const temporary = mkdtempSync(path.join(tmpdir(), 'oi-deploy-cleanup-'));
+  try {
+    const result = bash(`
+      set -e
+      mkdir -p "$TMP/releases/.staging" "$TMP/deployments" "$TMP/slots" "$TMP/systemd"
+      for stamp in 20261210000001 20261211000001 20261212000001 20261213000001 20261214000001; do
+        rel="$TMP/releases/develop-aaa-$stamp"
+        mkdir -p "$rel"
+        printf '{"status":"succeeded","release":"%s","completedAt":"%s"}\n' "$rel" "$stamp" > "$TMP/deployments/$stamp.json"
+      done
+      source scripts/lib/deploy-common.sh
+      source scripts/lib/deploy-cleanup.sh
+      deploy_cleanup_old_artifacts "$TMP/releases/develop-aaa-20261214000001"
+      ls -1 "$TMP/releases" | grep -v '^\\.staging$' | sort
+    `, {
+      TMP: temporary,
+      OI_MANAGER_ROOT: root,
+      OI_MANAGER_RELEASE_ROOT: path.join(temporary, 'releases'),
+      OI_MANAGER_DEPLOYMENTS_DIR: path.join(temporary, 'deployments'),
+      OI_MANAGER_SLOTS_DIR: path.join(temporary, 'slots'),
+      OI_MANAGER_SYSTEMD_DIR: path.join(temporary, 'systemd'),
+      OI_MANAGER_KEEP_RELEASES: '3',
+      DEPLOY_DRY_RUN: 'false',
+    });
+    assert.equal(result.status, 0, result.stderr);
+    const kept = result.stdout.trim().split(/\r?\n/).filter(line => line.startsWith('develop-aaa-'));
+    assert.deepEqual(kept, [
+      'develop-aaa-20261211000001',
+      'develop-aaa-20261212000001',
+      'develop-aaa-20261213000001',
+      'develop-aaa-20261214000001',
+    ]);
+  } finally {
+    rmSync(temporary, { recursive: true, force: true });
+  }
+});
+
+test('蓝绿发布顺序、双槽位 Web、锁内代码同步与人工恢复脚本满足契约', () => {
+  const prod = readFileSync(path.join(root, 'scripts/deploy-production.sh'), 'utf8');
+  const switcher = readFileSync(path.join(root, 'scripts/lib/deploy-switch.sh'), 'utf8');
+  const artifacts = readFileSync(path.join(root, 'scripts/lib/deploy-artifacts.sh'), 'utf8');
+  const restore = readFileSync(path.join(root, 'scripts/deploy-restore.sh'), 'utf8');
+  const workflow = readFileSync(path.join(root, '.github/workflows/deploy-boe.yml'), 'utf8');
+  const identity = readFileSync(path.join(root, 'scripts/install-runtime-identity.sh'), 'utf8');
+
+  // 1. staging 原子晋升
+  assert.match(artifacts, /staging_dir="\$staging_root\/.*"/);
+  assert.match(artifacts, /mv -T -- "\$staging_dir" "\$release"/);
+  // 2. Web 双槽位（3000 / 3001）且先验证双候选再切流
+  assert.match(identity, /web:3000\|web:3001/);
+  assert.match(switcher, /oi-manager-web@\$web_candidate\.service/);
+  const activateBody = switcher.slice(switcher.indexOf('deploy_activate_release_blue_green()'));
+  assert.ok(activateBody.indexOf('deploy_wait_web_readiness') < activateBody.indexOf('deploy_switch_nginx_web_upstream "$web_candidate"'));
+  assert.ok(activateBody.indexOf('deploy_wait_readiness') < activateBody.indexOf('mv -f -- "$api_active_file.next.$$" "$api_active_file"'));
+  // 3. 普通发布默认不无条件重启 Judge
+  assert.match(switcher, /DEPLOY_RESTART_JUDGE:-false/);
+  assert.match(prod, /--sync-commit/);
+  // 4. GitHub Actions 在部署锁内同步代码，且保留最近 3 个稳定 Release
+  assert.ok(workflow.includes('--sync-commit "$TARGET_SHA"'));
+  assert.equal(workflow.includes('git -C "$REPO_DIR" reset --hard'), false);
+  assert.ok(workflow.includes('OI_MANAGER_KEEP_RELEASES=3'));
+  // 5. 人工恢复脚本共用部署锁、支持 --list 和人工确认
+  assert.ok(restore.includes('/run/lock/oi-manager-production-deploy.lock'));
+  assert.ok(restore.includes('deploy_verify_release_integrity'));
+  assert.ok(restore.includes('deploy_activate_release_blue_green'));
+});

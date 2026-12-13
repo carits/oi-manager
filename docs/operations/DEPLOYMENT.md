@@ -19,7 +19,20 @@ source_of_truth: scripts/deploy-production.sh, scripts/lib/*.sh, deploy/systemd/
 
     pnpm deploy:production
 
-该入口串行完成数据库可用性检查、备份校验、prisma migrate deploy、Prisma Client 生成、Contracts/Shared/Judge Protocol/Server/Web 构建、API 候选就绪检查、蓝绿切换、Web 切换、Worker/Executor 重启、核心健康验收和发布记录。发布锁会阻止并发发布；任一阶段失败都会停止切流并保留当前稳定版本。
+部署采用**轻量级蓝绿平滑发布 + 保留最近 3 个稳定 Release + 人工紧急恢复**（不做自动回滚）：
+
+1. 在部署锁（`/run/lock/oi-manager-production-deploy.lock`）内完成代码同步（`--sync-commit <sha>`）、依赖安装、构建与向前兼容的数据库迁移；CI（`.github/workflows/deploy-boe.yml`）不再在无锁状态下执行 `git reset --hard`。
+2. 完整制品在 `/opt/oi-manager/releases/.staging/<release>.<pid>` 中构造并生成校验全部 4 份运行清单后，同文件系统原子 `mv` 晋升至 `/opt/oi-manager/releases/<release>`。
+3. 同时拉起非活动 **API 候选槽（3302/3303）** 与非活动 **Web 候选槽（`oi-manager-web@3000` / `oi-manager-web@3001`）**，通过 API `readiness`、业务探针与 Web `/login` + `/ops-version` 校验后才执行切流；任一失败则停止候选实例、线上零影响。
+4. 原子切换 API 活动指针（`api-active-upstream`）与 Nginx Web 上游配置（`/etc/nginx/conf.d/oi-manager-web-upstream.conf` + `nginx -t && systemctl reload nginx`），排空旧槽位，再交接 `oi-manager-worker` 与 `oi-manager-executor@1`。`api-router.mjs` 未变更时不重启 Router，独立 `oi-manager-judge.service` 默认不随主应用发布重启（需更新时显式传入 `--restart-judge`）。
+5. `--cleanup` 默认保留当前活动版本与最近 **3 个**历史稳定 Release（`OI_MANAGER_KEEP_RELEASES=3`），不删除历史备份与任何被槽位、systemd 或活进程引用的制品。
+
+人工紧急恢复入口：
+
+    sudo pnpm deploy:restore -- --list
+    sudo pnpm deploy:restore -- --release <Commit|Release目录名|previous>
+
+紧急恢复与日常发布共用同一部署锁：校验历史 Release 完整性和可信清单 → 拉起旧 API/Web 候选并通过健康检查 → 管理员确认后平滑切流并交接 Worker/Executor → 记录恢复回执。
 
 发布前演练使用：
 
@@ -29,7 +42,7 @@ source_of_truth: scripts/deploy-production.sh, scripts/lib/*.sh, deploy/systemd/
 
     pnpm deploy:production --cleanup
 
---cleanup 只清理已解除引用的旧代码和 Web 产物，不删除数据库备份。生产禁止手工执行 prisma db push、prisma migrate dev、复制 .next/dist，也禁止直接删除 /opt/oi-manager/releases。本节以下手工提升脚本仅用于受控故障回退或维护，不是日常发布入口。
+--cleanup 只清理超出保留策略且已解除引用的过期代码与 Web 产物，不删除数据库备份。生产禁止手工执行 prisma db push、prisma migrate dev、复制 .next/dist，也禁止直接删除 /opt/oi-manager/releases。本节以下手工提升脚本仅用于受控故障回退或维护，不是日常发布入口。
 
 本次稳定发布的提交号、发布目录、数据库迁移状态、备份校验值、API/Web 构建身份和服务验收结果见 稳定状态记录。
 
