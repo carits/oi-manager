@@ -57,9 +57,25 @@ export function ContributionTaskDialog({ selected, onClose }: { selected: TaskSe
       <h3>技术检查</h3>
       {current.task.checks.length ? current.task.checks.map((check, index) => <p key={index}>{check.name}：{technicalStatusLabels[check.status] || '状态待确认'}{check.failureStage ? ` · ${failureStageLabels[check.failureStage] || '需核对输入与评测程序'}` : ''}</p>) : <p>{technicalStatusLabels[current.task.technicalStatus] || '状态待确认'}</p>}
       <h3>{current.task.program ? '程序审核与启用' : '数据采用'}</h3><p>{current.task.program ? contributionTaskStatus(current.task) : contributionDataStatus(current.task.data)}</p>{current.task.program?.everActivated && !current.task.program.currentlyActive && <p>曾经启用，当前未使用</p>}
-      <h3>贡献认可</h3><p>{taskStatusCounts(current.task.recognition, recognitionStatusLabels, '暂无认可记录')}</p>
-      <h3>奖励结算</h3>
-      {current.task.rewards.length ? current.task.rewards.map((reward, index) => <p key={index}>{rewardStatusLabels[reward.status] || '状态待确认'}{reward.amount !== null ? ` · ${reward.amount} Carits币` : ''}</p>) : <p>尚无奖励记录</p>}
+      <h3>贡献认可</h3>
+      <p>
+        {current.task.recognition.length
+          ? current.task.recognition
+              .map(item => `${recognitionStatusLabels[item.status] || '状态待确认'}${typeof item.score === 'number' ? `（+${item.score} 贡献值）` : ''}`)
+              .join('；')
+          : '待数据正式采用至正式评测集后自动结算'}
+      </p>
+      {current.task.rewards.length > 0 && (
+        <>
+          <h3>历史账本奖励</h3>
+          {current.task.rewards.map((reward, index) => (
+            <p key={index}>
+              {rewardStatusLabels[reward.status] || '状态待确认'}
+              {reward.amount !== null ? ` · ${reward.amount} Carits币` : ''}
+            </p>
+          ))}
+        </>
+      )}
     </>}
   </DetailDialog>
 }

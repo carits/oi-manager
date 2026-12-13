@@ -3,13 +3,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({
   query: vi.fn(), generation: vi.fn(), hacks: vi.fn(), candidates: vi.fn(), events: vi.fn(),
   flat: vi.fn(), grouped: vi.fn(), generationDetail: vi.fn(), hackDetail: vi.fn(),
-  programs: vi.fn(), programDetail: vi.fn(), access: vi.fn(),
+  programs: vi.fn(), programDetail: vi.fn(), access: vi.fn(), dataWorks: vi.fn(),
 }))
 vi.mock('../src/prisma', () => ({ prisma: {
   $queryRaw: mocks.query,
   problemDataGenerationJob: { findMany: mocks.generation, findFirst: mocks.generationDetail },
   problemHackAttempt: { findMany: mocks.hacks, findFirst: mocks.hackDetail },
   testcaseCandidate: { findMany: mocks.candidates }, contributionEvent: { findMany: mocks.events },
+  dataContributionWork: { findMany: mocks.dataWorks },
   problemTestSetSlotCase: { findMany: mocks.flat }, problemTestSetSlotGroupCase: { findMany: mocks.grouped },
   problemJudgeProgramVersion: { findMany: mocks.programs, findFirst: mocks.programDetail },
 } }))
@@ -27,7 +28,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   mocks.query.mockImplementation((sql: TemplateStringsArray) => Promise.resolve(sql.join('').includes('COUNT(*)') ? [{ total: 1n }] : [{ id: 10, kind: 'generation', createdAt: date }]))
   mocks.generation.mockResolvedValue([job()]); mocks.hacks.mockResolvedValue([])
-  mocks.candidates.mockResolvedValue([]); mocks.events.mockResolvedValue([])
+  mocks.candidates.mockResolvedValue([]); mocks.events.mockResolvedValue([]); mocks.dataWorks.mockResolvedValue([])
   mocks.flat.mockResolvedValue([]); mocks.grouped.mockResolvedValue([])
   mocks.generationDetail.mockResolvedValue(null); mocks.hackDetail.mockResolvedValue(null)
   mocks.programs.mockResolvedValue([]); mocks.programDetail.mockResolvedValue(null)
@@ -83,6 +84,28 @@ describe('个人贡献源任务与处理事实', () => {
     expect(mocks.generation).not.toHaveBeenCalled()
     const read = kind === 'generation' ? mocks.generationDetail : kind === 'program' ? mocks.programDetail : mocks.hackDetail
     expect(read.mock.calls[0][0].where).toMatchObject(kind === 'generation' ? { id: 11, createdBy: String(1), contribution: true } : kind === 'program' ? { id: 11, createdBy: String(1) } : { id: 11, userId: 1 })
+  })
+
+  it('关联 V2 data_contribution_work 正式采用事件，并支持按 UUID requestId 查询恢复任务', async () => {
+    mocks.candidates.mockResolvedValue([{ ...candidate(), status: 'PROMOTED', promotedAt: date }])
+    mocks.flat.mockResolvedValue([{ problemId: 20, slot: 'STABLE', inputObjectId: 'input', outputObjectId: 'output' }])
+    mocks.dataWorks.mockResolvedValue([{ id: 'work-v2-1', sourceRef: String(1) }])
+    mocks.events.mockResolvedValue([{ sourceType: 'data_contribution_work', sourceId: 'work-v2-1', status: 'accepted', score: 8, revokedAt: null, RewardDelivery: null }])
+    const settled = await list()
+    expect(settled.items[0]).toMatchObject({
+      data: [{ usage: 'formal' }],
+      recognition: [{ status: 'accepted', score: 8 }],
+    })
+
+    const uuid = '3f8a1234-5678-4abc-8def-1234567890ab'
+    expect(await getMyContributionTask(String(1), 'hack', uuid)).toBeNull()
+    expect(mocks.hackDetail).toHaveBeenCalledWith(expect.objectContaining({
+      where: { requestId: uuid, userId: 1 },
+    }))
+    expect(await getMyContributionTask(String(1), 'generation', uuid)).toBeNull()
+    expect(mocks.generationDetail).toHaveBeenCalledWith(expect.objectContaining({
+      where: { createdBy: String(1), contribution: true, config: { path: ['clientRequestId'], equals: uuid } },
+    }))
   })
 })
   function program() {

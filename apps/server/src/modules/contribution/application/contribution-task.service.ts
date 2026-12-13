@@ -44,10 +44,23 @@ export async function listMyContributionTasks(userId: string, pagination: { page
       VerificationJobs: { orderBy: { createdAt: 'desc' }, take: 1 } },
   })
   const candidateIds = [...generation.flatMap(job => job.Cases.flatMap(item => item.candidateId ? [item.candidateId] : [])), ...hacks.flatMap(hack => hack.Candidate ? [hack.Candidate.id] : [])]
+  const dataWorks = candidateIds.length && prisma.dataContributionWork?.findMany
+    ? await prisma.dataContributionWork.findMany({
+        where: { contributorUserId: numericUserId, sourceRef: { in: candidateIds } },
+        select: { id: true, sourceRef: true },
+      })
+    : []
+  const workIds = dataWorks.map(work => work.id)
+  const workCandidateMap = new Map(dataWorks.map(work => [work.id, work.sourceRef]))
+  const eventSources: Array<{ sourceType: string; sourceId: { in: string[] } }> = [
+    { sourceType: 'testcase_candidate', sourceId: { in: candidateIds } },
+    { sourceType: 'judge_program_version', sourceId: { in: programIds.map(String) } },
+    ...(workIds.length ? [{ sourceType: 'data_contribution_work', sourceId: { in: workIds } }] : []),
+  ]
   const [candidates, events] = await Promise.all([
     prisma.testcaseCandidate.findMany({ where: { id: { in: candidateIds }, createdBy: userId }, select: { id: true, problemId: true, status: true, promotedAt: true, inputObjectId: true, outputObjectId: true } }),
     prisma.contributionEvent.findMany({
-      where: { actorUserId: Number(userId), OR: [{ sourceType: 'testcase_candidate', sourceId: { in: candidateIds } }, { sourceType: 'judge_program_version', sourceId: { in: programIds.map(String) } }] },
+      where: { actorUserId: Number(userId), OR: eventSources },
       select: { id: true, sourceType: true, sourceId: true, status: true, score: true, acceptedAt: true, revokedAt: true, RewardDelivery: { select: { status: true, userCarits: true, postedAt: true, reversedAt: true,
         Transaction: { select: { status: true, postedAt: true, Entries: { where: { Account: { ownerType: 'USER', userId: numericUserId } }, select: { amount: true } } } },
       } } },
@@ -68,10 +81,18 @@ export async function listMyContributionTasks(userId: string, pagination: { page
     if (current.some(item => item.slot === 'EVOLVING')) return 'evolving' as const
     return candidate.promotedAt ? 'retired' as const : 'not_adopted' as const
   }
+  const matchesSourceEvent = (event: (typeof events)[number], ids: string[], sourceType: string) => {
+    if (event.sourceType === sourceType && ids.includes(event.sourceId)) return true
+    if (sourceType === 'testcase_candidate' && event.sourceType === 'data_contribution_work') {
+      const linkedCandidateId = workCandidateMap.get(event.sourceId)
+      return Boolean(linkedCandidateId && ids.includes(linkedCandidateId))
+    }
+    return false
+  }
   const facts = (ids: string[], sourceType = 'testcase_candidate') => ({
     data: ids.map(id => { const row = candidates.find(item => item.id === id); return { status: row?.status || 'UNKNOWN', adoptedAt: row?.promotedAt?.toISOString() || null, usage: usageFor(row) } }),
-    recognition: events.filter(event => event.sourceType === sourceType && ids.includes(event.sourceId)).map(event => ({ status: event.status, score: event.status === 'accepted' && !event.revokedAt ? event.score : null })),
-    rewards: events.filter(event => event.sourceType === sourceType && ids.includes(event.sourceId)).map(event => {
+    recognition: events.filter(event => matchesSourceEvent(event, ids, sourceType)).map(event => ({ status: event.status, score: event.status === 'accepted' && !event.revokedAt ? event.score : null })),
+    rewards: events.filter(event => matchesSourceEvent(event, ids, sourceType)).map(event => {
       const delivery = event.RewardDelivery
       const transaction = delivery?.Transaction
       const ledgerPosted = Boolean(delivery && transaction?.status === 'posted' && transaction.postedAt &&
@@ -123,13 +144,24 @@ export async function listMyContributionTasks(userId: string, pagination: { page
 }
 
 export async function getMyContributionTask(userId: string, kind: 'generation' | 'hack' | 'program', id: string) {
+  const isNumericId = /^[1-9]\d*$/.test(id)
   const source = kind === 'program'
-    ? await prisma.problemJudgeProgramVersion.findFirst({ where: { id: Number(id), createdBy: userId }, select: { id: true, createdAt: true, source: true, language: true } })
+    ? (isNumericId ? await prisma.problemJudgeProgramVersion.findFirst({ where: { id: Number(id), createdBy: userId }, select: { id: true, createdAt: true, source: true, language: true } }) : null)
     : kind === 'generation'
-    ? await prisma.problemDataGenerationJob.findFirst({ where: { id: Number(id), createdBy: userId, contribution: true }, select: { id: true, createdAt: true, config: true, Cases: { orderBy: { orderIndex: 'asc' }, select: { name: true, inputPreview: true, outputPreview: true, status: true } } } })
-    : await prisma.problemHackAttempt.findFirst({ where: { id: Number(id), userId: Number(userId) }, select: { id: true, createdAt: true, inputData: true, generatorSource: true, generatorLanguage: true, hackSource: true, hackLanguage: true } })
+    ? await prisma.problemDataGenerationJob.findFirst({
+        where: isNumericId
+          ? { id: Number(id), createdBy: userId, contribution: true }
+          : { createdBy: userId, contribution: true, config: { path: ['clientRequestId'], equals: id } },
+        select: { id: true, createdAt: true, config: true, Cases: { orderBy: { orderIndex: 'asc' }, select: { name: true, inputPreview: true, outputPreview: true, status: true } } },
+      })
+    : await prisma.problemHackAttempt.findFirst({
+        where: isNumericId
+          ? { id: Number(id), userId: Number(userId) }
+          : { requestId: id, userId: Number(userId) },
+        select: { id: true, createdAt: true, inputData: true, generatorSource: true, generatorLanguage: true, hackSource: true, hackLanguage: true },
+      })
   if (!source) return null
-  const page = await listMyContributionTasks(userId, { page: 1, pageSize: 1 }, [{ id: Number(id), kind, createdAt: source.createdAt }])
+  const page = await listMyContributionTasks(userId, { page: 1, pageSize: 1 }, [{ id: Number(source.id), kind, createdAt: source.createdAt }])
   const task = page.items[0]
   if (!task) return null
   if ('source' in source) return { task, programSource: source.source, programLanguage: source.language, inputData: null, generatorSource: null, generatorLanguage: null, hackSource: null, hackLanguage: null, cases: [] }

@@ -7,19 +7,29 @@ import {
 } from '../model/problem-contribution-display'
 
 describe('problem contribution lifecycle display', () => {
-  it('distinguishes a valid counterexample from adopted evaluation data', () => {
+  it('strictly distinguishes technical Hack validity, EVOLVING pending update, and STABLE formal adoption', () => {
     expect(hackCanonicalPresentation({ technicalStatus: 'accepted', canonicalStatus: 'pending', candidateStatus: 'ELIGIBLE' }).label)
-      .toContain('等待质量评估')
+      .toContain('待质量评估')
     expect(hackCanonicalPresentation({ technicalStatus: 'accepted', canonicalStatus: 'promoted', promotedGraphHash: 'abcdef123456' }).label)
-      .toBe('已纳入评测数据')
+      .toBe('等待更新')
+    expect(hackCanonicalPresentation({ technicalStatus: 'accepted', canonicalStatus: 'promoted', usage: 'formal' }).label)
+      .toBe('已正式采用')
   })
 
-  it('describes candidate terminal states without claiming adoption', () => {
-    expect(candidateLifecyclePresentation('ELIGIBLE_NOT_SELECTED', 'selector_not_selected').label).toContain('未达到')
-    expect(candidateLifecyclePresentation('WAITING_REPLACEMENT', 'waiting_replacement').label).toContain('等待更新评测数据')
+  it('separates invalid input, invalid hack, duplicate, low-value, system error, and stale states', () => {
+    expect(candidateLifecyclePresentation('REJECTED', 'validator').label).toBe('检查失败')
+    expect(hackCanonicalPresentation({ technicalStatus: 'rejected' }).label).toBe('反例无效')
+    expect(candidateLifecyclePresentation('REDUNDANT', 'canonical_duplicate').label).toBe('重复数据')
+    expect(candidateLifecyclePresentation('ELIGIBLE_NOT_SELECTED', 'selector_not_selected').label).toBe('未被采用')
+    expect(candidateLifecyclePresentation('FAILED', 'evaluation_system_error').label).toBe('系统异常')
+    expect(hackCanonicalPresentation({ technicalStatus: 'system_error' }).label).toBe('系统异常')
+    expect(candidateLifecyclePresentation('STALE', 'base_revision_stale').label).toBe('已过期')
+    expect(hackCanonicalPresentation({ technicalStatus: 'stale' }).label).toBe('已过期')
+    expect(candidateLifecyclePresentation('WAITING_REPLACEMENT', 'waiting_replacement').label).toBe('待正式采用')
+    expect(candidateLifecyclePresentation('PROMOTED', 'promoted', 'formal').label).toBe('已正式采用')
   })
 
-  it('fails closed for unknown backend stages', () => {
+  it('fails closed for unknown backend stages without leaking raw enums', () => {
     const internal = 'FUTURE_INTERNAL_VALUE'
     const timeline = buildContributionTimeline({ sourceMode: 'input', status: 'running', stage: internal })
     expect(timeline).toEqual([{ stage: 'unknown', label: '处理状态待确认', state: 'current' }])

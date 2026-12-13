@@ -19,11 +19,11 @@ beforeEach(() => {
   state.programs = [{ id: 1, kind: 'standard', currentVersionId: '101' }, { id: 2, kind: 'validator', currentVersionId: '102' }]
   state.config = { enabled: false, standardProgramVersionId: '101', validatorProgramVersionId: '102', classifierProgramVersionId: null }
 })
-describe('Hack 与公开贡献独立配置', () => {
-  it.each([[false, false], [false, true], [true, false], [true, true]])('贡献=%s、Hack=%s 互不控制', async (contribution, hack) => {
+describe('高级能力统一支持数据贡献与 Hack', () => {
+  it.each([[false, false], [false, true], [true, false], [true, true]])('贡献=%s、Hack=%s 时开启 Hack 即同步允许数据贡献', async (contribution, hack) => {
     state.contribution = contribution; state.config.enabled = hack
     const result = await resolveContributionContext({ userId: 2 } as never, '8')
-    expect(result.public.canContribute).toBe(contribution)
+    expect(result.public.canContribute).toBe(contribution || hack)
     expect(result.public.canHack).toBe(hack)
   })
   it('数字版本 ID 与字符串配置引用正常匹配，陈旧引用不能通过', async () => {

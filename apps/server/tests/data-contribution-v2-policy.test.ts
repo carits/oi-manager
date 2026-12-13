@@ -15,11 +15,11 @@ describe('data contribution v2 policy', () => {
     expect(dataDifficultyMultiplier('CONFIRMED', 'D15')).toMatchObject({ numerator: 1, denominator: 1 })
   })
 
-  it('applies base, enhanced and hack values deterministically', () => {
+  it('applies base, enhanced and hack values deterministically (1 / 2 / 2)', () => {
     const d = dataDifficultyMultiplier('CONFIRMED', 'D9')
     expect(dataContributionScore('BASE', d)).toBe(6)
     expect(dataContributionScore('ENHANCED', d)).toBe(12)
-    expect(dataContributionScore('HACK', d)).toBe(24)
+    expect(dataContributionScore('HACK', d)).toBe(12)
   })
 
   it('maps promoted candidate sources to the V2 contribution kinds', () => {

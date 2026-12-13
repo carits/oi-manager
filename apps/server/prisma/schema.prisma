@@ -1730,6 +1730,7 @@ model ProblemHackAttempt {
   id                         Int                    @id @default(autoincrement())
   problemId                  Int
   userId                     Int
+  requestId                  String?
   contributionOrganizationId Int?
   status                     String                 @default("queuing")
   inputMode                  String
@@ -1776,6 +1777,7 @@ model ProblemHackAttempt {
   Candidate                  TestcaseCandidate?
   TestSetReader              ProblemTestSetReader?  @relation("HackAttemptTestSetReader", fields: [testSetReaderId], references: [id], onDelete: SetNull)
 
+  @@unique([userId, problemId, requestId])
   @@index([problemId, status, createdAt])
   @@index([status, judgeId])
   @@index([userId, problemId, createdAt])

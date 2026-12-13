@@ -20,6 +20,7 @@ import { testdataViewForFocus } from '../model/problemManagementRouting'
 import type { LibraryScope } from '../model/problemLibraries'
 import type { ProblemTechnicalRow } from './ProblemTechnicalDetails'
 import { ProblemJudgeAssetsPanel } from './ProblemJudgeAssetsPanel'
+import { ProblemContributionAdminPanel } from './ProblemContributionAdminPanel'
 import { JudgeTestdataPanel } from './JudgeTestdataPanel'
 import {
   getProblemJudgeSettings,
@@ -1102,6 +1103,15 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
         /></div>
       )}
 
+      {managementSection === 'contributions' && problemId && (
+        <ProblemContributionAdminPanel
+          problemId={problemId}
+          judgeMode={judgeMode}
+          problemType={problemType}
+          active={active}
+          onTechnicalRows={onTechnicalRows}
+        />
+      )}
       {(activeTab === 'assets' || managementSection) && problemId && <ProblemJudgeAssetsPanel problemId={problemId} judgeMode={judgeMode}
         managementSection={managementSection} active={active} dataView={dataView} focus={focus} libraryScope={libraryScope} onTechnicalRows={onTechnicalRows} />}
       {(activeTab === 'hack' || hackVisited) && problemId && (

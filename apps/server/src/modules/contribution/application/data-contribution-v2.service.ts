@@ -41,7 +41,7 @@ export function dataDifficultyMultiplier(status: string | null | undefined, leve
 }
 
 export function dataContributionScore(valueClass: DataContributionValueClass, difficulty: { numerator: number; denominator: number }) {
-  const valueMultiplier = valueClass === 'HACK' ? 4 : valueClass === 'ENHANCED' ? 2 : 1
+  const valueMultiplier = valueClass === 'HACK' || valueClass === 'ENHANCED' ? 2 : 1
   return Math.ceil(DATA_BASE_SCORE * valueMultiplier * difficulty.numerator / difficulty.denominator)
 }
 
@@ -119,11 +119,14 @@ export async function createDataContributionWork(tx: Prisma.TransactionClient, i
     if (input.sourceKind === 'ADMIN_IMPORT' && !['platform_admin', 'super_admin'].includes(actor.role)) fail(403, 'DATA_ADMIN_IMPORT_FORBIDDEN', '管理导入只能由平台管理员执行')
   }
   input = { ...input, inputSha256: input.inputSha256.toLowerCase(), outputSha256: input.outputSha256.toLowerCase() }
+  let frozenMembership: { id: number; memberRole: string | null } | null = null
   if (input.attributionOrganizationId) {
     const organization = await tx.organization.findUnique({ where: { id: input.attributionOrganizationId }, select: { id: true, status: true, type: true } })
     if (!organization || organization.status !== 'active' || !['school', 'training_institution', 'coach_studio'].includes(organization.type)) fail(422, 'CONTRIBUTION_ORGANIZATION_INVALID', '贡献归属组织不可用')
+    if (!input.contributorUserId) fail(403, 'CONTRIBUTION_MEMBERSHIP_REQUIRED', '只能归属本人有效加入的组织')
+    frozenMembership = await tx.organizationMembership.findFirst({ where: { organizationId: input.attributionOrganizationId, userId: input.contributorUserId, status: 'active' }, select: { id: true, memberRole: true } })
+    if (!frozenMembership) fail(403, 'CONTRIBUTION_MEMBERSHIP_REQUIRED', '只能归属本人有效加入的组织')
   }
-  if (input.attributionOrganizationId && (!input.contributorUserId || !await tx.organizationMembership.findFirst({ where: { organizationId: input.attributionOrganizationId!, userId: input.contributorUserId, status: 'active' }, select: { id: true } }))) fail(403, 'CONTRIBUTION_MEMBERSHIP_REQUIRED', '只能归属本人有效加入的组织')
   // Serialize the same problem/input pair before the duplicate lookup. The database
   // intentionally keeps duplicate submissions auditable, so this lock is the race guard.
   await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`data-work:${input.problemId}:${input.inputSha256}`}, 0)) IS NULL AS locked`
@@ -147,7 +150,19 @@ export async function createDataContributionWork(tx: Prisma.TransactionClient, i
     submissionIntentId: input.submissionIntentId ?? null,
     baseScopeKey: problem.problemType === 'oi' ? 'oi:pending' : 'acm:0',
     status: 'SUBMITTED',
-    valueEvidence: { attributionOrganizationId: input.attributionOrganizationId ?? null, contributorUserId: input.contributorUserId ?? null, attributionVerifiedAt: new Date().toISOString() },
+    valueEvidence: {
+      attributionOrganizationId: input.attributionOrganizationId ?? null,
+      contributorUserId: input.contributorUserId ?? null,
+      attributionVerifiedAt: new Date().toISOString(),
+      attributionSnapshot: {
+        organizationId: input.attributionOrganizationId ?? null,
+        contributorUserId: input.contributorUserId ?? null,
+        membershipId: frozenMembership?.id ?? null,
+        memberRole: frozenMembership?.memberRole ?? null,
+        verifiedAt: new Date().toISOString(),
+        frozenAtSubmission: true,
+      },
+    },
   } })
   return { work, duplicateOf: null }
 }
@@ -231,8 +246,12 @@ export async function acceptDataContributionWork(tx: Prisma.TransactionClient, w
   if (!slot || slot.writerGateClosed) return waiting('WAITING_STABLE')
   const duplicate = await tx.dataContributionWork.findFirst({ where: { problemId: work.problemId, inputSha256: work.inputSha256, status: 'ACCEPTED', id: { not: work.id } }, select: { id: true } })
   if (duplicate) fail(409, 'DATA_CONTRIBUTION_DUPLICATE', '该数据已采用，无需重复结算')
-  const membership = work.attributionOrganizationId && work.contributorUserId ? await tx.organizationMembership.findFirst({ where: { organizationId: work.attributionOrganizationId, userId: work.contributorUserId, status: 'active', Organization: { status: 'active' } }, select: { id: true, memberRole: true, relationType: true } }) : null
-  if (work.attributionOrganizationId && !membership) fail(403, 'CONTRIBUTION_MEMBERSHIP_REQUIRED', '贡献归属组织成员身份已失效，请核对归因')
+  const priorEvidence = jsonObject(work.valueEvidence)
+  const hasFrozenAttribution = Boolean(priorEvidence.attributionVerifiedAt || priorEvidence.attributionSnapshot)
+  const membership = work.attributionOrganizationId && work.contributorUserId && !hasFrozenAttribution
+    ? await tx.organizationMembership.findFirst({ where: { organizationId: work.attributionOrganizationId, userId: work.contributorUserId, status: 'active', Organization: { status: 'active' } }, select: { id: true, memberRole: true, relationType: true } })
+    : null
+  if (work.attributionOrganizationId && !hasFrozenAttribution && !membership) fail(403, 'CONTRIBUTION_MEMBERSHIP_REQUIRED', '贡献归属组织成员身份已失效，请核对归因')
   const identity = await contributionSourceEvidence(tx, work)
   const problemKind = await tx.problem.findUniqueOrThrow({ where: { id: work.problemId }, select: { problemType: true } })
   const pairWhere = { problemId: work.problemId, slot: 'STABLE' as const, source: { not: 'sample' }, InputObject: { problemId: work.problemId, sha256: work.inputSha256 }, OutputObject: { problemId: work.problemId, sha256: work.outputSha256 } }
@@ -347,7 +366,7 @@ export async function settleFirstDifficultyConfirmation(tx: Prisma.TransactionCl
     const evidence = jsonObject(event.evidence)
     if (Number(evidence.problemId) !== input.problemId) continue
     const baseScore = Number(evidence.baseScore)
-    const valueClass = evidence.valueClass === 'HACK' ? 4 : evidence.valueClass === 'ENHANCED' ? 2 : 1
+    const valueClass = evidence.valueClass === 'HACK' || evidence.valueClass === 'ENHANCED' ? 2 : 1
     if (!Number.isFinite(baseScore)) continue
     const expected = Math.ceil(baseScore * valueClass * difficulty.numerator / difficulty.denominator)
     const delta = expected - event.score
@@ -415,4 +434,33 @@ export async function getDataContributionSummary(problemId: number, contributorU
     prisma.dataContributionFillState.findMany({ where: { problemId }, orderBy: { scopeKey: 'asc' } }),
   ])
   return { works, states }
+}
+
+/**
+ * 正式数据（STABLE）更新生效后，自动扫描本题待采用的候选贡献记录并幂等完成结算。
+ * 单条记录仍在等待条件或已超容量时不中断同批其他有效候选的结算。
+ */
+export async function settleProblemPendingContributions(problemId: number) {
+  if (!Number.isSafeInteger(problemId) || problemId <= 0) return { scanned: 0, accepted: 0 }
+  const pendingWorks = await prisma.dataContributionWork.findMany({
+    where: {
+      problemId,
+      status: { in: ['SUBMITTED', 'WAITING_STABLE', 'WAITING_JUDGE', 'WAITING_VALUE_EVIDENCE'] },
+    },
+    orderBy: { createdAt: 'asc' },
+    take: 200,
+    select: { id: true },
+  })
+  let accepted = 0
+  for (const row of pendingWorks) {
+    try {
+      const settled = await prisma.$transaction(tx => acceptDataContributionWork(tx, row.id), { timeout: 45_000 })
+      if (settled.status === 'ACCEPTED') accepted += 1
+    } catch (error) {
+      if (!(error instanceof DataContributionV2Error)) {
+        // 非业务阻断异常不向上抛出，避免影响已完成的正式数据切换主流程
+      }
+    }
+  }
+  return { scanned: pendingWorks.length, accepted }
 }

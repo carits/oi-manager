@@ -16,21 +16,22 @@ beforeEach(() => {
   db.review.mockResolvedValue({ id: 4, status: 'pending', requestedBy: 3, Version: { compileStatus: 'passed', lifecycleStatus: 'verified' } })
   db.decide.mockResolvedValue({ count: 1 }); db.current.mockResolvedValue({ id: 4, status: 'approved' })
 })
-describe('草稿定向协作', () => {
-  it.each(['data_contributor', 'asset_contributor'])('有效 %s 可读取草稿', async preset => {
+describe('贡献授权实际可用边界（受邀协作者授权已下线）', () => {
+  it.each(['data_contributor', 'asset_contributor'])('历史 %s 授权不再赋予未公开草稿访问权', async preset => {
     db.grant.mockResolvedValue({ ...grant(), preset })
-    expect((await requireProblemCapability(user, '8', 'problem.view.contributor')).grant?.id).toBe(1)
+    await expect(requireProblemCapability(user, '8', 'problem.view.contributor')).rejects.toMatchObject({ statusCode: 404 })
   })
-  it('数据贡献者没有程序创建和正式资产管理权限', async () => {
-    db.grant.mockResolvedValue({ ...grant(), preset: 'data_contributor' })
+  it('已发布且启用高级能力的可见题目允许普通用户提交数据贡献，但禁止程序与资产管理', async () => {
+    db.problem.mockResolvedValue({ id: 8, status: 'published', libraryScope: 'platform', organizationId: null, ownerId: 1, visibility: 'public', dataContributionEnabled: true })
+    db.view.mockReturnValue(true)
     await expect(requireProblemCapability(user, '8', 'data.submit')).resolves.toBeTruthy()
     for (const capability of ['program.draft.create', 'program.activate', 'testset.manage', 'program.review.manage'] as const)
       await expect(requireProblemCapability(user, '8', capability)).rejects.toMatchObject({ statusCode: 403 })
   })
-  it('资产贡献者能创建程序但不能激活、审核或修改正式数据', async () => {
-    await expect(requireProblemCapability(user, '8', 'program.draft.create')).resolves.toBeTruthy()
-    for (const capability of ['program.activate', 'program.review.manage', 'testset.manage'] as const)
-      await expect(requireProblemCapability(user, '8', capability)).rejects.toMatchObject({ statusCode: 403 })
+  it('已发布但未启用高级能力的题目拒绝普通用户提交数据贡献', async () => {
+    db.problem.mockResolvedValue({ id: 8, status: 'published', libraryScope: 'platform', organizationId: null, ownerId: 1, visibility: 'public', dataContributionEnabled: false, ProblemHackConfig: { enabled: false } })
+    db.view.mockReturnValue(true)
+    await expect(requireProblemCapability(user, '8', 'data.submit')).rejects.toMatchObject({ statusCode: 403 })
   })
   it('未授权草稿即使打开公开贡献开关也不可访问', async () => {
     db.grant.mockResolvedValue(null)

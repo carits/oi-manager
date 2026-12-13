@@ -20,6 +20,7 @@ import { resolveSubtaskReadiness } from './problem.subtask-readiness.service'
 import { OI_CANDIDATE_LIMITS, uniqueSubtaskCases, validateOiFormalLimits } from './problem.oi-candidate-policy'
 import { queueCandidateEvaluation } from './problem.candidate-evaluation.service'
 import { standardProgramFileIo } from '../judge/domain/submission-io'
+import { resolveContributionOrganization } from '../contribution/application/contribution.service'
 
 const MAX_CASES = Number(process.env.DATA_GENERATION_MAX_CASES || 50)
 const ACTIVE = ['queued', 'running', 'finalizing']
@@ -93,8 +94,11 @@ export async function createDataGenerationJob(input: { user: JwtPayload; problem
   if (contribution && grantedOrganizationId !== null && requestedOrganizationId !== null && requestedOrganizationId !== grantedOrganizationId) {
     fail(409, 'CONTRIBUTION_ORGANIZATION_CONFLICT', '贡献归因组织必须使用服务端授权中的组织')
   }
+  const resolvedOrgId = contribution && grantedOrganizationId === null && problem.libraryScope !== 'personal'
+    ? await resolveContributionOrganization(Number(input.user.userId), input.body?.contributionOrganizationId)
+    : null
   const contributionOrganizationId = contribution
-    ? (grantedOrganizationId ?? (manager ? requestedOrganizationId : null))
+    ? (grantedOrganizationId ?? (resolvedOrgId == null ? null : Number(resolvedOrgId)))
     : null
   const sourceMode = input.body?.sourceMode === 'input' ? 'input' : 'generator'
   let cases = normalizeCases({ ...input.body, sourceMode, contribution })
@@ -135,15 +139,21 @@ export async function createDataGenerationJob(input: { user: JwtPayload; problem
     }
   }
   if (!evolving) fail(409, 'EVOLVING_TEST_SET_REQUIRED', '请先应用评测配置，再生成测试数据')
-  const requestedJobId = Number.isInteger(Number(input.body?.requestId)) ? Number(input.body.requestId) : null
+  const rawRequestId = typeof input.body?.requestId === 'string' ? input.body.requestId.trim() : input.body?.requestId != null ? String(input.body.requestId).trim() : ''
+  const requestedJobId = /^[1-9]\d*$/.test(rawRequestId) ? Number(rawRequestId) : null
+  const clientRequestId = !requestedJobId && rawRequestId ? rawRequestId.slice(0, 128) : null
   const requestHash = crypto.createHash('sha256').update(JSON.stringify({ ...input.body, requestId: undefined })).digest('hex')
   const privateGeneration = problem.libraryScope === 'personal'
   const reservedCredits = contribution || privateGeneration ? (sourceMode === 'generator' ? 4_000 : 400) : 0
   const authority = contributorExecutionAuthority(await resolveProblemContributorAccess(input.user, String(problem.id)), input.user)
-  const config: any = { executionAuthority: authority, requestHash, sourceMode, cases, generator: ephemeralGenerator, generatorManifest: ephemeralGenerator?.protocolConfig || null, mode: readiness?.mode, classifierVersionId: readiness?.classifierProgram?.version.id == null ? null : String(readiness.classifierProgram.version.id) }
+  const config: any = { executionAuthority: authority, requestHash, ...(clientRequestId ? { clientRequestId } : {}), sourceMode, cases, generator: ephemeralGenerator, generatorManifest: ephemeralGenerator?.protocolConfig || null, mode: readiness?.mode, classifierVersionId: readiness?.classifierProgram?.version.id == null ? null : String(readiness.classifierProgram.version.id) }
   return prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`data-generation:${problem.id}`}, 0)) IS NULL AS locked`
-    const original = requestedJobId ? await tx.problemDataGenerationJob.findUnique({ where: { id: requestedJobId } }) : null
+    const original = requestedJobId
+      ? await tx.problemDataGenerationJob.findUnique({ where: { id: requestedJobId } })
+      : clientRequestId
+        ? await tx.problemDataGenerationJob.findFirst({ where: { problemId: problem.id, createdBy: String(input.user.userId), config: { path: ['clientRequestId'], equals: clientRequestId } } })
+        : null
     if (original) {
       if (original.problemId !== problem.id || original.createdBy !== String(input.user.userId)) fail(404, 'GENERATION_JOB_NOT_FOUND', '生成任务不存在')
       if ((original.config as any)?.requestHash !== requestHash) fail(409, 'GENERATION_REQUEST_CONFLICT', '原请求已使用其他参数，请先核对原任务')

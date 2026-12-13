@@ -345,27 +345,66 @@ export async function createProblemHackAttempt(input: {
   }
 
 
-  const active = await prisma.problemHackAttempt.findFirst({
-    where: {
-      problemId: problem.id,
-      userId: input.user.userId,
-      status: { in: ACTIVE_STATUSES },
-    },
-    select: { id: true },
-  })
-  if (active) {
-    fail(409, 'HACK_ALREADY_ACTIVE', '你在这道题已有一个正在处理的 Hack')
-  }
+  const rawRequestId = typeof input.body?.requestId === 'string' ? input.body.requestId.trim() : ''
+  const requestId = rawRequestId ? rawRequestId.slice(0, 128) : null
 
   const resolvedContributionOrganizationId = problem.libraryScope === 'personal' ? null : await resolveContributionOrganization(Number(input.user.userId), input.body?.contributionOrganizationId)
   const contributionOrganizationId = resolvedContributionOrganizationId == null ? null : Number(resolvedContributionOrganizationId)
 
+  const matchesHackPayload = (attempt: {
+    inputMode: string
+    inputData: string | null
+    generatorSource: string | null
+    generatorLanguage: string | null
+    hackSource: string
+    hackLanguage: string
+    inputFilename: string | null
+    outputFilename: string | null
+    contributionOrganizationId: number | null
+  }) => attempt.inputMode === inputMode
+    && (attempt.inputData ?? null) === (inputMode === 'data' ? inputData : null)
+    && (attempt.generatorSource ?? null) === (inputMode === 'generator' ? generatorSource : null)
+    && (attempt.generatorLanguage ?? null) === (inputMode === 'generator' ? generatorLanguage : null)
+    && attempt.hackSource === hackSource
+    && attempt.hackLanguage === hackLanguage
+    && (attempt.inputFilename ?? null) === (submissionIo.inputFilename ?? null)
+    && (attempt.outputFilename ?? null) === (submissionIo.outputFilename ?? null)
+    && (attempt.contributionOrganizationId ?? null) === contributionOrganizationId
+
   try {
     return await prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`hack-submit:${problem.id}:${input.user.userId}`}, 0)) IS NULL AS locked`
+      if (requestId) {
+        const existingByRequest = await tx.problemHackAttempt.findFirst({
+          where: {
+            problemId: problem.id,
+            userId: input.user.userId,
+            requestId,
+          },
+        })
+        if (existingByRequest) {
+          if (!matchesHackPayload(existingByRequest)) {
+            fail(409, 'HACK_REQUEST_CONFLICT', '原请求编号已绑定其他 Hack 内容，请核对原记录')
+          }
+          return serializeHackAttempt(existingByRequest, true)
+        }
+      }
+      const active = await tx.problemHackAttempt.findFirst({
+        where: {
+          problemId: problem.id,
+          userId: input.user.userId,
+          status: { in: ACTIVE_STATUSES },
+        },
+        select: { id: true },
+      })
+      if (active) {
+        fail(409, 'HACK_ALREADY_ACTIVE', '你在这道题已有一个正在处理的 Hack')
+      }
       const attempt = await tx.problemHackAttempt.create({
         data: {
           problemId: problem.id,
           userId: input.user.userId,
+          requestId,
           contributionOrganizationId,
           status: 'queuing',
           inputMode,
@@ -399,7 +438,12 @@ export async function createProblemHackAttempt(input: {
       return serializeHackAttempt(attempt, true)
     })
   } catch (error: any) {
+    if (error instanceof ProblemHackRouteError) throw error
     if (error?.code === 'P2002') {
+      if (requestId) {
+        const existing = await prisma.problemHackAttempt.findFirst({ where: { problemId: problem.id, userId: input.user.userId, requestId } })
+        if (existing && matchesHackPayload(existing)) return serializeHackAttempt(existing, true)
+      }
       fail(409, 'HACK_ALREADY_ACTIVE', '你在这道题已有一个正在处理的 Hack')
     }
     throw error

@@ -39,7 +39,7 @@ Prisma 枚举新增与默认值变更使用两条追加迁移，避免同一事�
 
 ## 数据贡献 V2（2026-10-31，已迁移并部署 BOE）
 
-数据贡献事实与 Candidate/Hack 奖励分开。V2 的基础分为 4，数据价值按 `BASE/ENHANCED/HACK` 乘以 1/2/4；确认难度只在首次 `CONFIRMED` 时冻结补偿锚点：D0-D4 为 1，D5-D8 为 1.25，D9-D11 为 1.5，D12-D14 为 2，未确认或未知等级按 1。事件证据固化输入/输出 SHA-256、Stable graph/fencing/writer、规则版本和价值证据，补差使用独立幂等事件，不改写原事件证据。
+数据贡献事实与 Candidate/Hack 奖励分开。V2 的基础分为 4，数据价值按 `BASE/ENHANCED/HACK` 乘以 1/2/2；确认难度只在首次 `CONFIRMED` 时冻结补偿锚点：D0-D4 为 1，D5-D8 为 1.25，D9-D11 为 1.5，D12-D14 为 2，未确认或未知等级按 1。正式评测数据（`STABLE`）晋升写入生效时自动扫描本题待采用的 `DataContributionWork` 完成幂等贡献分结算，无需人工逐条点击；提交时校验并冻结组织归属快照，后续成员关系变化不重算或阻断历史归属结算。事件证据固化输入/输出 SHA-256、Stable graph/fencing/writer、规则版本和价值证据，补差使用独立幂等事件，不改写原事件证据。
 
 `DataContributionWork` 按题目与输入摘要去重，`DataContributionFillState` 记录 ACM 100 点/IOI 10 点容量和首次评测就绪/填满事实；`DataContributionEvaluation` 保存增强或 Hack 的核验依据；`DataUploadBatch` 固化来源声明与转售权；`DataDifficultySettlementAnchor` 只允许每题一个首次确认锚点。管理导入不伪造用户贡献事件，也不自动发放 Carits。
 

@@ -14,6 +14,7 @@ import { ingestTestdataObject as ingestCanonicalTestdataObject, ensureJudgeLocal
 import { invalidateProblemDataStatusProjection } from './problem-data-status-projection.service'
 import { preparePlatformWriterVerification, assertPlatformWriterVerification } from './problem-platform-data-policy.service'
 import { snapshotSubmissionAssets } from '../judge/application/judge-portable-config'
+import { settleProblemPendingContributions } from '../contribution/application/data-contribution-v2.service'
 
 const TESTDATA_ROOT = process.env.TESTDATA_DIR || path.join(process.cwd(), 'testdata')
 
@@ -1461,7 +1462,10 @@ export async function promoteCapturedEvolving(params:{
   }})
   const writer=await replaceTestSetSlot({problemId:job.problemId,slot:'STABLE',source:'promotion',sourceId:String(job.id),requestedBy:params.requestedBy||job.requestedBy,baseConfigText:captured.judgeConfig,spec:captured.spec})
   await prisma.problemTestSetPromotionJob.update({where:{id:job.id},data:{status:writer.status==='SUCCEEDED'?'succeeded':'waiting_stable_barrier',finishedAt:writer.status==='SUCCEEDED'?new Date():null}})
-  if(writer.status==='SUCCEEDED')await fs.promises.rm(snapshot,{recursive:true,force:true}).catch(()=>{})
+  if(writer.status==='SUCCEEDED'){
+    await fs.promises.rm(snapshot,{recursive:true,force:true}).catch(()=>{})
+    await settleProblemPendingContributions(job.problemId).catch(()=>{})
+  }
   return writer
 }
 
@@ -1524,6 +1528,7 @@ export async function reconcilePromotionWriters() {
     if(writer?.status==='SUCCEEDED'){
       await prisma.problemTestSetPromotionJob.updateMany({where:{id:job.id,status:'waiting_stable_barrier'},data:{status:'succeeded',finishedAt:new Date(),failureReason:null}})
       await fs.promises.rm(promotionSnapshotDirectory(job.problemId,String(job.id)),{recursive:true,force:true}).catch(()=>{})
+      await settleProblemPendingContributions(job.problemId).catch(()=>{})
       succeeded++
     }else if(writer?.status==='FAILED'||writer?.status==='CANCELLED'){
       await prisma.problemTestSetPromotionJob.updateMany({where:{id:job.id,status:'waiting_stable_barrier'},data:{status:'failed',finishedAt:new Date(),failureReason:writer.errorMessage||writer.errorCode||'Stable 写入失败'}})

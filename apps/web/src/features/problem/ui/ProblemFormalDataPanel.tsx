@@ -2,23 +2,56 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button'
-import { Select } from '@/components/ui/FormControls'
 import { ConfirmDialog } from '@/components/ui/Dialogs'
+import { Select } from '@/components/ui/FormControls'
+import { StatusBadge } from '@/components/ui/StatusBadge'
 import { ApiError } from '@/lib/apiClient'
 import { createClientUUID } from '@/lib/uuid'
-import { captureProblemPromotion, completeProblemPromotion, getProblemTestSetSlots, getProblemPromotion, listProblemPromotions } from '../api/problemTestGraphApi'
 import { getProblemQualityEvaluation, requestProblemQualityEvaluation } from '../api/problemQualityApi'
+import {
+  captureProblemPromotion,
+  completeProblemPromotion,
+  getProblemPromotion,
+  getProblemTestSetSlots,
+  listProblemPromotions,
+} from '../api/problemTestGraphApi'
+import { qualityIssueMessage } from '../model/problem-quality-display'
 import styles from './ProblemJudgeAssetsPanel.module.css'
 import type { ProblemTechnicalRow } from './ProblemTechnicalDetails'
-import { qualityIssueMessage } from '../model/problem-quality-display'
 
 type Promotion = Awaited<ReturnType<typeof listProblemPromotions>>['jobs'][number]
 type Evaluation = Awaited<ReturnType<typeof getProblemQualityEvaluation>>
 type Slots = Awaited<ReturnType<typeof getProblemTestSetSlots>>['slots']
-const labels: Record<string, string> = { captured: '待检查', validation_failed: '检查未通过', validated: '等待数据更新', waiting_stable_barrier: '等待安全写入', succeeded: '正式数据已生效', failed: '更新失败', cancelled: '已取消' }
-const checks = [['standardReady', '标准答案'], ['validatorReady', '输入校验'], ['checkerReady', '答案检查'], ['testSetComplete', '数据完整性'], ['classifierReady', '子任务分类'], ['corpusReady', '错误样本'], ['acceptedReplayPassed', '已通过代码回放']] as const
 
-export function ProblemFormalDataPanel({ problemId, active, onTechnicalRows }: { problemId: string; active: boolean; onTechnicalRows?: (rows: ProblemTechnicalRow[]) => void }) {
+const JOB_LABELS: Record<string, string> = {
+  captured: '已固定快照，待质量检查',
+  validation_failed: '质量检查未通过',
+  validated: '检查通过，等待更新',
+  waiting_stable_barrier: '等待安全写入窗口',
+  succeeded: '正式数据已生效（贡献已自动结算）',
+  failed: '正式数据更新失败',
+  cancelled: '已取消',
+}
+
+const GATE_CHECKS = [
+  ['testSetComplete', '数据完整性'],
+  ['standardReady', '标准答案'],
+  ['validatorReady', '输入校验'],
+  ['checkerReady', '答案检查'],
+  ['classifierReady', '子任务分类'],
+  ['corpusReady', '错误样本质量'],
+  ['acceptedReplayPassed', '已通过代码回放'],
+] as const
+
+export function ProblemFormalDataPanel({
+  problemId,
+  active,
+  onTechnicalRows,
+}: {
+  problemId: string
+  active: boolean
+  onTechnicalRows?: (rows: ProblemTechnicalRow[]) => void
+}) {
   const [slots, setSlots] = useState<Slots>([])
   const [jobs, setJobs] = useState<Promotion[]>([])
   const [selectedId, setSelectedId] = useState('')
@@ -29,6 +62,7 @@ export function ProblemFormalDataPanel({ problemId, active, onTechnicalRows }: {
   const [confirm, setConfirm] = useState(false)
   const [unknownId, setUnknownId] = useState('')
   const [reload, setReload] = useState(0)
+
   const request = useRef(0)
   const busyRef = useRef(false)
   const unknownAction = useRef<'capture' | 'check' | 'apply'>('capture')
@@ -39,19 +73,23 @@ export function ProblemFormalDataPanel({ problemId, active, onTechnicalRows }: {
   useEffect(() => {
     if (!active) return
     const rows = slots.map(slot => ({
-      label: slot.slot === 'STABLE' ? '正式数据版本' : '训练增强数据版本',
-      value: slot.mode.toUpperCase() + ' · 版本 ' + slot.fencingToken + (slot.writerGateClosed ? ' · 等待安全写入' : ''),
+      label: slot.slot === 'STABLE' ? '正式评测数据' : '训练增强数据',
+      value: `${slot.mode.toUpperCase()} · ${slot.caseCount ?? 0} 个测试点${slot.writerGateClosed ? ' · 等待安全写入' : ''}`,
     }))
-    if (selected) rows.push({ label: '本次正式更新', value: labels[selected.status] || '待确认' })
+    if (selected) rows.push({ label: '本次正式更新', value: JOB_LABELS[selected.status] || '待确认' })
     onTechnicalRows?.(rows)
   }, [active, slots, selected, onTechnicalRows])
 
   const read = useCallback(async (id: string, generation: number) => {
-    const [state, history] = await Promise.all([getProblemTestSetSlots(problemId), listProblemPromotions(problemId)])
+    const [state, history] = await Promise.all([
+      getProblemTestSetSlots(problemId),
+      listProblemPromotions(problemId),
+    ])
     if (generation !== request.current) return null
     const current = id ? history.jobs.find(job => job.id === id) || await getProblemPromotion(problemId, id) : null
     if (generation !== request.current) return null
-    setSlots(state.slots); setJobs(current && !history.jobs.some(job => job.id === current.id) ? [current, ...history.jobs] : history.jobs)
+    setSlots(state.slots)
+    setJobs(current && !history.jobs.some(job => job.id === current.id) ? [current, ...history.jobs] : history.jobs)
     let qualityPending = false
     if (current?.qualityJobId) {
       const result = await getProblemQualityEvaluation(problemId, current.qualityJobId)
@@ -59,46 +97,90 @@ export function ProblemFormalDataPanel({ problemId, active, onTechnicalRows }: {
       if (result.promotionJobId !== current.id) throw new Error('检查任务不属于本次更新')
       setEvaluation(result)
       qualityPending = ['QUEUED', 'RUNNING'].includes(result.status)
-    } else setEvaluation(null)
+    } else {
+      setEvaluation(null)
+    }
     return current ? { ...current, qualityPending } : null
   }, [problemId])
 
   useEffect(() => {
     const generation = ++request.current
     if (!active) return
-    let stopped = false, timer: ReturnType<typeof setTimeout> | undefined, failures = 0, unknownPolls = 0, polls = 0
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let failures = 0
+    let unknownPolls = 0
+    let polls = 0
     const refresh = async () => {
       try {
         const current = await read(unknownId || selectedId, generation)
         if (stopped || generation !== request.current) return
-        setError(''); failures = 0
+        setError('')
+        failures = 0
         if (unknownId && current) {
           setSelectedId(current.id)
-          const observed = unknownAction.current === 'capture' || (unknownAction.current === 'check' ? Boolean(current.qualityJobId) : Boolean(current.writerId) || ['succeeded', 'failed', 'cancelled'].includes(current.status))
-          if (observed) { setUnknownId(''); setMessage('已读取原操作的处理记录，请核对检查和写入状态。'); return }
-          setMessage('已找到更新任务，但本次操作的处理结果尚未确认；不会重复发起。')
+          const observed =
+            unknownAction.current === 'capture'
+            || (unknownAction.current === 'check'
+              ? Boolean(current.qualityJobId)
+              : Boolean(current.writerId) || ['succeeded', 'failed', 'cancelled'].includes(current.status))
+          if (observed) {
+            setUnknownId('')
+            setMessage('已读取原更新任务状态，请核对下方检查与写入结果。')
+            return
+          }
+          setMessage('已找到原更新任务，正在等待处理结果确认，不会重复发起。')
           if (++unknownPolls <= 3) timer = setTimeout(refresh, unknownPolls * 3000)
           return
         }
-        if (current && (['validated', 'waiting_stable_barrier'].includes(current.status) || (current.qualityPending && current.status === 'captured')) && ++polls < 120) timer = setTimeout(refresh, 3000)
+        if (
+          current
+          && (['validated', 'waiting_stable_barrier'].includes(current.status)
+            || (current.qualityPending && current.status === 'captured'))
+          && ++polls < 120
+        ) {
+          timer = setTimeout(refresh, 3000)
+        }
       } catch (cause) {
         if (stopped || generation !== request.current) return
-        setError('读取更新状态失败，当前结果未确认。')
-        if (!(cause instanceof ApiError && [401, 403, 404].includes(cause.status)) && ++failures <= 3) timer = setTimeout(refresh, failures * 3000)
+        setError('正式数据更新状态读取失败，请点击刷新重试。')
+        if (!(cause instanceof ApiError && [401, 403, 404].includes(cause.status)) && ++failures <= 3) {
+          timer = setTimeout(refresh, failures * 3000)
+        }
       }
     }
     void refresh()
-    return () => { stopped = true; clearTimeout(timer); if (isCurrentRequest(generation)) invalidateRequest() }
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+      if (isCurrentRequest(generation)) invalidateRequest()
+    }
   }, [active, problemId, selectedId, unknownId, reload, read, invalidateRequest, isCurrentRequest])
 
   const run = async (action: () => Promise<void>, originalId: string, kind: 'capture' | 'check' | 'apply') => {
     if (busyRef.current) return
     unknownAction.current = kind
-    busyRef.current = true; setBusy(true); setError('')
-    try { await action() } catch (cause) {
-      if ((cause instanceof ApiError || (typeof cause === 'object' && cause !== null && 'status' in cause)) && Number((cause as { status: number }).status) >= 400 && Number((cause as { status: number }).status) < 500) setError('当前操作未通过，请核对评测配置、程序和数据后再处理。')
-      else { setUnknownId(originalId); setError('请求结果未确认，请读取原任务，不要重复发起更新。') }
-    } finally { busyRef.current = false; setBusy(false); setReload(value => value + 1) }
+    busyRef.current = true
+    setBusy(true)
+    setError('')
+    try {
+      await action()
+    } catch (cause) {
+      if (
+        (cause instanceof ApiError || (typeof cause === 'object' && cause !== null && 'status' in cause))
+        && Number((cause as { status: number }).status) >= 400
+        && Number((cause as { status: number }).status) < 500
+      ) {
+        setError('当前操作未通过前置校验，请核对评测程序与测试数据状态后再试。')
+      } else {
+        setUnknownId(originalId)
+        setError('请求响应未确认，系统正在读取原任务以避免重复更新。')
+      }
+    } finally {
+      busyRef.current = false
+      setBusy(false)
+      setReload(value => value + 1)
+    }
   }
 
   const capture = () => {
@@ -106,18 +188,21 @@ export function ProblemFormalDataPanel({ problemId, active, onTechnicalRows }: {
     void run(async () => {
       const response = await captureProblemPromotion(problemId, id)
       if (!response.ok) throw response.error
-      const result = response.data
-      setSelectedId(result.jobId); setEvaluation(null); setMessage('已固定本次检查的数据。后续修改不会加入本次更新。')
+      setSelectedId(response.data.jobId)
+      setEvaluation(null)
+      setMessage('已固定当前训练增强数据快照；检查期间新增的候选不会混入本次更新。')
     }, id, 'capture')
   }
+
   const check = () => {
     if (!selected) return
     void run(async () => {
       const response = await requestProblemQualityEvaluation(problemId, 'EVOLVING', selected.id)
       if (!response.ok) throw response.error
-      setMessage('检查任务已创建，等待实际检查结果。')
+      setMessage('正式数据质量检查已启动，正在验证标准答案、输入合法性与已通过代码回放…')
     }, selected.id, 'check')
   }
+
   const apply = () => {
     setConfirm(false)
     if (!selected || !evaluation?.snapshot) return
@@ -125,27 +210,197 @@ export function ProblemFormalDataPanel({ problemId, active, onTechnicalRows }: {
       const response = await completeProblemPromotion(problemId, selected.id, evaluation.snapshot!.id)
       if (!response.ok) throw response.error
       const writer = response.data
-      setMessage(writer.status === 'SUCCEEDED' ? '正式数据已生效。' : ['FAILED', 'CANCELLED'].includes(writer.status) ? '本次更新未生效，请查看原任务。' : '更新已排队，等待在安全窗口写入；当前正式数据尚未改变。')
+      setMessage(
+        writer.status === 'SUCCEEDED'
+          ? '正式评测数据已更新生效，关联的有效贡献已自动完成贡献值结算。'
+          : ['FAILED', 'CANCELLED'].includes(writer.status)
+            ? '本次更新未生效，原正式评测数据保持不变。'
+            : '更新已进入安全写入队列；在途评测完成后自动切换并结算贡献值。',
+      )
     }, selected.id, 'apply')
   }
+
+  const stableSlot = slots.find(item => item.slot === 'STABLE')
+  const evolvingSlot = slots.find(item => item.slot === 'EVOLVING')
+  const addedCount =
+    evolvingSlot?.caseCount != null && stableSlot?.caseCount != null
+      ? Math.max(0, evolvingSlot.caseCount - stableSlot.caseCount)
+      : 0
 
   const snapshot = evaluation?.snapshot
   const gates = snapshot?.evidence?.gates
   const ready = evaluation?.status === 'SUCCEEDED' && snapshot?.qualityStatus === 'READY' && !selected?.writerId
-  return <section className={styles.card} aria-label="正式评测数据更新">
-    <h3>当前评测数据</h3>
-    <dl className={styles.protocolCard}>{slots.map(slot => <div key={slot.slot}><dt>{slot.slot === 'STABLE' ? '正式评测数据' : '训练增强数据'}</dt><dd>{slot.mode.toUpperCase()} · {slot.caseCount ?? '待确认'} 个测试点{slot.mode === 'oi' ? ` · ${slot.subtaskCount ?? '待确认'} 个子任务` : ''} · {new Date(slot.updatedAt).toLocaleString('zh-CN')}{slot.writerGateClosed ? ' · 正在等待安全更新' : ''}</dd></div>)}</dl>
-    {!slots.length && <p>尚未配置评测数据</p>}
-    <div className={styles.actions}><Button variant="outline" disabled={busy || confirm || Boolean(unknownId) || !slots.some(slot => slot.slot === 'EVOLVING')} onClick={capture}>选择当前训练增强数据</Button><Button variant="outline" disabled={busy} onClick={() => setReload(value => value + 1)}>刷新状态</Button></div>
-    {error && <p role="alert">{error}</p>}{message && <p role="status">{message}</p>}
-    {jobs.length > 0 && <label>更新任务<Select aria-label="选择数据更新任务" disabled={busy || confirm || Boolean(unknownId)} value={selectedId} onChange={event => { setSelectedId(event.target.value); setEvaluation(null); setMessage('') }}><option value="">选择任务</option>{jobs.map(job => <option key={job.id} value={job.id}>{new Date(job.createdAt).toLocaleString('zh-CN')} · {labels[job.status] || '待确认'}</option>)}</Select></label>}
-    {selected && <><p>本次固定数据：{selected.capturedMode ? selected.capturedMode.toUpperCase() : '模式待确认'} · {selected.capturedCaseCount ?? '待确认'} 个测试点</p><p>{labels[selected.status] || '待确认'}{selected.writerStatus && ` · ${selected.writerStatus === 'SUCCEEDED' ? '已生效' : ['FAILED', 'CANCELLED'].includes(selected.writerStatus) ? '未生效' : '写入排队中'}`}</p>
-      {evaluation && <p>质量检查：{evaluation.status === 'SUCCEEDED' ? snapshot?.qualityStatus === 'READY' ? '通过' : '未通过' : evaluation.status === 'FAILED' ? '失败' : '检查中'}</p>}
-      {gates && <dl className={styles.protocolCard}>{checks.filter(([key]) => key !== 'classifierReady' || selected.capturedMode !== 'acm').map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{gates[key] === true ? '通过' : gates[key] === false ? '未通过' : '尚未确认'}</dd></div>)}</dl>}
-      {snapshot?.evidence?.criticalIssues?.map((issue, index) => <p role="alert" key={index}>{qualityIssueMessage(issue.code)}</p>)}
-      {snapshot?.evidence?.warnings?.map((issue, index) => <p key={index}>{qualityIssueMessage(issue.code)}</p>)}
-      <div className={styles.actions}><Button variant="outline" disabled={busy || Boolean(unknownId) || !['captured', 'validation_failed'].includes(selected.status) || Boolean(evaluation && ['QUEUED', 'RUNNING'].includes(evaluation.status))} onClick={check}>检查本次数据</Button><Button variant="primary" disabled={busy || Boolean(unknownId) || !ready} onClick={() => setConfirm(true)}>更新正式数据</Button></div>
-    </>}
-    <ConfirmDialog isOpen={confirm} onClose={() => setConfirm(false)} onConfirm={apply} title="更新正式评测数据？" message="仅采用本次锁定且检查通过的数据；正在进行的评测完成后生效。" confirmText="确认更新" loading={busy} />
-  </section>
+
+  return (
+    <section className={styles.card} aria-label="正式评测数据更新">
+      <div className={styles.sectionHeader}>
+        <div>
+          <h3>正式评测数据更新</h3>
+          <p className={styles.muted}>
+            将通过评估的训练增强数据合入正式评测集；更新失败不会影响当前正式评测数据，更新成功后自动结算候选贡献值。
+          </p>
+        </div>
+        {addedCount > 0 && <StatusBadge variant="info">增强集新增 {addedCount} 个测试点</StatusBadge>}
+      </div>
+
+      {slots.length > 0 ? (
+        <dl className={styles.readinessChecks}>
+          {stableSlot && (
+            <div>
+              <dt>正式评测数据</dt>
+              <dd>
+                {stableSlot.mode.toUpperCase()} · {stableSlot.caseCount ?? 0} 个测试点
+                {stableSlot.mode === 'oi' ? ` · ${stableSlot.subtaskCount ?? 0} 个子任务` : ''}
+                {stableSlot.writerGateClosed ? ' · 等待安全更新' : ''}
+              </dd>
+            </div>
+          )}
+          {evolvingSlot && (
+            <div>
+              <dt>训练增强数据</dt>
+              <dd>
+                {evolvingSlot.mode.toUpperCase()} · {evolvingSlot.caseCount ?? 0} 个测试点
+                {evolvingSlot.mode === 'oi' ? ` · ${evolvingSlot.subtaskCount ?? 0} 个子任务` : ''}
+              </dd>
+            </div>
+          )}
+        </dl>
+      ) : (
+        <p className={styles.muted}>尚未初始化正式或训练增强测试数据。</p>
+      )}
+
+      <div className={styles.actions}>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={busy || confirm || Boolean(unknownId) || !evolvingSlot}
+          onClick={capture}
+        >
+          1. 固定当前增强数据快照
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={busy}
+          onClick={() => setReload(value => value + 1)}
+        >
+          刷新更新状态
+        </Button>
+      </div>
+
+      {error && <p role="alert">{error}</p>}
+      {message && <p role="status">{message}</p>}
+
+      {jobs.length > 0 && (
+        <label>
+          历史与当前更新任务
+          <Select
+            aria-label="选择正式数据更新任务"
+            disabled={busy || confirm || Boolean(unknownId)}
+            value={selectedId}
+            onChange={event => {
+              setSelectedId(event.target.value)
+              setEvaluation(null)
+              setMessage('')
+            }}
+          >
+            <option value="">选择更新任务查看检查详情…</option>
+            {jobs.map(job => (
+              <option key={job.id} value={job.id}>
+                {new Date(job.createdAt).toLocaleString('zh-CN')} · {JOB_LABELS[job.status] || '状态待确认'}
+              </option>
+            ))}
+          </Select>
+        </label>
+      )}
+
+      {selected && (
+        <div className={styles.protocolCard}>
+          <strong>
+            本次快照：{selected.capturedMode ? selected.capturedMode.toUpperCase() : '赛制待确认'} ·{' '}
+            {selected.capturedCaseCount ?? '待确认'} 个测试点
+          </strong>
+          <span>
+            任务状态：{JOB_LABELS[selected.status] || '状态待确认'}
+            {selected.writerStatus
+              ? ` · ${
+                  selected.writerStatus === 'SUCCEEDED'
+                    ? '正式数据已切换生效'
+                    : ['FAILED', 'CANCELLED'].includes(selected.writerStatus)
+                      ? '未切换（保持原正式数据）'
+                      : '等待安全窗口切换'
+                }`
+              : ''}
+          </span>
+
+          {evaluation && (
+            <span>
+              质量门禁检查：
+              {evaluation.status === 'SUCCEEDED'
+                ? snapshot?.qualityStatus === 'READY'
+                  ? '全部通过'
+                  : '未通过'
+                : evaluation.status === 'FAILED'
+                  ? '执行失败'
+                  : '正在检查…'}
+            </span>
+          )}
+
+          {gates && (
+            <dl className={styles.readinessChecks}>
+              {GATE_CHECKS.filter(([key]) => key !== 'classifierReady' || selected.capturedMode !== 'acm').map(
+                ([key, label]) => (
+                  <div key={key}>
+                    <dt>{label}</dt>
+                    <dd>{gates[key] === true ? '通过' : gates[key] === false ? '未通过' : '待检查'}</dd>
+                  </div>
+                ),
+              )}
+            </dl>
+          )}
+
+          {snapshot?.evidence?.criticalIssues?.map((issue, index) => (
+            <p role="alert" key={index}>{qualityIssueMessage(issue.code)}</p>
+          ))}
+          {snapshot?.evidence?.warnings?.map((issue, index) => (
+            <p key={index}>{qualityIssueMessage(issue.code)}</p>
+          ))}
+
+          <div className={styles.actions}>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={
+                busy
+                || Boolean(unknownId)
+                || !['captured', 'validation_failed'].includes(selected.status)
+                || Boolean(evaluation && ['QUEUED', 'RUNNING'].includes(evaluation.status))
+              }
+              onClick={check}
+            >
+              2. 执行正式数据质量检查
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              disabled={busy || Boolean(unknownId) || !ready}
+              onClick={() => setConfirm(true)}
+            >
+              3. 确认更新正式评测数据
+            </Button>
+          </div>
+        </div>
+      )}
+
+      <ConfirmDialog
+        isOpen={confirm}
+        onClose={() => setConfirm(false)}
+        onConfirm={apply}
+        title="确认更新正式评测数据？"
+        message="系统将在安全写入窗口原子更新正式评测集，并自动为本次合入的有效贡献记录结算贡献值；失败不会破坏当前正式数据。"
+        confirmText="确认更新"
+        loading={busy}
+      />
+    </section>
+  )
 }
