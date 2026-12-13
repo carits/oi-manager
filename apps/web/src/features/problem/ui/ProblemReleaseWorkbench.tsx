@@ -24,6 +24,7 @@ import {
 } from '../api/problemJudgeSettingsApi'
 import { getPublishStatusPresentation, getVisibilityPresentation } from '../model/problemVisibilityPresentation'
 import { PlatformAdmissionDialog, platformAdmissionStatusPresentation } from './PlatformAdmissionDialog'
+import { QualityFailureDetailDialog } from './QualityFailureDetailDialog'
 import styles from './ProblemReleaseWorkbench.module.css'
 
 type Workbench = EndpointData<typeof ProblemContracts.getReleaseWorkbench>
@@ -175,6 +176,7 @@ export function ProblemReleaseWorkbench({
   const [grantNote, setGrantNote] = useState('')
   const [grantBusy, setGrantBusy] = useState(false)
   const [admissionModalMode, setAdmissionModalMode] = useState<'apply' | 'resubmit' | 'detail' | null>(null)
+  const [selectedFailure, setSelectedFailure] = useState<Workbench['releaseQuality']['failures'][number] | null>(null)
   const qualityRef = useRef<HTMLElement | null>(null)
 
   const load = useCallback(async (silent = false) => {
@@ -620,25 +622,28 @@ export function ProblemReleaseWorkbench({
           <div className={styles.failureBox}>
             <strong className={styles.failureHeading}>失败详情（共 {releaseQuality.failures.length} 项）</strong>
             <ul className={styles.failureList}>
-              {releaseQuality.failures.map((item, idx) => {
-                const href = item.actionHref.replace(/^\/problems\//, `${hrefPrefix}/problems/`)
-                return (
-                  <li key={`${item.stageCode}-${item.caseIndex ?? idx}`} className={styles.failureItem}>
-                    <div className={styles.failureContent}>
-                      <div className={styles.failureTitle}>
-                        <span>{item.title}</span>
-                        {item.inputName && <code className={styles.failureFile}>{item.inputName}</code>}
-                        {item.timeMs != null && <span className={styles.failureMeta}>{item.timeMs} ms</span>}
-                      </div>
-                      <p className={styles.failureDetail}>{item.detail}</p>
+              {releaseQuality.failures.map((item, idx) => (
+                <li key={`${item.stageCode}-${item.caseIndex ?? idx}-${item.inputName ?? ''}`} className={styles.failureItem}>
+                  <div className={styles.failureContent}>
+                    <div className={styles.failureTitle}>
+                      <span>{item.title}</span>
+                      {item.inputName && <code className={styles.failureFile}>{item.inputName}</code>}
+                      {item.outputName && <code className={styles.failureFile}>{item.outputName}</code>}
+                      {item.timeMs != null && <span className={styles.failureMeta}>{item.timeMs} ms</span>}
                     </div>
-                    <Link className={styles.rowActionLink} href={href}>
-                      <span>{item.actionLabel}</span>
-                      <ChevronRight size={14} aria-hidden="true" />
-                    </Link>
-                  </li>
-                )
-              })}
+                    <p className={styles.failureDetail}>{item.detail}</p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setSelectedFailure(item)}
+                  >
+                    <span>{item.inputName || item.outputName ? '查看测试点详情' : '查看详情'}</span>
+                    <ChevronRight size={14} aria-hidden="true" />
+                  </Button>
+                </li>
+              ))}
             </ul>
           </div>
         )}
@@ -966,6 +971,14 @@ export function ProblemReleaseWorkbench({
           onCompleted={() => void load(true)}
         />
       )}
+
+      <QualityFailureDetailDialog
+        isOpen={selectedFailure !== null}
+        problemId={problemId}
+        failure={selectedFailure}
+        hrefPrefix={hrefPrefix}
+        onClose={() => setSelectedFailure(null)}
+      />
     </div>
   )
 }
