@@ -60,17 +60,26 @@ async function cloneManagedFile(
   return result
 }
 
-async function allocatePlatformLocalProblemId(tx: Prisma.TransactionClient, libraryKey: string, preferred: string): Promise<string> {
+async function allocatePlatformInternalProblemId(tx: Prisma.TransactionClient, libraryKey: string, platform: 'local' | 'carits', preferred: string): Promise<string> {
   const existingPreferred = await tx.problem.findUnique({
-    where: { libraryKey_platform_problemId: { libraryKey, platform: 'local', problemId: preferred } },
+    where: { libraryKey_platform_problemId: { libraryKey, platform, problemId: preferred } },
     select: { id: true },
   })
   if (!existingPreferred) return preferred
-  const existingLocal = await tx.problem.findMany({
-    where: { libraryKey, platform: 'local' },
+  const existingRows = await tx.problem.findMany({
+    where: { libraryKey, platform },
     select: { problemId: true },
   })
-  const used = new Set(existingLocal.map(item => item.problemId))
+  const used = new Set(existingRows.map(item => item.problemId))
+  if (platform === 'carits') {
+    let maxNumber = 1000
+    for (const id of used) {
+      const parsed = Number(id)
+      if (Number.isSafeInteger(parsed) && parsed >= maxNumber) maxNumber = parsed + 1
+    }
+    while (used.has(String(maxNumber))) maxNumber += 1
+    return String(maxNumber)
+  }
   let maxNumber = 1000
   for (const id of used) {
     const match = id.match(/^P(\d+)$/i)
@@ -97,8 +106,8 @@ export async function copySchoolProblemToPlatform(sourceId: string, userId: stri
   const existingByKey = existingByTarget || await prisma.problem.findUnique({
     where: { libraryKey_platform_problemId: { libraryKey, platform: source.platform, problemId: source.problemId } },
   })
-  const canAutoAllocateLocal = source.platform === 'local'
-  if (existingByKey && candidate?.targetProblemId !== existingByKey.id && !canAutoAllocateLocal) {
+  const canAutoAllocateInternal = source.platform === 'local' || source.platform === 'carits'
+  if (existingByKey && candidate?.targetProblemId !== existingByKey.id && !canAutoAllocateInternal) {
     return { existing: existingByKey, created: null, skippedFiles: [] as string[] }
   }
 
@@ -109,8 +118,8 @@ export async function copySchoolProblemToPlatform(sourceId: string, userId: stri
       if (locked.leaseToken !== options.leaseToken || !locked.leaseExpiresAt || locked.leaseExpiresAt <= new Date()) throw new Error('ADMISSION_COPY_LEASE_LOST')
       if (locked.targetProblemId) return tx.problem.findUniqueOrThrow({ where: { id: locked.targetProblemId } })
     }
-    const targetProblemId = canAutoAllocateLocal
-      ? await allocatePlatformLocalProblemId(tx, libraryKey, source.problemId)
+    const targetProblemId = canAutoAllocateInternal
+      ? await allocatePlatformInternalProblemId(tx, libraryKey, source.platform as 'local' | 'carits', source.problemId)
       : source.problemId
     const created = await tx.problem.create({
       data: {

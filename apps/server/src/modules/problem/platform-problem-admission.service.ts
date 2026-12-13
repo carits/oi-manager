@@ -305,8 +305,9 @@ async function evaluateSourceAdmissionEligibility(
   const generatorProgram = programs.find(item => item.kind === 'generator' && item.currentVersionId)
 
   const statusRequired = source.libraryScope === 'personal' ? source.status === 'active' : source.status === 'published'
-  const willAllocatePlatformId = Boolean(duplicatePlatformProblem && source.platform === 'local')
-  const externalDuplicate = Boolean(duplicatePlatformProblem && source.platform !== 'local')
+  const isInternalPlatform = source.platform === 'local' || source.platform === 'carits'
+  const willAllocatePlatformId = Boolean(duplicatePlatformProblem && isInternalPlatform)
+  const externalDuplicate = Boolean(duplicatePlatformProblem && !isInternalPlatform)
 
   const baseHref = `/problems/${source.id}/manage`
   const blockingChecks = [
@@ -562,7 +563,6 @@ export async function createPlatformAdmission(
     evidence?: unknown
   },
 ) {
-  if (process.env.OI_PROBLEM_TRANSFERS_ENABLED === '1') fail(410, 'USE_PROBLEM_TRANSFER', '请通过题库转移提交平台收录申请')
   const sourceProblemId = idOf(input.sourceProblemId)
   if (input.authorizationConfirmed === false || (input.authorizationConfirmed === undefined && !input.evidence)) {
     fail(422, 'PLATFORM_ADMISSION_AUTHORIZATION_REQUIRED', '请先确认题目内容、测试数据及程序资产的版权收录授权声明')
