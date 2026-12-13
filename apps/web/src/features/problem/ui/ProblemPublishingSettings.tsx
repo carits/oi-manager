@@ -8,7 +8,7 @@ import { OJ_PLATFORMS_NO_ALL as OJ_PLATFORMS } from '@/lib/oj-platforms'
 import { libraryLabel, type LibraryScope } from '../model/problemLibraries'
 import { getPublishStatusPresentation } from '../model/problemVisibilityPresentation'
 import { ProblemVisibilityControl } from './ProblemVisibilityControl'
-import unifiedStyles from './ProblemForm.unified.module.css'
+import styles from './ProblemForm.unified.module.css'
 
 export type ProblemOjBinding = { platform: string; problemId: string; url?: string }
 
@@ -54,34 +54,39 @@ export function ProblemPublishingSettings({
   const publishBadge = getPublishStatusPresentation(status, libraryScope)
 
   return (
-    <div>
-      <div className={unifiedStyles.u30}>
-        <label className={unifiedStyles.u8}>题库归属</label>
-        <p className={unifiedStyles.u31}>{libraryLabel[libraryScope]}</p>
+    <section className={styles.metaSection} aria-label="发布设置">
+      <div className={styles.metaSectionHeader}>
+        <h3 className={styles.metaSectionTitle}>发布设置</h3>
       </div>
-      {showStatus ? (
-        <div className={unifiedStyles.u30}>
-          <label className={unifiedStyles.u8}>发布状态</label>
-          <Select
-            aria-label="选择题目状态"
-            value={status}
-            onChange={(event) => onStatusChange(event.target.value)}
-            className={unifiedStyles.u28}
-          >
-            <option value="draft">草稿</option>
-            <option value="published">已发布</option>
-            {status === 'archived' && <option value="archived">已停用</option>}
-          </Select>
+
+      <div className={styles.publishingSummaryGrid}>
+        <div className={styles.summaryItem}>
+          <span className={styles.summaryLabel}>题库归属</span>
+          <p className={styles.summaryValue}>{libraryLabel[libraryScope]}</p>
         </div>
-      ) : (
-        <div className={unifiedStyles.u30}>
-          <label className={unifiedStyles.u8}>发布状态</label>
-          <p className={unifiedStyles.u31}>
-            <StatusBadge variant={publishBadge.variant}>{publishBadge.text}</StatusBadge>
-          </p>
+
+        <div className={styles.summaryItem}>
+          <span className={styles.summaryLabel}>发布状态</span>
+          {showStatus ? (
+            <Select
+              aria-label="选择题目状态"
+              value={status}
+              onChange={(event) => onStatusChange(event.target.value)}
+              className={styles.compactSelect}
+            >
+              <option value="draft">草稿</option>
+              <option value="published">已发布</option>
+              {status === 'archived' && <option value="archived">已停用</option>}
+            </Select>
+          ) : (
+            <p className={styles.summaryValue}>
+              <StatusBadge variant={publishBadge.variant}>{publishBadge.text}</StatusBadge>
+            </p>
+          )}
         </div>
-      )}
-      <div className={unifiedStyles.u30}>
+      </div>
+
+      <div className={styles.publishingDivider}>
         <ProblemVisibilityControl
           problemId={problemId}
           libraryScope={libraryScope}
@@ -89,55 +94,69 @@ export function ProblemPublishingSettings({
           visibility={visibility}
           expectedUpdatedAt={expectedUpdatedAt}
           canManageVisibility={canManageVisibility}
+          embedded
           onVisibilityChanged={onVisibilityChanged}
           onOpenPlatformAdmission={onOpenPlatformAdmission}
         />
       </div>
-      <div className={unifiedStyles.u30}>
-        <label className={unifiedStyles.u8}>附加来源</label>
-        <p className={unifiedStyles.u32}>最多 3 项，仅作来源记录，不参与题号检索。</p>
-        {bindingsError ? <p role="alert" className={unifiedStyles.u32}>{bindingsError}</p> : <>
-          {bindings.map((binding, index) => (
-            <div key={index} className={unifiedStyles.u33}>
-              <Select
-                aria-label="选择 OJ 平台"
-                value={binding.platform}
-                onChange={(event) => onBindingChange(index, 'platform', event.target.value)}
-                className={unifiedStyles.u28}
-              >
-                <option value="">选择平台</option>
-                {OJ_PLATFORMS.map((platform) => (
-                  <option key={platform.value} value={platform.value}>{platform.label}</option>
-                ))}
-              </Select>
-              <Input
-                type="text"
-                value={binding.problemId}
-                onChange={(event) => onBindingChange(index, 'problemId', event.target.value)}
-                placeholder="题号"
-                className={unifiedStyles.u34}
-              />
-              <Button
-                variant="outline"
-                type="button"
-                onClick={() => onFetch(index)}
-                disabled={fetching || !binding.platform || !binding.problemId.trim()}
-                size="sm"
-              >
-                {fetching ? '拉取中...' : '拉取'}
-              </Button>
-              <Button variant="ghost" type="button" onClick={() => onRemove(index)} className={unifiedStyles.u35}>
-                删除
-              </Button>
-            </div>
-          ))}
-          {bindings.length < 3 && (
-            <Button variant="ghost" type="button" onClick={onAdd} className={unifiedStyles.u36}>
-              + 添加绑定
+
+      <div className={styles.publishingDivider}>
+        <div className={styles.metaSectionHeader}>
+          <span className={styles.fieldLabel}>附加来源</span>
+          {!bindingsError && bindings.length < 3 && (
+            <Button variant="outline" size="sm" type="button" onClick={onAdd}>
+              + 添加来源
             </Button>
           )}
-        </>}
+        </div>
+        <p className={styles.fieldHint}>最多 3 项，仅作来源记录，不参与题号检索。</p>
+
+        {bindingsError ? (
+          <p role="alert" className={styles.fieldError}>{bindingsError}</p>
+        ) : bindings.length > 0 ? (
+          <div className={styles.bindingList}>
+            {bindings.map((binding, index) => (
+              <div key={index} className={styles.bindingRow}>
+                <Select
+                  aria-label={`附加来源 ${index + 1} OJ 平台`}
+                  value={binding.platform}
+                  onChange={(event) => onBindingChange(index, 'platform', event.target.value)}
+                >
+                  <option value="">选择平台</option>
+                  {OJ_PLATFORMS.map((platform) => (
+                    <option key={platform.value} value={platform.value}>{platform.label}</option>
+                  ))}
+                </Select>
+                <Input
+                  type="text"
+                  aria-label={`附加来源 ${index + 1} 题号`}
+                  value={binding.problemId}
+                  onChange={(event) => onBindingChange(index, 'problemId', event.target.value)}
+                  placeholder="题号"
+                />
+                <Button
+                  variant="outline"
+                  type="button"
+                  onClick={() => onFetch(index)}
+                  disabled={fetching || !binding.platform || !binding.problemId.trim()}
+                  size="sm"
+                >
+                  {fetching ? '拉取中…' : '拉取'}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  type="button"
+                  onClick={() => onRemove(index)}
+                  className={styles.dangerGhostButton}
+                >
+                  删除
+                </Button>
+              </div>
+            ))}
+          </div>
+        ) : null}
       </div>
-    </div>
+    </section>
   )
 }

@@ -1,0 +1,167 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it, vi } from 'vitest'
+import { ProblemAttachments } from './ProblemAttachments'
+import { ProblemContentVersions } from './ProblemContentVersions'
+import { ProblemPublishingSettings } from './ProblemPublishingSettings'
+
+vi.mock('@/components/ui/Toast', () => ({
+  useToast: () => ({
+    success: vi.fn(),
+    error: vi.fn(),
+    warning: vi.fn(),
+    info: vi.fn(),
+  }),
+}))
+
+describe('题目编辑模块子组件 UI/UX 契约', () => {
+  it('题面与题解版本编辑器均提供独立的版本标签、编辑/预览切换与可见性状态', () => {
+    const statementHtml = renderToStaticMarkup(
+      <ProblemContentVersions
+        kind="statement"
+        mode="edit"
+        problemId="42"
+        items={[
+          { format: 'markdown', language: 'zh', content: '# 题面\n$a+b$', fileUrl: null, isVisible: true },
+          { format: 'markdown', language: 'en', content: '# Statement', fileUrl: null, isVisible: false },
+        ]}
+        onUpdate={vi.fn()}
+        onRemove={vi.fn()}
+        onAdd={vi.fn()}
+        onUploadPdf={vi.fn()}
+      />,
+    )
+    expect(statementHtml).toContain('中文 Markdown')
+    expect(statementHtml).toContain('英文 Markdown')
+    expect(statementHtml).toContain('（隐藏）')
+    expect(statementHtml).toContain('切换题面编辑与预览')
+    expect(statementHtml).toContain('删除版本')
+
+    const solutionHtml = renderToStaticMarkup(
+      <ProblemContentVersions
+        kind="solution"
+        mode="edit"
+        problemId="42"
+        items={[
+          { format: 'markdown', language: 'zh', content: '使用二分求解。', fileUrl: null, isVisible: true },
+        ]}
+        onUpdate={vi.fn()}
+        onRemove={vi.fn()}
+        onAdd={vi.fn()}
+        onUploadPdf={vi.fn()}
+      />,
+    )
+    expect(solutionHtml).toContain('切换题解编辑与预览')
+    expect(solutionHtml).toContain('中文 Markdown')
+    expect(solutionHtml).toContain('对外可见')
+  })
+
+  it('空版本时展示一键添加入口，PDF 版本展示上传与错误重试状态', () => {
+    const emptyHtml = renderToStaticMarkup(
+      <ProblemContentVersions
+        kind="statement"
+        mode="edit"
+        problemId="42"
+        items={[]}
+        onUpdate={vi.fn()}
+        onRemove={vi.fn()}
+        onAdd={vi.fn()}
+        onUploadPdf={vi.fn()}
+      />,
+    )
+    expect(emptyHtml).toContain('+ 中文 Markdown')
+    expect(emptyHtml).toContain('+ 英文 Markdown')
+    expect(emptyHtml).toContain('+ 上传 PDF')
+
+    const pdfErrorHtml = renderToStaticMarkup(
+      <ProblemContentVersions
+        kind="solution"
+        mode="edit"
+        problemId="42"
+        items={[{ format: 'pdf', language: null, content: null, fileUrl: '/api/files/1', isVisible: true }]}
+        pdfError={{ index: 0, userMessage: '上传超时', file: new File(['%PDF'], 'sol.pdf', { type: 'application/pdf' }) }}
+        onUpdate={vi.fn()}
+        onRemove={vi.fn()}
+        onAdd={vi.fn()}
+        onUploadPdf={vi.fn()}
+        onDownloadPdf={vi.fn()}
+      />,
+    )
+    expect(pdfErrorHtml).toContain('PDF 已上传')
+    expect(pdfErrorHtml).toContain('下载当前 PDF')
+    expect(pdfErrorHtml).toContain('上传超时')
+    expect(pdfErrorHtml).toContain('重试上传')
+  })
+
+  it('附件管理区分本地与远程附件，支持本地下载与上传失败重试', () => {
+    const html = renderToStaticMarkup(
+      <ProblemAttachments
+        attachments={[{ id: 1, fileName: 'statement.zip', fileSize: 2048, fileUrl: '/api/files/10' }]}
+        remoteAttachments={[{ filename: 'sample.in', downloadLink: 'https://oj.example/sample.in' }]}
+        loading={false}
+        uploading={false}
+        uploadError={{ file: new File(['x'], 'big.zip'), userMessage: '文件超过 50MB 限制' }}
+        downloadingFilename={null}
+        onUpload={vi.fn()}
+        onRetryUpload={vi.fn()}
+        onDownloadLocal={vi.fn()}
+        onDelete={vi.fn()}
+        onDownloadRemote={vi.fn()}
+      />,
+    )
+    expect(html).toContain('本地附件')
+    expect(html).toContain('statement.zip')
+    expect(html).toContain('2.0 KB')
+    expect(html).toContain('下载')
+    expect(html).toContain('远程 OJ 附件')
+    expect(html).toContain('sample.in')
+    expect(html).toContain('转存到本系统')
+    expect(html).toContain('文件超过 50MB 限制')
+    expect(html).toContain('重试上传')
+    expect(html).not.toContain('📥')
+  })
+
+  it('发布设置内嵌可见范围控制并按题库归属展示对应权限边界', () => {
+    const platformHtml = renderToStaticMarkup(
+      <ProblemPublishingSettings
+        problemId="10"
+        libraryScope="platform"
+        showStatus={false}
+        status="published"
+        visibility="public"
+        canManageVisibility
+        bindings={[]}
+        fetching={false}
+        onStatusChange={vi.fn()}
+        onBindingChange={vi.fn()}
+        onFetch={vi.fn()}
+        onRemove={vi.fn()}
+        onAdd={vi.fn()}
+      />,
+    )
+    expect(platformHtml).toContain('平台题库')
+    expect(platformHtml).toContain('公开题库')
+    expect(platformHtml).toContain('仅授权使用')
+
+    const schoolHtml = renderToStaticMarkup(
+      <ProblemPublishingSettings
+        problemId="11"
+        libraryScope="organization"
+        showStatus={false}
+        status="published"
+        visibility="private"
+        canManageVisibility={false}
+        onOpenPlatformAdmission={vi.fn()}
+        bindings={[]}
+        fetching={false}
+        onStatusChange={vi.fn()}
+        onBindingChange={vi.fn()}
+        onFetch={vi.fn()}
+        onRemove={vi.fn()}
+        onAdd={vi.fn()}
+      />,
+    )
+    expect(schoolHtml).toContain('组织内可见')
+    expect(schoolHtml).toContain('申请收录至平台题库')
+    expect(schoolHtml).not.toContain('切换平台题目可见范围')
+  })
+})

@@ -1,23 +1,42 @@
 'use client'
 
-import { Paperclip } from 'lucide-react'
+import { Download, Paperclip, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/FormControls'
+import { StatusBadge } from '@/components/ui/StatusBadge'
 import collisionStyles from './ProblemForm.collision.module.css'
-import unifiedStyles from './ProblemForm.unified.module.css'
+import styles from './ProblemForm.unified.module.css'
 
-type Attachment = { id: number; fileName: string; fileSize: number }
-type RemoteAttachment = { filename: string; downloadLink: string }
+export type ProblemAttachmentItem = {
+  id: number
+  fileName: string
+  fileSize: number
+  fileUrl?: string
+}
+
+export type ProblemRemoteAttachmentItem = {
+  filename: string
+  downloadLink: string
+}
+
+export type AttachmentUploadError = {
+  file: File
+  userMessage: string
+}
 
 type Props = {
-  attachments: Attachment[]
-  remoteAttachments: RemoteAttachment[]
+  attachments: ProblemAttachmentItem[]
+  remoteAttachments: ProblemRemoteAttachmentItem[]
   loading: boolean
   uploading: boolean
+  uploadError?: AttachmentUploadError | null
   downloadingFilename: string | null
+  downloadingAttachmentId?: number | null
   onUpload: (event: React.ChangeEvent<HTMLInputElement>) => void
+  onRetryUpload?: (file: File) => void
+  onDownloadLocal?: (attachment: ProblemAttachmentItem) => void
   onDelete: (id: number) => void
-  onDownloadRemote: (attachment: RemoteAttachment) => void
+  onDownloadRemote: (attachment: ProblemRemoteAttachmentItem) => void
 }
 
 const formatFileSize = (bytes: number) => {
@@ -31,78 +50,145 @@ export function ProblemAttachments({
   remoteAttachments,
   loading,
   uploading,
+  uploadError = null,
   downloadingFilename,
+  downloadingAttachmentId = null,
   onUpload,
+  onRetryUpload,
+  onDownloadLocal,
   onDelete,
   onDownloadRemote,
 }: Props) {
   return (
-    <div>
-      <div className={unifiedStyles.u37}>
-        <label className={unifiedStyles.u8}>上传附件</label>
-        <p className={unifiedStyles.u32}>
-          支持 PDF、ZIP、RAR、7Z、TXT、CPP、C、PY、JAVA、PAS、IN、OUT、MD 格式，最大 50MB
+    <div className={styles.attachmentSection}>
+      <div className={styles.attachmentUploadBox}>
+        <label htmlFor="problem-attachment-upload" className={styles.fieldLabel}>上传本地附件</label>
+        <p className={styles.fieldHint}>
+          支持 PDF、ZIP、RAR、7Z、TXT、CPP、C、PY、JAVA、PAS、IN、OUT、MD 格式，单个文件最大 50MB。
         </p>
-        <Input
-          type="file"
-          accept=".pdf,.zip,.rar,.7z,.txt,.cpp,.c,.py,.java,.pas,.in,.out,.md"
-          onChange={onUpload}
-          disabled={uploading}
-          className={unifiedStyles.u24}
-        />
-        {uploading && <span className={unifiedStyles.u38}>上传中...</span>}
+        <div className={styles.attachmentUploadRow}>
+          <Input
+            id="problem-attachment-upload"
+            type="file"
+            accept=".pdf,.zip,.rar,.7z,.txt,.cpp,.c,.py,.java,.pas,.in,.out,.md"
+            onChange={onUpload}
+            disabled={uploading}
+            className={styles.fileInputControl}
+          />
+          {uploading && <span role="status" className={styles.fieldHint}>正在上传附件…</span>}
+        </div>
+        {uploadError && (
+          <div className={styles.inlineAlertRow} role="alert">
+            <span>{uploadError.userMessage}</span>
+            {onRetryUpload && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={uploading}
+                onClick={() => onRetryUpload(uploadError.file)}
+              >
+                重试上传
+              </Button>
+            )}
+          </div>
+        )}
       </div>
-      <div className={unifiedStyles.u39}>
-        <label className={unifiedStyles.u8}>已上传附件</label>
+
+      <div className={styles.attachmentGroup}>
+        <div className={styles.attachmentGroupHeader}>
+          <span className={styles.fieldLabel}>本地附件</span>
+          <span className={styles.workspaceCount}>{attachments.length} 个文件</span>
+        </div>
+
         {loading ? (
-          <div className={unifiedStyles.u40}>
+          <div className={styles.attachmentEmpty}>
             <span className={['resource-skeleton-line', collisionStyles.u2].join(' ')} aria-label="内容正在准备" />
           </div>
         ) : attachments.length === 0 ? (
-          <div className={unifiedStyles.u40}>暂无附件</div>
+          <div className={styles.attachmentEmpty}>暂无本地附件</div>
         ) : (
-          <div>
+          <div className={styles.attachmentList}>
             {attachments.map((attachment) => (
-              <div key={attachment.id} className={unifiedStyles.u41}>
-                <div className={unifiedStyles.u16}>
-                  <Paperclip aria-hidden="true" size={20} />
-                  <div>
-                    <div className={unifiedStyles.u15}>{attachment.fileName}</div>
-                    <div className={unifiedStyles.u10}>{formatFileSize(attachment.fileSize)}</div>
+              <div key={attachment.id} className={styles.attachmentRow}>
+                <div className={styles.attachmentInfo}>
+                  <Paperclip aria-hidden="true" size={18} className={styles.attachmentIcon} />
+                  <div className={styles.attachmentText}>
+                    <div className={styles.attachmentName}>{attachment.fileName}</div>
+                    <div className={styles.attachmentMeta}>
+                      <span>{formatFileSize(attachment.fileSize)}</span>
+                      <StatusBadge variant="neutral">本地</StatusBadge>
+                    </div>
                   </div>
                 </div>
-                <Button variant="outline" size="sm" type="button" onClick={() => onDelete(attachment.id)} className={unifiedStyles.u42}>
-                  删除
-                </Button>
+                <div className={styles.attachmentActions}>
+                  {attachment.fileUrl && onDownloadLocal && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      type="button"
+                      icon={<Download size={14} aria-hidden="true" />}
+                      loading={downloadingAttachmentId === attachment.id}
+                      disabled={downloadingAttachmentId !== null}
+                      onClick={() => onDownloadLocal(attachment)}
+                    >
+                      下载
+                    </Button>
+                  )}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    type="button"
+                    icon={<Trash2 size={14} aria-hidden="true" />}
+                    onClick={() => onDelete(attachment.id)}
+                    className={styles.dangerGhostButton}
+                  >
+                    删除
+                  </Button>
+                </div>
               </div>
             ))}
           </div>
         )}
       </div>
+
       {remoteAttachments.length > 0 && (
-        <div className={unifiedStyles.u39}>
-          <label className={unifiedStyles.u8}>远程附件（从 OJ 拉取）</label>
-          <p className={unifiedStyles.u32}>点击下载可转存到本系统。</p>
-          <div>
-            {remoteAttachments.map((attachment) => (
-              <div key={`${attachment.filename}-${attachment.downloadLink}`} className={unifiedStyles.u43}>
-                <div className={unifiedStyles.u16}>
-                  <span className={unifiedStyles.u44} aria-hidden="true">📥</span>
-                  <div>
-                    <div className={unifiedStyles.u15}>{attachment.filename}</div>
-                    <div className={unifiedStyles.u10}>待下载</div>
+        <div className={styles.attachmentGroup}>
+          <div className={styles.attachmentGroupHeader}>
+            <span className={styles.fieldLabel}>远程 OJ 附件</span>
+            <span className={styles.workspaceCount}>{remoteAttachments.length} 个待转存</span>
+          </div>
+          <div className={styles.attachmentList}>
+            {remoteAttachments.map((attachment) => {
+              const isDownloading = downloadingFilename === attachment.filename
+              return (
+                <div key={`${attachment.filename}-${attachment.downloadLink}`} className={styles.attachmentRemoteRow}>
+                  <div className={styles.attachmentInfo}>
+                    <Download aria-hidden="true" size={18} className={styles.attachmentIcon} />
+                    <div className={styles.attachmentText}>
+                      <div className={styles.attachmentName}>{attachment.filename}</div>
+                      <div className={styles.attachmentMeta}>
+                        <StatusBadge variant={isDownloading ? 'info' : 'warning'}>
+                          {isDownloading ? '转存中' : '待转存'}
+                        </StatusBadge>
+                      </div>
+                    </div>
+                  </div>
+                  <div className={styles.attachmentActions}>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      type="button"
+                      loading={isDownloading}
+                      onClick={() => onDownloadRemote(attachment)}
+                      disabled={downloadingFilename !== null}
+                    >
+                      {isDownloading ? '转存中…' : '转存到本系统'}
+                    </Button>
                   </div>
                 </div>
-                <Button
-                  variant="ghost"
-                  type="button"
-                  onClick={() => onDownloadRemote(attachment)}
-                  disabled={downloadingFilename !== null}
-                >
-                  {downloadingFilename === attachment.filename ? '下载中...' : '下载'}
-                </Button>
-              </div>
-            ))}
+              )
+            })}
           </div>
         </div>
       )}

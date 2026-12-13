@@ -4,8 +4,10 @@ import { publicErrorMessage } from '@/lib/humanErrors'
 import { libraryTargetForWorkspace, type LibraryScope } from '../model/problemLibraries'
 import { createClientUUID } from '@/lib/uuid'
 
+import { ArrowLeft } from 'lucide-react'
 import { useAuth } from '@/features/auth'
-import { normalizeOjPlatformKey } from '@/lib/oj-platforms'
+import { normalizeOjPlatformKey, ojPlatformDisplayName } from '@/lib/oj-platforms'
+import { saveBlobDownload } from '@/lib/download'
 import { ProblemPrimaryIdentity, type ProblemPrimaryIdentityValue } from './ProblemPrimaryIdentity'
 import { readEditorBindings } from '../model/problemEditorBindings'
 import { contentBaseline, savedContentBasis } from '../model/problemContentBaseline'
@@ -14,7 +16,7 @@ import { useCallback, useState, useEffect, useRef } from 'react'
 import collisionStyles from './ProblemForm.collision.module.css'
 import unifiedStyles from './ProblemForm.unified.module.css'
 import { Button } from '@/components/ui/Button'
-import { Input, Select } from '@/components/ui/FormControls'
+import { Input } from '@/components/ui/FormControls'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useToast } from '@/components/ui/Toast'
@@ -22,9 +24,9 @@ import { ConfirmModal } from '@/components/ui/ConfirmModal'
 import { JudgeSettingsTab, JudgeSettingsTabHandle } from './JudgeSettingsTab'
 import { currentWorkspacePrefix } from '@/lib/workspacePath'
 import { useUnsavedChanges } from '@/components/navigation/UnsavedChangesProvider'
-import { ProblemContentVersions, type ProblemContentVersion } from './ProblemContentVersions'
+import { ProblemContentVersions, type ContentPdfError, type ProblemContentVersion } from './ProblemContentVersions'
 import { ProblemPublishingSettings, type ProblemOjBinding } from './ProblemPublishingSettings'
-import { ProblemAttachments } from './ProblemAttachments'
+import { ProblemAttachments, type AttachmentUploadError, type ProblemAttachmentItem } from './ProblemAttachments'
 import { ProblemSamplePreview } from './ProblemSamplePreview'
 import { ProblemTagPanel } from './ProblemTagPanel'
 import { ProblemReleaseWorkbench } from './ProblemReleaseWorkbench'
@@ -32,7 +34,7 @@ import { getPublishStatusPresentation, getVisibilityPresentation } from '../mode
 import { createProblem, getProblemEditorDetail, updateProblem } from '../api/problemEditorApi'
 import type { ProblemAttachment, ProblemEditorMutation, ProblemEditorDetail } from '@oi-manager/contracts'
 import {
-  deleteProblemAttachment, downloadOjProblemAttachment, fetchOjProblem,
+  deleteProblemAttachment, downloadOjProblemAttachment, downloadProblemAttachment, fetchOjProblem,
   listProblemAttachments, uploadProblemAttachment, uploadProblemStatementPdf,
 } from '../api/problemFilesApi'
 
@@ -96,10 +98,13 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
   const [activeTab, setActiveTab] = useState<ProblemManagementSection>(initialLocation.section)
   const [canPublish, setCanPublish] = useState(false)
   const [publicationConfirm, setPublicationConfirm] = useState(false)
-  const [editMode, setEditMode] = useState<'edit' | 'preview'>('edit')
+  const [uploadingPdf, setUploadingPdf] = useState<{ kind: 'statement' | 'solution'; index: number } | null>(null)
+  const [pdfUploadError, setPdfUploadError] = useState<(ContentPdfError & { kind: 'statement' | 'solution' }) | null>(null)
   const [attachments, setAttachments] = useState<ProblemAttachment[]>([])
   const [attachmentsLoading, setAttachmentsLoading] = useState(false)
   const [uploadingAttachment, setUploadingAttachment] = useState(false)
+  const [attachmentUploadError, setAttachmentUploadError] = useState<AttachmentUploadError | null>(null)
+  const [downloadingAttachmentId, setDownloadingAttachmentId] = useState<number | null>(null)
   const [deleteAttachmentConfirm, setDeleteAttachmentConfirm] = useState<{ isOpen: boolean; attachmentId: number | null }>({ isOpen: false, attachmentId: null })
   const [judgeVisited, setJudgeVisited] = useState(initialLocation.section !== 'content')
   const pathPrefix = currentWorkspacePrefix(pathname, role === 'admin' ? '/platform-admin' : '/personal')
@@ -377,6 +382,8 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
     const context = editorContext
     const target = (type === 'statement' ? statements : solutions)[index]
     if (!target) return
+    setUploadingPdf({ kind: type, index })
+    setPdfUploadError(current => (current?.kind === type && current.index === index ? null : current))
     try {
       const result = await uploadProblemStatementPdf(problemId, type, file)
       if (contextRef.current !== context) return
@@ -387,8 +394,35 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
       // Never attach a late upload to the different row now occupying this index.
       if (type === 'statement') setStatements(apply)
       else setSolutions(apply)
+      toast.success('PDF 上传成功')
     } catch (error) {
-      if (contextRef.current === context) toast.error(requestErrorMessage(error, '上传失败'))
+      if (contextRef.current === context) {
+        const userMessage = requestErrorMessage(error, 'PDF 上传失败，请重试')
+        setPdfUploadError({ kind: type, index, userMessage, file })
+        toast.error(userMessage)
+      }
+    } finally {
+      if (contextRef.current === context) {
+        setUploadingPdf(current => (current?.kind === type && current.index === index ? null : current))
+      }
+    }
+  }
+
+  const handleDownloadFileUrl = async (fileUrl: string, fileName: string, attachmentId?: number) => {
+    const context = editorContext
+    if (attachmentId !== undefined) setDownloadingAttachmentId(attachmentId)
+    try {
+      if (fileUrl.startsWith('/api/files/')) {
+        const result = await downloadProblemAttachment(fileUrl)
+        if (contextRef.current !== context) return
+        saveBlobDownload(result.blob, fileName)
+      } else {
+        window.open(`${process.env.NEXT_PUBLIC_API_URL || ''}${fileUrl}`, '_blank', 'noopener,noreferrer')
+      }
+    } catch (error) {
+      if (contextRef.current === context) toast.error(requestErrorMessage(error, '文件下载失败，请重试'))
+    } finally {
+      if (contextRef.current === context && attachmentId !== undefined) setDownloadingAttachmentId(null)
     }
   }
 
@@ -452,23 +486,51 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
     }
   }
 
-  const handleAttachmentUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const input = e.currentTarget
-    const file = input.files?.[0]
-    if (!file || !problemId) return
+  const uploadAttachmentFile = async (file: File) => {
+    if (!problemId) return
+    const maxBytes = 50 * 1024 * 1024
+    if (file.size > maxBytes) {
+      const userMessage = `文件「${file.name}」超过 50MB 限制，请压缩后重试`
+      setAttachmentUploadError({ file, userMessage })
+      toast.error(userMessage)
+      return
+    }
     const context = editorContext
+    setAttachmentUploadError(null)
     try {
       setUploadingAttachment(true)
       const result = await uploadProblemAttachment(problemId, file)
       if (contextRef.current !== context) return
-      if (result.success) void fetchAttachments()
-      else { toast.error('上传失败') }
+      if (result.success) {
+        void fetchAttachments()
+        toast.success(`已上传附件「${file.name}」`)
+      } else {
+        const userMessage = result.message || '附件上传失败，请重试'
+        setAttachmentUploadError({ file, userMessage })
+        toast.error(userMessage)
+      }
     } catch (error) {
-      if (contextRef.current === context) toast.error(requestErrorMessage(error, '上传失败'))
+      if (contextRef.current === context) {
+        const userMessage = requestErrorMessage(error, '附件上传失败，请重试')
+        setAttachmentUploadError({ file, userMessage })
+        toast.error(userMessage)
+      }
     } finally {
-      input.value = ''
       if (contextRef.current === context) setUploadingAttachment(false)
     }
+  }
+
+  const handleAttachmentUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const input = e.currentTarget
+    const file = input.files?.[0]
+    input.value = ''
+    if (!file) return
+    await uploadAttachmentFile(file)
+  }
+
+  const handleDownloadLocalAttachment = (attachment: ProblemAttachmentItem) => {
+    if (!attachment.fileUrl) return
+    void handleDownloadFileUrl(attachment.fileUrl, attachment.fileName, attachment.id)
   }
 
   const handleAttachmentDelete = (attachmentId: number) => setDeleteAttachmentConfirm({ isOpen: true, attachmentId })
@@ -561,19 +623,37 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
     finally { if (contextRef.current === context) setSaving(false) }
   }
 
-  if (loading || !canonicalEditorReady) return <div className={unifiedStyles.u1}>
-    <span className={['resource-skeleton-line', collisionStyles.u1].filter(Boolean).join(' ')} aria-label="内容正在准备" />
-  </div>
-  if (loadError) return <div className={unifiedStyles.u2}>
-    <p role="alert">{loadError}</p>
-    {mode === 'edit' && <Button type="button" onClick={() => void fetchProblem()}>重新加载</Button>}
-    <Button type="button" variant="ghost" onClick={() => router.push(`${pathPrefix}/problems`)}>返回题库</Button>
-  </div>
+  if (loading || !canonicalEditorReady) {
+    return (
+      <div className={unifiedStyles.loadingContainer}>
+        <span className={['resource-skeleton-line', collisionStyles.u1].filter(Boolean).join(' ')} aria-label="内容正在准备" />
+      </div>
+    )
+  }
+
+  if (loadError) {
+    return (
+      <div className={unifiedStyles.editorPage}>
+        <div className={unifiedStyles.editorContainer}>
+          <div className={unifiedStyles.errorCard}>
+            <p role="alert" className={unifiedStyles.headerAlert}>{loadError}</p>
+            <div className={unifiedStyles.errorActions}>
+              {mode === 'edit' && <Button type="button" onClick={() => void fetchProblem()}>重新加载</Button>}
+              <Button type="button" variant="ghost" onClick={() => router.push(`${pathPrefix}/problems`)}>返回题库</Button>
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   const publishBadge = getPublishStatusPresentation(form.status, libraryScope)
   const visibilityBadge = getVisibilityPresentation(form.visibility, form.status, libraryScope)
   const canManageVisibility = libraryScope === 'platform' && role === 'admin'
   const effectiveVisibility = form.visibility === 'public' ? 'public' as const : 'private' as const
+  const identityBadgeText = primaryIdentity.platform && primaryIdentity.problemId
+    ? `${ojPlatformDisplayName(primaryIdentity.platform)} ${primaryIdentity.problemId}`
+    : ''
   const handleVisibilityChanged = ({ visibility, updatedAt }: { visibility: 'public' | 'private'; updatedAt: string }) => {
     editorVersionRef.current = updatedAt
     if (contentBasisRef.current) {
@@ -584,33 +664,87 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
   }
 
   return (
-    <div className={unifiedStyles.u2}>
-      <div className={unifiedStyles.u3}>
-        <Button variant="ghost" onClick={() => requestNavigation(location.returnTo || `${pathPrefix}/problems/${problemId}`)} className={unifiedStyles.u4}>返回</Button>
+    <div className={unifiedStyles.editorPage}>
+      <div className={unifiedStyles.editorContainer}>
+        <div className={unifiedStyles.topBar}>
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={<ArrowLeft size={16} aria-hidden="true" />}
+            onClick={() => requestNavigation(location.returnTo || `${pathPrefix}/problems/${problemId}`)}
+            className={unifiedStyles.backButton}
+          >
+            返回
+          </Button>
+          {(formDirty || saving) && (
+            <span role="status" className={saving ? unifiedStyles.topStatus : unifiedStyles.topStatusDirty}>
+              {saving ? '正在保存…' : '有未保存的修改'}
+            </span>
+          )}
+        </div>
+
         <header className={unifiedStyles.managementHeader}>
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.625rem' }}>
-            <h2 className={unifiedStyles.u6}>{form.title || '题目管理'}</h2>
-            <StatusBadge variant={publishBadge.variant}>发布状态：{publishBadge.text}</StatusBadge>
-            <StatusBadge variant={visibilityBadge.variant}>可见范围：{visibilityBadge.text}</StatusBadge>
+          <div className={unifiedStyles.headerTitleRow}>
+            <h2 className={unifiedStyles.headerTitle}>{form.title || '未命名题目'}</h2>
+            <div className={unifiedStyles.headerBadges}>
+              {identityBadgeText && <StatusBadge variant="neutral">{identityBadgeText}</StatusBadge>}
+              <StatusBadge variant={publishBadge.variant}>{publishBadge.text}</StatusBadge>
+              <StatusBadge variant={visibilityBadge.variant}>{visibilityBadge.text}</StatusBadge>
+              <StatusBadge variant={stableReady ? 'success' : 'warning'}>
+                {stableReady ? '正式数据已就绪' : '暂缺正式数据'}
+              </StatusBadge>
+            </div>
           </div>
-          {editorError && <p role="alert">{editorError}</p>}
+          {editorError && <p role="alert" className={unifiedStyles.headerAlert}>{editorError}</p>}
         </header>
+
         <div className={unifiedStyles.managementLayout}>
           <nav className={unifiedStyles.managementNavigation} aria-label="题目管理分区">
-            {([['content', '题目内容'], ['judge', '评测规则'], ['testdata', '测试数据'], ['publish', libraryScope === 'personal' ? '检查与启用' : '检查与发布'], ['tags', '标签与难度'], ['contributions', '数据贡献']] as const).map(([section, label]) =>
-              <Button key={section} className={section === 'tags' ? unifiedStyles.maintenanceStart : undefined} variant="ghost" type="button" aria-current={activeTab === section ? 'page' : undefined} onClick={() => handleTabChange(section)}>{label}</Button>
-            )}
+            {([['content', '题目内容'], ['judge', '评测规则'], ['testdata', '测试数据'], ['publish', libraryScope === 'personal' ? '检查与启用' : '检查与发布'], ['tags', '标签与难度'], ['contributions', '数据贡献']] as const).map(([section, label]) => (
+              <Button
+                key={section}
+                className={section === 'tags' ? unifiedStyles.maintenanceStart : undefined}
+                variant="ghost"
+                type="button"
+                aria-current={activeTab === section ? 'page' : undefined}
+                onClick={() => handleTabChange(section)}
+              >
+                {label}
+              </Button>
+            ))}
           </nav>
+
           <div className={unifiedStyles.managementContent}>
-            <section hidden={activeTab !== 'content'} aria-label="题目内容">
-              <div className={unifiedStyles.u5} id="problem-manage-identity" tabIndex={-1}>
-                <ProblemPrimaryIdentity current={primaryIdentity} value={identityDraft} editing={editingIdentity}
-                  editable={identityEditable} disabled={saving} stable={stableReady}
+            <section hidden={activeTab !== 'content'} aria-label="题目内容" className={unifiedStyles.contentStack}>
+              <div className={unifiedStyles.metaPanel} id="problem-manage-identity" tabIndex={-1}>
+                <ProblemPrimaryIdentity
+                  current={primaryIdentity}
+                  value={identityDraft}
+                  editing={editingIdentity}
+                  editable={identityEditable}
+                  disabled={saving}
+                  stable={stableReady}
                   statusLabel={libraryScope === 'personal' ? ({ active: '已启用', draft: '草稿', archived: '已停用' } as Record<string, string>)[form.status] : undefined}
-                  published={form.status === 'published'} onEditing={setEditingIdentity} onChange={setIdentityDraft} />
-                <div className={unifiedStyles.u7}>
-                  <label className={unifiedStyles.u8}>标题 *<Input value={form.title} onChange={event => handleChange('title', event.target.value)} placeholder="请输入题目标题" /></label>
-                </div>
+                  published={form.status === 'published'}
+                  onEditing={setEditingIdentity}
+                  onChange={setIdentityDraft}
+                />
+
+                <section className={unifiedStyles.metaSection} aria-label="题目基本信息">
+                  <div className={unifiedStyles.metaSectionHeader}>
+                    <h3 className={unifiedStyles.metaSectionTitle}>题目基本信息</h3>
+                  </div>
+                  <div className={unifiedStyles.fieldGroup}>
+                    <label htmlFor="problem-title-input" className={unifiedStyles.fieldLabel}>题目标题 *</label>
+                    <Input
+                      id="problem-title-input"
+                      value={form.title}
+                      onChange={event => handleChange('title', event.target.value)}
+                      placeholder="请输入题目标题"
+                    />
+                  </div>
+                </section>
+
                 <ProblemPublishingSettings
                   problemId={problemId}
                   libraryScope={libraryScope}
@@ -631,27 +765,88 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
                   onAdd={addOjBinding}
                 />
               </div>
-              <div className={unifiedStyles.u5} id="problem-manage-statement" tabIndex={-1}>
-                <h3>题面</h3>
-                <ProblemContentVersions kind="statement" items={statements} mode={mode} problemId={problemId} editMode={editMode}
-                  onEditModeChange={setEditMode} onUpdate={updateStatement} onRemove={removeStatement} onAdd={addStatement} onUploadPdf={(index, file) => void uploadPdf('statement', index, file)} />
-                {activeTab === 'content' && problemId && <ProblemSamplePreview problemId={problemId} onManage={() => handleTabChange('testdata')} />}
+
+              <div className={unifiedStyles.workspaceCard} id="problem-manage-statement" tabIndex={-1}>
+                <div className={unifiedStyles.workspaceHeader}>
+                  <div className={unifiedStyles.workspaceTitleGroup}>
+                    <h3 className={unifiedStyles.workspaceTitle}>题面</h3>
+                    <span className={unifiedStyles.workspaceCount}>{statements.length} 个版本</span>
+                  </div>
+                </div>
+                <ProblemContentVersions
+                  kind="statement"
+                  items={statements}
+                  mode={mode}
+                  problemId={problemId}
+                  uploadingPdfIndex={uploadingPdf?.kind === 'statement' ? uploadingPdf.index : null}
+                  pdfError={pdfUploadError?.kind === 'statement' ? pdfUploadError : null}
+                  onUpdate={updateStatement}
+                  onRemove={removeStatement}
+                  onAdd={addStatement}
+                  onUploadPdf={(index, file) => void uploadPdf('statement', index, file)}
+                  onDownloadPdf={(fileUrl, label) => void handleDownloadFileUrl(fileUrl, label)}
+                />
               </div>
-              <div className={unifiedStyles.u5} id="problem-manage-solution" tabIndex={-1}>
-                <h3>题解</h3>
-                <ProblemContentVersions kind="solution" items={solutions} mode={mode} problemId={problemId} editMode={editMode}
-                  onEditModeChange={setEditMode} onUpdate={updateSolution} onRemove={removeSolution} onAdd={addSolution} onUploadPdf={(index, file) => void uploadPdf('solution', index, file)} />
+
+              <div className={unifiedStyles.workspaceCard} id="problem-manage-solution" tabIndex={-1}>
+                <div className={unifiedStyles.workspaceHeader}>
+                  <div className={unifiedStyles.workspaceTitleGroup}>
+                    <h3 className={unifiedStyles.workspaceTitle}>题解</h3>
+                    <span className={unifiedStyles.workspaceCount}>{solutions.length} 个版本</span>
+                  </div>
+                </div>
+                <ProblemContentVersions
+                  kind="solution"
+                  items={solutions}
+                  mode={mode}
+                  problemId={problemId}
+                  uploadingPdfIndex={uploadingPdf?.kind === 'solution' ? uploadingPdf.index : null}
+                  pdfError={pdfUploadError?.kind === 'solution' ? pdfUploadError : null}
+                  onUpdate={updateSolution}
+                  onRemove={removeSolution}
+                  onAdd={addSolution}
+                  onUploadPdf={(index, file) => void uploadPdf('solution', index, file)}
+                  onDownloadPdf={(fileUrl, label) => void handleDownloadFileUrl(fileUrl, label)}
+                />
               </div>
-              <div className={unifiedStyles.u5} id="problem-manage-attachments" tabIndex={-1}>
-                <h3>附件</h3>
-                <ProblemAttachments attachments={attachments} remoteAttachments={remoteAttachments} loading={attachmentsLoading}
-                  uploading={uploadingAttachment} downloadingFilename={downloadingAttachment} onUpload={handleAttachmentUpload} onDelete={handleAttachmentDelete}
-                  onDownloadRemote={attachment => void handleDownloadRemoteAttachment(attachment)} />
+
+              <div className={unifiedStyles.workspaceCard} id="problem-manage-attachments" tabIndex={-1}>
+                <div className={unifiedStyles.workspaceHeader}>
+                  <div className={unifiedStyles.workspaceTitleGroup}>
+                    <h3 className={unifiedStyles.workspaceTitle}>附件</h3>
+                    <span className={unifiedStyles.workspaceCount}>
+                      {attachments.length + remoteAttachments.length} 项
+                    </span>
+                  </div>
+                </div>
+                <ProblemAttachments
+                  attachments={attachments}
+                  remoteAttachments={remoteAttachments}
+                  loading={attachmentsLoading}
+                  uploading={uploadingAttachment}
+                  uploadError={attachmentUploadError}
+                  downloadingFilename={downloadingAttachment}
+                  downloadingAttachmentId={downloadingAttachmentId}
+                  onUpload={handleAttachmentUpload}
+                  onRetryUpload={file => void uploadAttachmentFile(file)}
+                  onDownloadLocal={handleDownloadLocalAttachment}
+                  onDelete={handleAttachmentDelete}
+                  onDownloadRemote={attachment => void handleDownloadRemoteAttachment(attachment)}
+                />
               </div>
-              <div className={unifiedStyles.u45}>
-                {(formDirty || saving) && <span role="status">{saving ? '正在保存…' : '有未保存的修改'}</span>}
-                <Button variant="ghost" onClick={() => requestNavigation(location.returnTo || `${pathPrefix}/problems/${problemId}`)}>取消</Button>
-                <Button variant="primary" onClick={() => void handleSubmit()} disabled={saving}>{saving ? '保存中…' : '保存题目内容'}</Button>
+
+              {activeTab === 'content' && problemId && (
+                <ProblemSamplePreview problemId={problemId} onManage={() => handleTabChange('testdata')} />
+              )}
+
+              <div className={unifiedStyles.saveBar}>
+                <span role="status" className={unifiedStyles.saveStatus}>
+                  {saving ? '正在保存题目内容…' : formDirty ? '当前有未保存的修改' : ''}
+                </span>
+                <div className={unifiedStyles.saveActions}>
+                  <Button variant="ghost" onClick={() => requestNavigation(location.returnTo || `${pathPrefix}/problems/${problemId}`)}>取消</Button>
+                  <Button variant="primary" onClick={() => void handleSubmit()} disabled={saving}>{saving ? '保存中…' : '保存题目内容'}</Button>
+                </div>
               </div>
             </section>
             <section hidden={activeTab !== 'tags'} aria-label='标签与难度'>
