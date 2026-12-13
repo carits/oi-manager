@@ -1,17 +1,27 @@
 'use client'
 
+import type { ProblemVisibility } from '@oi-manager/contracts'
 import { Button } from '@/components/ui/Button'
 import { Input, Select } from '@/components/ui/FormControls'
+import { StatusBadge } from '@/components/ui/StatusBadge'
 import { OJ_PLATFORMS_NO_ALL as OJ_PLATFORMS } from '@/lib/oj-platforms'
 import { libraryLabel, type LibraryScope } from '../model/problemLibraries'
+import { getPublishStatusPresentation } from '../model/problemVisibilityPresentation'
+import { ProblemVisibilityControl } from './ProblemVisibilityControl'
 import unifiedStyles from './ProblemForm.unified.module.css'
 
 export type ProblemOjBinding = { platform: string; problemId: string; url?: string }
 
 type Props = {
+  problemId?: string
   libraryScope: LibraryScope
   showStatus?: boolean
   status: string
+  visibility?: ProblemVisibility
+  expectedUpdatedAt?: string
+  canManageVisibility?: boolean
+  onVisibilityChanged?: (result: { visibility: ProblemVisibility; updatedAt: string }) => void
+  onOpenPlatformAdmission?: () => void
   bindings: ProblemOjBinding[]
   bindingsError?: string
   fetching: boolean
@@ -23,9 +33,15 @@ type Props = {
 }
 
 export function ProblemPublishingSettings({
+  problemId,
   libraryScope,
   showStatus = true,
   status,
+  visibility = 'private',
+  expectedUpdatedAt,
+  canManageVisibility = false,
+  onVisibilityChanged,
+  onOpenPlatformAdmission,
   bindings,
   bindingsError,
   fetching,
@@ -35,25 +51,48 @@ export function ProblemPublishingSettings({
   onRemove,
   onAdd,
 }: Props) {
+  const publishBadge = getPublishStatusPresentation(status, libraryScope)
+
   return (
     <div>
+      <div className={unifiedStyles.u30}>
+        <label className={unifiedStyles.u8}>题库归属</label>
+        <p className={unifiedStyles.u31}>{libraryLabel[libraryScope]}</p>
+      </div>
+      {showStatus ? (
         <div className={unifiedStyles.u30}>
-          <label className={unifiedStyles.u8}>题库归属</label>
-          <p className={unifiedStyles.u31}>{libraryLabel[libraryScope]}</p>
+          <label className={unifiedStyles.u8}>发布状态</label>
+          <Select
+            aria-label="选择题目状态"
+            value={status}
+            onChange={(event) => onStatusChange(event.target.value)}
+            className={unifiedStyles.u28}
+          >
+            <option value="draft">草稿</option>
+            <option value="published">已发布</option>
+            {status === 'archived' && <option value="archived">已停用</option>}
+          </Select>
         </div>
-      {showStatus && <div className={unifiedStyles.u30}>
-        <label className={unifiedStyles.u8}>状态</label>
-        <Select
-          aria-label="选择题目状态"
-          value={status}
-          onChange={(event) => onStatusChange(event.target.value)}
-          className={unifiedStyles.u28}
-        >
-          <option value="draft">草稿</option>
-          <option value="published">已发布</option>
-          {status === 'archived' && <option value="archived">已停用</option>}
-        </Select>
-      </div>}
+      ) : (
+        <div className={unifiedStyles.u30}>
+          <label className={unifiedStyles.u8}>发布状态</label>
+          <p className={unifiedStyles.u31}>
+            <StatusBadge variant={publishBadge.variant}>{publishBadge.text}</StatusBadge>
+          </p>
+        </div>
+      )}
+      <div className={unifiedStyles.u30}>
+        <ProblemVisibilityControl
+          problemId={problemId}
+          libraryScope={libraryScope}
+          status={status}
+          visibility={visibility}
+          expectedUpdatedAt={expectedUpdatedAt}
+          canManageVisibility={canManageVisibility}
+          onVisibilityChanged={onVisibilityChanged}
+          onOpenPlatformAdmission={onOpenPlatformAdmission}
+        />
+      </div>
       <div className={unifiedStyles.u30}>
         <label className={unifiedStyles.u8}>附加来源</label>
         <p className={unifiedStyles.u32}>最多 3 项，仅作来源记录，不参与题号检索。</p>

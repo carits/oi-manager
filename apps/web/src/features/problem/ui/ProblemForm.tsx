@@ -572,6 +572,16 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
 
   const publishBadge = getPublishStatusPresentation(form.status, libraryScope)
   const visibilityBadge = getVisibilityPresentation(form.visibility, form.status, libraryScope)
+  const canManageVisibility = libraryScope === 'platform' && role === 'admin'
+  const effectiveVisibility = form.visibility === 'public' ? 'public' as const : 'private' as const
+  const handleVisibilityChanged = ({ visibility, updatedAt }: { visibility: 'public' | 'private'; updatedAt: string }) => {
+    editorVersionRef.current = updatedAt
+    if (contentBasisRef.current) {
+      contentBasisRef.current = { ...contentBasisRef.current, visibility, updatedAt }
+    }
+    setForm(current => ({ ...current, visibility }))
+    judgeSettingsRef.current?.acceptContentVersion(updatedAt)
+  }
 
   return (
     <div className={unifiedStyles.u2}>
@@ -601,8 +611,25 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
                 <div className={unifiedStyles.u7}>
                   <label className={unifiedStyles.u8}>标题 *<Input value={form.title} onChange={event => handleChange('title', event.target.value)} placeholder="请输入题目标题" /></label>
                 </div>
-                <ProblemPublishingSettings libraryScope={libraryScope} showStatus={false} status={form.status} bindings={ojBindings} bindingsError={bindingsError} fetching={fetchingFromOj}
-                  onStatusChange={value => handleChange('status', value)} onBindingChange={updateOjBinding} onFetch={index => void handleFetchFromOj(index)} onRemove={removeOjBinding} onAdd={addOjBinding} />
+                <ProblemPublishingSettings
+                  problemId={problemId}
+                  libraryScope={libraryScope}
+                  showStatus={false}
+                  status={form.status}
+                  visibility={effectiveVisibility}
+                  expectedUpdatedAt={editorVersionRef.current || undefined}
+                  canManageVisibility={canManageVisibility}
+                  onVisibilityChanged={handleVisibilityChanged}
+                  onOpenPlatformAdmission={problemId ? () => handleTabChange('publish') : undefined}
+                  bindings={ojBindings}
+                  bindingsError={bindingsError}
+                  fetching={fetchingFromOj}
+                  onStatusChange={value => handleChange('status', value)}
+                  onBindingChange={updateOjBinding}
+                  onFetch={index => void handleFetchFromOj(index)}
+                  onRemove={removeOjBinding}
+                  onAdd={addOjBinding}
+                />
               </div>
               <div className={unifiedStyles.u5} id="problem-manage-statement" tabIndex={-1}>
                 <h3>题面</h3>
@@ -647,21 +674,14 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
                   active={activeTab === 'publish'}
                   libraryScope={libraryScope}
                   problemStatus={form.status}
-                  problemVisibility={form.visibility === 'public' ? 'public' : 'private'}
+                  problemVisibility={effectiveVisibility}
                   expectedUpdatedAt={editorVersionRef.current || undefined}
                   canPublish={canPublish}
-                  canManageVisibility={libraryScope === 'platform' && role === 'admin'}
+                  canManageVisibility={canManageVisibility}
                   publicationSaving={saving}
                   onPublish={() => void changePublication(libraryScope === 'personal' ? 'active' : 'published')}
                   onRequestUnpublish={() => setPublicationConfirm(true)}
-                  onVisibilityChanged={({ visibility, updatedAt }) => {
-                    editorVersionRef.current = updatedAt
-                    if (contentBasisRef.current) {
-                      contentBasisRef.current = { ...contentBasisRef.current, visibility, updatedAt }
-                    }
-                    setForm(current => ({ ...current, visibility }))
-                    judgeSettingsRef.current?.acceptContentVersion(updatedAt)
-                  }}
+                  onVisibilityChanged={handleVisibilityChanged}
                 />
               )}
             </section>
