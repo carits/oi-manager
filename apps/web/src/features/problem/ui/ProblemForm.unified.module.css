@@ -148,6 +148,10 @@
   gap: var(--space-5);
 }
 
+.contentStack[hidden] {
+  display: none;
+}
+
 /* 管理属性面板：低视觉权重，去嵌套卡片边框 */
 .metaPanel {
   background: var(--bg-muted);

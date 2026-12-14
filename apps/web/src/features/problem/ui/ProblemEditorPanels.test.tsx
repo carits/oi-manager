@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { ProblemAttachments } from './ProblemAttachments'
@@ -163,5 +165,12 @@ describe('题目编辑模块子组件 UI/UX 契约', () => {
     expect(schoolHtml).toContain('组织内可见')
     expect(schoolHtml).toContain('申请收录至平台题库')
     expect(schoolHtml).not.toContain('切换平台题目可见范围')
+  })
+
+  it('切页隐藏约束：题目内容容器与全局 [hidden] 均显式隐藏，避免被 display:grid 覆盖', () => {
+    const formCss = readFileSync(path.resolve(import.meta.dirname, 'ProblemForm.unified.module.css'), 'utf8')
+    const globalsCss = readFileSync(path.resolve(import.meta.dirname, '../../../styles/globals.css'), 'utf8')
+    expect(formCss).toMatch(/\.contentStack\[hidden\]\s*\{[^}]*display:\s*none/)
+    expect(globalsCss).toMatch(/\[hidden\]\s*\{[^}]*display:\s*none\s*!important/)
   })
 })
