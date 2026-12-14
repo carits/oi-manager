@@ -64,7 +64,11 @@ export function canDiscoverPublicPlatformProblem(problem: Pick<ProblemAccessReco
 
 export function canViewProblem(user: JwtPayload, problem: ProblemAccessRecord, options?: ProblemAccessOptions): boolean {
   if (problem.targetPendingTransferId || problem.migratedToProblemId) return false
-  if (problem.libraryScope === 'personal') return personalProblemOwner(user, problem)
+  if (problem.libraryScope === 'personal') {
+    if (personalProblemOwner(user, problem)) return true
+    // 个人题开启链接公开且已启用练习时，允许其他个人空间登录用户凭链接查看与练习（不进入公开题库列表）。
+    return !isOrganizationContext(user) && problem.status === 'active' && problem.visibility === 'public'
+  }
   if (problem.libraryScope === 'platform') {
     if (isPlatformManager(accountRole(user))) return true
     if (problem.status !== 'published') return false
@@ -80,8 +84,12 @@ export function canViewProblem(user: JwtPayload, problem: ProblemAccessRecord, o
   if (problem.libraryScope !== 'school' && problem.libraryScope !== 'organization') return false
   if (!isOrganizationContext(user) || problem.organizationId !== user.organizationId) return false
   if (!requestHasOrganizationCapability(user, 'problem.create')) return false
+  // 组织私密题（private）：仅创建者本人可见，连组织管理员默认也不可见。
+  if (problem.visibility !== 'public') {
+    return problem.ownerId === user.userId
+  }
   const scope = requestOrganizationCapabilityScope(user, 'problem.manage')
-  return scope === 'all' || (scope === 'own' && problem.ownerId === user.userId) || problem.status === 'published'
+  return scope === 'all' || problem.ownerId === user.userId || problem.status === 'published'
 }
 
 export function canReadMigratedStatement(user: JwtPayload, problem: ProblemAccessRecord & { publishedAt?: Date | null }, options?: ProblemAccessOptions): boolean {
@@ -115,10 +123,14 @@ export function problemViewWhere(user: JwtPayload): Prisma.ProblemWhereInput {
   if (isOrganizationContext(user) && requestHasOrganizationCapability(user, 'problem.create')) {
     const scope = requestOrganizationCapabilityScope(user, 'problem.manage')
     branches.push({
-      libraryScope: 'school', organizationId: user.organizationId,
-      ...(scope === 'all' ? {} : { OR: [
-        { status: 'published' }, ...(scope === 'own' ? [{ ownerId: user.userId }] : []),
-      ] }),
+      libraryScope: 'school',
+      organizationId: user.organizationId,
+      OR: [
+        { ownerId: user.userId },
+        ...(scope === 'all'
+          ? [{ visibility: 'public' }]
+          : [{ visibility: 'public', status: 'published' }]),
+      ],
     })
   }
   // 空 OR 在组合查询中可能被 Prisma 省略；使用不可命中的主键集合闭合权限。
@@ -127,7 +139,11 @@ export function problemViewWhere(user: JwtPayload): Prisma.ProblemWhereInput {
 
 export function canUseProblem(user: JwtPayload, problem: ProblemAccessRecord, options?: ProblemAccessOptions): boolean {
   if (problem.targetPendingTransferId || problem.migratedToProblemId || problem.transferWriteFence) return false
-  if (problem.libraryScope === 'personal') return personalProblemOwner(user, problem) && problem.status === 'active' && personalLibraryWriteEnabled()
+  if (problem.libraryScope === 'personal') {
+    if (problem.status !== 'active') return false
+    if (personalProblemOwner(user, problem)) return personalLibraryWriteEnabled()
+    return !isOrganizationContext(user) && problem.visibility === 'public'
+  }
   if (problem.status !== 'published') return false
   if (problem.libraryScope === 'platform') {
     if (isPlatformManager(accountRole(user))) return true
@@ -136,7 +152,11 @@ export function canUseProblem(user: JwtPayload, problem: ProblemAccessRecord, op
       && requestHasOrganizationCapability(user, 'problem.create')
       && options?.hasPlatformGrant === true
   }
-  return (problem.libraryScope === 'school' || problem.libraryScope === 'organization') && isOrganizationContext(user) && requestHasOrganizationCapability(user, 'problem.create') && problem.organizationId === user.organizationId
+  return (problem.libraryScope === 'school' || problem.libraryScope === 'organization')
+    && isOrganizationContext(user)
+    && requestHasOrganizationCapability(user, 'problem.create')
+    && problem.organizationId === user.organizationId
+    && (problem.visibility === 'public' || problem.ownerId === user.userId)
 }
 
 export function canModifyProblem(user: JwtPayload, problem: ProblemAccessRecord): boolean {
@@ -150,11 +170,12 @@ export function canModifyProblem(user: JwtPayload, problem: ProblemAccessRecord)
   if (!isOrganizationContext(user)) return false
   if (problem.organizationId !== user.organizationId) return false
   const scope = requestOrganizationCapabilityScope(user, 'problem.manage')
-  // 题目创建者必须能够继续维护自己创建的题目。组织管理员通过
-  // problem.manage=all 管理组织内全部题目，教师通过 own 或自己的
-  // problem.create 资格管理本人题目，避免列表可见但详情没有管理入口。
+  // 题目创建者必须能够继续维护自己创建的题目。组织私密题仅创建者本人可维护；
+  // 组织内公开题允许组织管理员（problem.manage=all）协同维护。
   const ownsProblem = problem.ownerId === user.userId
-  return scope === 'all' || (ownsProblem && (scope === 'own' || requestHasOrganizationCapability(user, 'problem.create')))
+  const canOwnerEdit = ownsProblem && (scope === 'own' || requestHasOrganizationCapability(user, 'problem.create'))
+  if (problem.visibility !== 'public') return canOwnerEdit
+  return scope === 'all' || canOwnerEdit
 }
 
 export function problemPermissions(user: JwtPayload, problem: ProblemAccessRecord, options?: ProblemAccessOptions) {
@@ -162,6 +183,11 @@ export function problemPermissions(user: JwtPayload, problem: ProblemAccessRecor
   const canView = canViewProblem(user, problem, options)
   const canUse = canUseProblem(user, problem, options)
   const canStartTransfer = process.env.OI_PROBLEM_TRANSFERS_ENABLED === '1' && (canEdit || (problem.libraryScope === 'platform' && problem.status === 'published' && canView))
+  const canChangeVisibility = problem.libraryScope === 'platform'
+    ? canEdit && isPlatformManager(accountRole(user))
+    : problem.libraryScope === 'personal'
+      ? canEdit && personalProblemOwner(user, problem)
+      : canEdit
   return {
     canStartTransfer,
     canCopyWithinPersonalLibrary: canStartTransfer && problem.libraryScope === 'personal' && personalProblemOwner(user, problem),
@@ -170,6 +196,6 @@ export function problemPermissions(user: JwtPayload, problem: ProblemAccessRecor
     canEdit,
     canPublish: canEdit,
     canArchive: canEdit,
-    canChangeVisibility: canEdit && problem.libraryScope === 'platform' && isPlatformManager(accountRole(user)),
+    canChangeVisibility,
   }
 }

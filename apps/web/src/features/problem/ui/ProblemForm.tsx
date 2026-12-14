@@ -97,6 +97,7 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
   const initialLocation = parseProblemManagementLocation(searchParams, currentWorkspacePrefix(pathname, role === 'admin' ? '/platform-admin' : '/personal'))
   const [activeTab, setActiveTab] = useState<ProblemManagementSection>(initialLocation.section)
   const [canPublish, setCanPublish] = useState(false)
+  const [canChangeVisibility, setCanChangeVisibility] = useState(false)
   const [publicationConfirm, setPublicationConfirm] = useState(false)
   const [uploadingPdf, setUploadingPdf] = useState<{ kind: 'statement' | 'solution'; index: number } | null>(null)
   const [pdfUploadError, setPdfUploadError] = useState<(ContentPdfError & { kind: 'statement' | 'solution' }) | null>(null)
@@ -290,6 +291,7 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
       setIdentityEditable(p.permissions.canEditIdentity)
       setLibraryScope(p.libraryScope)
       setCanPublish(p.permissions.canPublish)
+      setCanChangeVisibility(Boolean(p.permissions.canChangeVisibility))
       setStableReady(p.readiness.stable)
       setForm({
         title: p.title, platform: p.platform || '',
@@ -649,7 +651,7 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
 
   const publishBadge = getPublishStatusPresentation(form.status, libraryScope)
   const visibilityBadge = getVisibilityPresentation(form.visibility, form.status, libraryScope)
-  const canManageVisibility = libraryScope === 'platform' && role === 'admin'
+  const canManageVisibility = canChangeVisibility
   const effectiveVisibility = form.visibility === 'public' ? 'public' as const : 'private' as const
   const identityBadgeText = primaryIdentity.platform && primaryIdentity.problemId
     ? `${ojPlatformDisplayName(primaryIdentity.platform)} ${primaryIdentity.problemId}`
@@ -754,7 +756,6 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
                   expectedUpdatedAt={editorVersionRef.current || undefined}
                   canManageVisibility={canManageVisibility}
                   onVisibilityChanged={handleVisibilityChanged}
-                  onOpenPlatformAdmission={problemId ? () => handleTabChange('publish') : undefined}
                   bindings={ojBindings}
                   bindingsError={bindingsError}
                   fetching={fetchingFromOj}

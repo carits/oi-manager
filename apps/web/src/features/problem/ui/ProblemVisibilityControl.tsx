@@ -28,8 +28,46 @@ export interface ProblemVisibilityControlProps {
   publicSwitchBlocked?: boolean
   embedded?: boolean
   onVisibilityChanged?: (result: { visibility: ProblemVisibility; updatedAt: string }) => void
-  onOpenPlatformAdmission?: () => void
 }
+
+const SCOPE_VISIBILITY_COPY = {
+  platform: {
+    publicLabel: '公开题库',
+    privateLabel: '仅授权使用',
+    ariaLabel: '切换平台题目可见范围',
+    createHint: '新建平台题目默认设为「仅授权使用」，保存创建后可切换为公开题库。',
+    publicConfirmTitle: '确认设为公开题库？',
+    publicConfirmMessage: '设为公开题库后，题目将在平台公开题库中展示，符合平台访问政策的用户可以搜索和发现。',
+    publicConfirmAction: '确认公开',
+    privateConfirmTitle: '确认设为仅授权使用？',
+    privateConfirmMessage: '修改后，题目将从平台公开题库中移除，但不会撤回发布，也不会自动取消已有作业、训练和比赛中的题目引用。',
+    privateConfirmAction: '确认设为仅授权使用',
+  },
+  organization: {
+    publicLabel: '组织内公开',
+    privateLabel: '仅创建者可见',
+    ariaLabel: '切换组织题目可见范围',
+    createHint: '新建组织题目默认设为「仅创建者可见」，保存创建后可按需设为组织内公开。',
+    publicConfirmTitle: '确认设为组织内公开？',
+    publicConfirmMessage: '设为组织内公开后，组织管理员可协同维护，正式发布后本组织所有教师均可在校内题库查看和选题；仍不会进入平台公开题库。',
+    publicConfirmAction: '确认组织内公开',
+    privateConfirmTitle: '确认设为仅创建者可见？',
+    privateConfirmMessage: '修改后，仅题目创建者本人可见、管理和使用（组织管理员默认也不可见），但不会撤回发布，也不会影响已有作业、训练和比赛中的引用。',
+    privateConfirmAction: '确认仅创建者可见',
+  },
+  personal: {
+    publicLabel: '链接公开',
+    privateLabel: '仅本人可见',
+    ariaLabel: '切换个人题目可见范围',
+    createHint: '新建个人题目默认设为「仅本人可见」，保存创建后可按需开启链接公开。',
+    publicConfirmTitle: '确认开启链接公开？',
+    publicConfirmMessage: '开启后，已启用的个人题目允许其他登录用户通过直接链接查看和练习，但不会出现在平台公开题库列表中，测试数据仍受保护。',
+    publicConfirmAction: '确认开启链接公开',
+    privateConfirmTitle: '确认设为仅本人可见？',
+    privateConfirmMessage: '修改后，其他用户将无法通过链接访问本题，但不会影响你本人的练习与历史记录。',
+    privateConfirmAction: '确认仅本人可见',
+  },
+} as const
 
 export function ProblemVisibilityControl({
   problemId,
@@ -41,13 +79,12 @@ export function ProblemVisibilityControl({
   publicSwitchBlocked = false,
   embedded = false,
   onVisibilityChanged,
-  onOpenPlatformAdmission,
 }: ProblemVisibilityControlProps) {
   const toast = useToast()
   const scope = normalizeProblemScope(libraryScope)
   const isPlatform = scope === 'platform'
-  const isPersonal = scope === 'personal'
-  const effectiveVisibility: ProblemVisibility = isPlatform && visibility === 'public' ? 'public' : 'private'
+  const copy = SCOPE_VISIBILITY_COPY[scope]
+  const effectiveVisibility: ProblemVisibility = visibility === 'public' ? 'public' : 'private'
   const visibilityInfo = getVisibilityPresentation(effectiveVisibility, status, scope)
 
   const [pendingTarget, setPendingTarget] = useState<ProblemVisibility | null>(null)
@@ -58,8 +95,8 @@ export function ProblemVisibilityControl({
   const [grantNote, setGrantNote] = useState('')
   const [grantBusy, setGrantBusy] = useState(false)
 
-  const canSwitchNow = Boolean(isPlatform && canManageVisibility && problemId)
-  const showGrants = Boolean(canSwitchNow && effectiveVisibility === 'private')
+  const canSwitchNow = Boolean(canManageVisibility && problemId)
+  const showGrants = Boolean(isPlatform && canSwitchNow && effectiveVisibility === 'private')
 
   const loadGrants = useCallback(async () => {
     if (!problemId || !showGrants) return
@@ -94,7 +131,7 @@ export function ProblemVisibilityControl({
         return
       }
       const nextVis: ProblemVisibility = result.data.visibility === 'public' ? 'public' : 'private'
-      toast.success(nextVis === 'public' ? '已设为公开题库' : '已设为仅授权使用')
+      toast.success(`已设为${nextVis === 'public' ? copy.publicLabel : copy.privateLabel}`)
       onVisibilityChanged?.({ visibility: nextVis, updatedAt: result.data.updatedAt })
       setPendingTarget(null)
     } catch (cause) {
@@ -156,32 +193,26 @@ export function ProblemVisibilityControl({
           </div>
           <p className={styles.detail}>{visibilityInfo.detail}</p>
         </div>
-
-        {!isPlatform && onOpenPlatformAdmission && problemId && (
-          <Button type="button" variant="ghost" size="sm" onClick={onOpenPlatformAdmission}>
-            {isPersonal ? '前往申请平台收录' : '申请收录至平台题库'}
-          </Button>
-        )}
       </div>
 
-      {isPlatform && !problemId && (
-        <p className={styles.muted}>新建平台题目默认设为「仅授权使用」，保存创建后可切换为公开题库。</p>
+      {!problemId && (
+        <p className={styles.muted}>{copy.createHint}</p>
       )}
 
       {canSwitchNow && (
         <div className={styles.switchRow}>
           <span className={styles.switchLabel}>当前设置</span>
-          <div className={styles.segmented} role="group" aria-label="切换平台题目可见范围">
+          <div className={styles.segmented} role="group" aria-label={copy.ariaLabel}>
             <Button
               type="button"
               size="sm"
               variant={effectiveVisibility === 'public' ? 'primary' : 'ghost'}
               aria-pressed={effectiveVisibility === 'public'}
               loading={visibilitySaving && pendingTarget === 'public'}
-              disabled={visibilitySaving || (effectiveVisibility === 'private' && publicSwitchBlocked)}
+              disabled={visibilitySaving || (isPlatform && effectiveVisibility === 'private' && publicSwitchBlocked)}
               onClick={() => { if (effectiveVisibility !== 'public') setPendingTarget('public') }}
             >
-              公开题库
+              {copy.publicLabel}
             </Button>
             <Button
               type="button"
@@ -192,7 +223,7 @@ export function ProblemVisibilityControl({
               disabled={visibilitySaving}
               onClick={() => { if (effectiveVisibility !== 'private') setPendingTarget('private') }}
             >
-              仅授权使用
+              {copy.privateLabel}
             </Button>
           </div>
         </div>
@@ -277,13 +308,9 @@ export function ProblemVisibilityControl({
         isOpen={pendingTarget !== null}
         onClose={() => { if (!visibilitySaving) setPendingTarget(null) }}
         onConfirm={() => void confirmVisibilitySwitch()}
-        title={pendingTarget === 'public' ? '确认设为公开题库？' : '确认设为仅授权使用？'}
-        message={
-          pendingTarget === 'public'
-            ? '设为公开题库后，题目将在平台公开题库中展示，符合平台访问政策的用户可以搜索和发现。'
-            : '修改后，题目将从平台公开题库中移除，但不会撤回发布，也不会自动取消已有作业、训练和比赛中的题目引用。'
-        }
-        confirmText={pendingTarget === 'public' ? '确认公开' : '确认设为仅授权使用'}
+        title={pendingTarget === 'public' ? copy.publicConfirmTitle : copy.privateConfirmTitle}
+        message={pendingTarget === 'public' ? copy.publicConfirmMessage : copy.privateConfirmMessage}
+        confirmText={pendingTarget === 'public' ? copy.publicConfirmAction : copy.privateConfirmAction}
       />
     </div>
   )

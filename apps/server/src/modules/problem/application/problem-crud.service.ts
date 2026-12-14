@@ -194,9 +194,12 @@ export async function listProblems(input: {
     : {
         libraryScope: 'school',
         organizationId: input.user.organizationId,
-        ...(requestOrganizationCapabilityScope(input.user, 'problem.manage') === 'all'
-          ? {}
-          : { OR: [{ status: 'published' }, { ownerId: input.user.userId }] }),
+        OR: [
+          { ownerId: input.user.userId },
+          ...(requestOrganizationCapabilityScope(input.user, 'problem.manage') === 'all'
+            ? [{ visibility: 'public' }]
+            : [{ visibility: 'public', status: 'published' }]),
+        ],
         status: { not: 'archived' },
       }
 
@@ -213,8 +216,8 @@ export async function listProblems(input: {
   if (typeof status === 'string' && ['draft', 'active', 'published', 'archived'].includes(status)) {
     where.AND = [...(where.AND || []), { status }]
   }
-  if (library === 'platform' && typeof visibilityQuery === 'string' && ['public', 'private'].includes(visibilityQuery)) {
-    if (platformManager || input.query.library === 'platform') {
+  if (typeof visibilityQuery === 'string' && ['public', 'private'].includes(visibilityQuery)) {
+    if (library === 'school' || library === 'personal' || platformManager || input.query.library === 'platform') {
       where.AND = [...(where.AND || []), { visibility: visibilityQuery }]
     }
   }
@@ -760,7 +763,7 @@ export async function updateProblem(user: JwtPayload, problemId: string, body: a
       try { assertNoDirectDifficultyMutation(body ?? {}, existing) } catch (error) {
         fail(400, 'DIRECT_DIFFICULTY_MUTATION', (error as Error).message)
       }
-      if (existing.libraryScope === 'personal' && (body.status === 'published' || (body.visibility !== undefined && body.visibility !== 'private'))) fail(400, 'PERSONAL_PROBLEM_PRIVATE', '个人题目可启用练习，但只能私有')
+      if (existing.libraryScope === 'personal' && body.status === 'published') fail(400, 'INVALID_PROBLEM_STATUS', '个人题目请使用启用练习状态')
       if (existing.libraryScope !== 'personal' && body.status === 'active') fail(400, 'INVALID_PROBLEM_STATUS', '组织及平台题目应使用发布流程')
       if (existing.updatedAt.getTime() !== expected.getTime()) fail(409, 'PROBLEM_STALE', '题目已被修改，当前草稿已保留，请重新加载并核对后保存')
       if (existing.judgeConfig || await tx.problemTestSetSlot.count({ where: { problemId: existing.id } })) {
@@ -799,8 +802,7 @@ export async function updateProblem(user: JwtPayload, problemId: string, body: a
         status: body?.status,
         // Preserve the fact that an identity has been published, including after archival.
         publishedAt: body?.status === 'published' ? existing.publishedAt || new Date() : existing.publishedAt,
-        // 普通编辑与发布/撤回操作不得覆盖可见范围；平台题可见范围通过独立接口修改。
-        ...(existing.libraryScope !== 'platform' ? { visibility: 'private' } : {}),
+        // 普通编辑与发布/撤回操作不得覆盖可见范围；可见范围统一通过独立接口修改。
         ...(changedIdentity ? identity : {}),
         ...(bindings !== undefined ? { ojBindings: JSON.stringify(bindings) } : {}),
         updatedAt: new Date(Math.max(Date.now(), existing.updatedAt.getTime() + 1)),
@@ -846,16 +848,14 @@ export async function archiveProblem(user: JwtPayload, problemId: string) {
 }
 
 /**
- * 独立修改平台题的可见范围（public <-> private），不改变发布状态，也不影响测试数据槽或已有活动引用。
+ * 独立修改题目可见范围（public <-> private），支持平台题库、组织题库与个人题库；
+ * 不改变发布/启用状态，也不影响测试数据槽或已有活动引用。
  */
 export async function updateProblemVisibility(
   user: JwtPayload,
   problemId: string,
   body: { visibility: 'public' | 'private'; expectedUpdatedAt: string },
 ) {
-  if (!isPlatformManager(user.accountRole)) {
-    fail(403, 'PLATFORM_MANAGER_REQUIRED', '仅平台管理员可以修改平台题目的可见范围')
-  }
   const numericProblemId = Number(problemId)
   if (!Number.isInteger(numericProblemId) || numericProblemId <= 0) fail(404, 'PROBLEM_NOT_FOUND', '题目不存在')
   const expected = new Date(String(body.expectedUpdatedAt))
@@ -865,9 +865,13 @@ export async function updateProblemVisibility(
   const updated = await prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT id FROM "Problem" WHERE id = ${numericProblemId} FOR UPDATE`
     const existing = await tx.problem.findUnique({ where: { id: numericProblemId } })
-    if (!existing || !canModifyProblem(user, existing)) fail(404, 'PROBLEM_NOT_FOUND', '题目不存在')
-    if (existing.libraryScope !== 'platform') {
-      fail(400, 'VISIBILITY_CHANGE_PLATFORM_ONLY', '只有平台题库题目支持切换公开题库与仅授权使用')
+    if (!existing) fail(404, 'PROBLEM_NOT_FOUND', '题目不存在')
+    if (existing.libraryScope === 'platform' && !isPlatformManager(user.accountRole)) {
+      fail(403, 'PLATFORM_MANAGER_REQUIRED', '仅平台管理员可以修改平台题目的可见范围')
+    }
+    const perms = problemPermissions(user, existing)
+    if (!perms.canChangeVisibility) {
+      fail(404, 'PROBLEM_NOT_FOUND', '题目不存在')
     }
     if (existing.updatedAt.getTime() !== expected.getTime()) {
       fail(409, 'PROBLEM_STALE', '题目已被其他操作更新，请刷新后重试')
@@ -875,8 +879,8 @@ export async function updateProblemVisibility(
     if (existing.visibility === nextVisibility) {
       return existing
     }
-    // 已发布状态下从仅授权切换为公开题库时，复核评测数据与发布前质量检查门禁。
-    if (nextVisibility === 'public' && existing.status === 'published') {
+    // 仅平台题库在已发布状态下切换为公开题库时，复核评测数据与发布前质量检查门禁。
+    if (existing.libraryScope === 'platform' && nextVisibility === 'public' && existing.status === 'published') {
       const readiness = await getLocalJudgeReadiness(existing.id)
       if (!readiness.ready || readiness.pending) {
         fail(409, 'PLATFORM_LOCAL_JUDGE_NOT_READY', '当前物理评测数据未就绪，暂不能公开到平台题库')
@@ -903,6 +907,8 @@ export async function updateProblemVisibility(
         targetId: String(existing.id),
         metadata: {
           actorUserId: user.userId,
+          libraryScope: existing.libraryScope,
+          organizationId: existing.organizationId,
           fromVisibility: existing.visibility,
           toVisibility: nextVisibility,
           problemStatus: existing.status,
@@ -917,7 +923,7 @@ export async function updateProblemVisibility(
     userId: String(user.userId),
     action: 'update_problem_visibility',
     target: String(updated.id),
-    metadata: { visibility: updated.visibility, status: updated.status },
+    metadata: { libraryScope: updated.libraryScope, visibility: updated.visibility, status: updated.status },
   })
   return {
     id: updated.id,

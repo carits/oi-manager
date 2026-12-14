@@ -122,7 +122,7 @@ describe('题目编辑模块子组件 UI/UX 契约', () => {
     expect(html).not.toContain('📥')
   })
 
-  it('发布设置内嵌可见范围控制并按题库归属展示对应权限边界', () => {
+  it('发布设置支持三类题库可见范围切换，且不再展示重复的申请收录跳转入口', () => {
     const platformHtml = renderToStaticMarkup(
       <ProblemPublishingSettings
         problemId="10"
@@ -143,6 +143,7 @@ describe('题目编辑模块子组件 UI/UX 契约', () => {
     expect(platformHtml).toContain('平台题库')
     expect(platformHtml).toContain('公开题库')
     expect(platformHtml).toContain('仅授权使用')
+    expect(platformHtml).toContain('切换平台题目可见范围')
 
     const schoolHtml = renderToStaticMarkup(
       <ProblemPublishingSettings
@@ -151,8 +152,7 @@ describe('题目编辑模块子组件 UI/UX 契约', () => {
         showStatus={false}
         status="published"
         visibility="private"
-        canManageVisibility={false}
-        onOpenPlatformAdmission={vi.fn()}
+        canManageVisibility
         bindings={[]}
         fetching={false}
         onStatusChange={vi.fn()}
@@ -162,9 +162,32 @@ describe('题目编辑模块子组件 UI/UX 契约', () => {
         onAdd={vi.fn()}
       />,
     )
-    expect(schoolHtml).toContain('组织内可见')
-    expect(schoolHtml).toContain('申请收录至平台题库')
-    expect(schoolHtml).not.toContain('切换平台题目可见范围')
+    expect(schoolHtml).toContain('仅创建者可见')
+    expect(schoolHtml).toContain('组织内公开')
+    expect(schoolHtml).toContain('切换组织题目可见范围')
+    expect(schoolHtml).not.toContain('申请收录至平台题库')
+
+    const personalHtml = renderToStaticMarkup(
+      <ProblemPublishingSettings
+        problemId="12"
+        libraryScope="personal"
+        showStatus={false}
+        status="active"
+        visibility="public"
+        canManageVisibility
+        bindings={[]}
+        fetching={false}
+        onStatusChange={vi.fn()}
+        onBindingChange={vi.fn()}
+        onFetch={vi.fn()}
+        onRemove={vi.fn()}
+        onAdd={vi.fn()}
+      />,
+    )
+    expect(personalHtml).toContain('链接公开')
+    expect(personalHtml).toContain('仅本人可见')
+    expect(personalHtml).toContain('切换个人题目可见范围')
+    expect(personalHtml).not.toContain('前往申请平台收录')
   })
 
   it('切页隐藏约束：题目内容容器与全局 [hidden] 均显式隐藏，避免被 display:grid 覆盖', () => {

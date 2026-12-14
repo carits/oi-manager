@@ -36,7 +36,7 @@ describe('platform problem admission MVP rules', () => {
   })
 
   it('allows org creator and org problem manager, denies student and other-org teacher', () => {
-    const orgProblem = {
+    const publicOrgProblem = {
       id: 2,
       libraryScope: 'school',
       ownerId: 100,
@@ -44,9 +44,10 @@ describe('platform problem admission MVP rules', () => {
       createdByUserId: 100,
       organizationId: 10,
       status: 'published',
-      visibility: 'private',
+      visibility: 'public',
     }
-    const creator = makeUser({ userId: 100, organizationId: 10 })
+    const privateOrgProblem = { ...publicOrgProblem, id: 3, visibility: 'private' }
+    const creator = makeUser({ userId: 100, organizationId: 10, organizationRole: 'teacher' })
     const orgManager = makeUser({
       userId: 101,
       organizationId: 10,
@@ -65,13 +66,16 @@ describe('platform problem admission MVP rules', () => {
     const otherOrgTeacher = makeUser({
       userId: 103,
       organizationId: 20,
+      organizationRole: 'school_principal',
       organizationCapabilities: ['problem.create', 'problem.manage'],
       organizationCapabilityScopes: { 'problem.manage': 'all' },
     })
-    expect(canApplyForAdmission(creator, orgProblem)).toBe(true)
-    expect(canApplyForAdmission(orgManager, orgProblem)).toBe(true)
-    expect(canApplyForAdmission(student, orgProblem)).toBe(false)
-    expect(canApplyForAdmission(otherOrgTeacher, orgProblem)).toBe(false)
+    expect(canApplyForAdmission(creator, publicOrgProblem)).toBe(true)
+    expect(canApplyForAdmission(orgManager, publicOrgProblem)).toBe(true)
+    expect(canApplyForAdmission(creator, privateOrgProblem)).toBe(true)
+    expect(canApplyForAdmission(orgManager, privateOrgProblem)).toBe(false)
+    expect(canApplyForAdmission(student, publicOrgProblem)).toBe(false)
+    expect(canApplyForAdmission(otherOrgTeacher, publicOrgProblem)).toBe(false)
   })
 
   it('rejects unconfirmed or forged authorization requests at both contract and service layers', async () => {

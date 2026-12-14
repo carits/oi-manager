@@ -21,7 +21,6 @@ type Props = {
   expectedUpdatedAt?: string
   canManageVisibility?: boolean
   onVisibilityChanged?: (result: { visibility: ProblemVisibility; updatedAt: string }) => void
-  onOpenPlatformAdmission?: () => void
   bindings: ProblemOjBinding[]
   bindingsError?: string
   fetching: boolean
@@ -41,7 +40,6 @@ export function ProblemPublishingSettings({
   expectedUpdatedAt,
   canManageVisibility = false,
   onVisibilityChanged,
-  onOpenPlatformAdmission,
   bindings,
   bindingsError,
   fetching,
@@ -96,7 +94,6 @@ export function ProblemPublishingSettings({
           canManageVisibility={canManageVisibility}
           embedded
           onVisibilityChanged={onVisibilityChanged}
-          onOpenPlatformAdmission={onOpenPlatformAdmission}
         />
       </div>
 

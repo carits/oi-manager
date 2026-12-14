@@ -93,6 +93,7 @@ export const ProblemEditorDetailSchema = z.object({
     canEdit: z.boolean(),
     canPublish: z.boolean(),
     canArchive: z.boolean(),
+    canChangeVisibility: z.boolean().optional(),
     canSubmit: z.boolean(),
     canContributePrograms: z.boolean(),
     canContributeData: z.boolean(),

@@ -23,7 +23,6 @@ import { MarkdownRenderer } from '@/components/ui/MarkdownRenderer'
 import { useToast } from '@/components/ui/Toast'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
 import { ProblemPublishedTags } from './ProblemPublishedTags'
-import { PlatformAdmissionDialog, problemDetailAdmissionAction } from './PlatformAdmissionDialog'
 import { downloadProblemAttachment, listProblemAttachments } from '../api/problemFilesApi'
 import {
   formatProblemStatement,
@@ -227,7 +226,6 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
   const [selectedSolutionId, setSelectedSolutionId] = useState<string | null>(null)
   const [hasVisitedAttachments, setHasVisitedAttachments] = useState(false)
   const [showTranslateModal, setShowTranslateModal] = useState(false)
-  const [admissionDialogMode, setAdmissionDialogMode] = useState<'apply' | 'resubmit' | 'detail' | null>(null)
   const [aiLoading, setAiLoading] = useState<'translate' | 'format' | null>(null)
   const [aiError, setAiError] = useState<string | null>(null)
   const [aiUsage, setAiUsage] = useState<AiUsage | null>(null)
@@ -570,25 +568,8 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
             headingLevel={1}
             source={{ label: '来源', value: `${sourcePlatform === 'carits' ? 'Carits' : ojPlatformDisplayName(problem.platform)} ${problem.problemId}`, href: sourceHref, external: sourcePlatform !== 'carits' }}
             metadata={metadata}
-            actions={(canModify() || problem.permissions.canApplyAdmission) && <div className={unifiedStyles.u11}>
-              {problem.permissions.canApplyAdmission && (() => {
-                const action = problemDetailAdmissionAction(problem.platformAdmission)
-                return (
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      if (action.mode === 'view_platform' && problem.platformAdmission?.approvedProblemId) {
-                        router.push(`${pathPrefix}/problems/${problem.platformAdmission.approvedProblemId}`)
-                        return
-                      }
-                      setAdmissionDialogMode(action.mode === 'view_platform' ? 'detail' : action.mode)
-                    }}
-                  >
-                    {action.label}
-                  </Button>
-                )
-              })()}
-              {canModify() && <Button variant="primary" title="修改标题、来源、题面、题解、附件和评测设置" onClick={() => router.push(problemManagementHref(pathPrefix, problemId, { returnTo: pathname }))}>编辑题目</Button>}
+            actions={canModify() && <div className={unifiedStyles.u11}>
+              <Button variant="primary" title="修改标题、来源、题面、题解、附件和评测设置" onClick={() => router.push(problemManagementHref(pathPrefix, problemId, { returnTo: pathname }))}>编辑题目</Button>
             </div>}
           />
 
@@ -1012,18 +993,6 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
         submissionId={detailSubmissionId}
         viewRole={role}
       />
-
-      {problem.permissions.canApplyAdmission && (
-        <PlatformAdmissionDialog
-          isOpen={admissionDialogMode !== null}
-          mode={admissionDialogMode || 'apply'}
-          problemId={problemId}
-          admissionId={problem.platformAdmission?.id ?? null}
-          hrefPrefix={pathPrefix}
-          onClose={() => setAdmissionDialogMode(null)}
-          onCompleted={() => void fetchProblem()}
-        />
-      )}
     </div>
     </div>
   )

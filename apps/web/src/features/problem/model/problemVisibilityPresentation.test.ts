@@ -30,17 +30,35 @@ describe('problemVisibilityPresentation', () => {
       effectivePublic: false,
     })
 
-    // 组织题库与个人题库：固定可见范围
+    // 组织题库：支持仅创建者可见 / 组织内公开
     expect(getVisibilityPresentation('private', 'published', 'organization')).toMatchObject({
-      text: '组织内可见',
+      text: '仅创建者可见',
       effectivePublic: false,
     })
     expect(getVisibilityPresentation('public', 'published', 'school')).toMatchObject({
-      text: '组织内可见',
+      text: '组织内公开',
+      effectivePublic: true,
+    })
+    expect(getVisibilityPresentation('public', 'draft', 'organization')).toMatchObject({
+      text: '组织内公开（草稿）',
       effectivePublic: false,
     })
+    expect(getVisibilityPresentation('public', 'archived', 'organization')).toMatchObject({
+      text: '已归档（不公开）',
+      effectivePublic: false,
+    })
+
+    // 个人题库：支持仅本人可见 / 链接公开
     expect(getVisibilityPresentation('private', 'active', 'personal')).toMatchObject({
       text: '仅本人可见',
+      effectivePublic: false,
+    })
+    expect(getVisibilityPresentation('public', 'active', 'personal')).toMatchObject({
+      text: '链接公开',
+      effectivePublic: true,
+    })
+    expect(getVisibilityPresentation('public', 'draft', 'personal')).toMatchObject({
+      text: '链接公开（未生效）',
       effectivePublic: false,
     })
   })
