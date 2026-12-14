@@ -159,17 +159,10 @@ else
   deploy_prisma_backup
 fi
 
-# 先构建再执行向前兼容的数据库迁移，避免构建失败时污染数据库状态。
-deploy_build_artifacts
-deploy_prisma_migrate
-if [[ "$FAST_DEPLOY" != true ]]; then
-  deploy_check_testdata
-fi
-
-# 若同一提交已存在全部 4 份可信清单完全一致的完整制品，直接复用；否则在 .staging 构造并原子晋升。
+# 若同一提交已存在全部 4 份可信清单完全一致的完整制品（含跨分支快进合并后的相同提交），直接复用并跳过重复构建。
 REUSED_RELEASE=""
 if [[ "$DRY_RUN" != true ]]; then
-  for existing in /opt/oi-manager/releases/$DEPLOY_BRANCH-$SHORT_COMMIT-*; do
+  for existing in /opt/oi-manager/releases/*-"$SHORT_COMMIT"-*; do
     [[ ! -d "$existing" ]] && continue
     valid_existing=true
     for component in api worker executor web; do
@@ -186,6 +179,15 @@ if [[ "$DRY_RUN" != true ]]; then
       break
     fi
   done
+fi
+
+# 先构建再执行向前兼容的数据库迁移，避免构建失败时污染数据库状态；命中同提交可信制品时跳过重复构建。
+if [[ -z "$REUSED_RELEASE" ]]; then
+  deploy_build_artifacts
+fi
+deploy_prisma_migrate
+if [[ "$FAST_DEPLOY" != true ]]; then
+  deploy_check_testdata
 fi
 
 if [[ -n "$REUSED_RELEASE" ]]; then

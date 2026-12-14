@@ -185,4 +185,7 @@ test('蓝绿发布顺序、双槽位 Web、锁内代码同步与人工恢复脚�
   assert.ok(restore.includes('/run/lock/oi-manager-production-deploy.lock'));
   assert.ok(restore.includes('deploy_verify_release_integrity'));
   assert.ok(restore.includes('deploy_activate_release_blue_green'));
+  // 6. 跨分支快进合并后的同一提交应直接复用已验证 Release，而非因分支前缀不同重新构建触发清单冲突
+  assert.ok(prod.includes('/opt/oi-manager/releases/*-"$SHORT_COMMIT"-*'));
+  assert.ok(prod.indexOf('REUSED_RELEASE=""') < prod.indexOf('deploy_build_artifacts'));
 });
