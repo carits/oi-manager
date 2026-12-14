@@ -116,7 +116,7 @@
   align-items: stretch;
   gap: var(--space-1);
   position: sticky;
-  top: var(--space-4);
+  top: calc(var(--shell-header-height) + var(--space-4));
 }
 
 .managementNavigation button {

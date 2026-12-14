@@ -321,7 +321,7 @@
 .problemNavigation,
 .problemActions {
   position: sticky;
-  top: var(--space-4);
+  top: calc(var(--shell-header-height) + var(--space-4));
 }
 
 @media (max-width: 960px) {
