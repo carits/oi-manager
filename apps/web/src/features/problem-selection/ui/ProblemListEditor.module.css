@@ -15,7 +15,7 @@
 }
 .row:first-child { border-top: 0; }
 .readyRow { background: var(--bg-card); }
-.editingRow { background: var(--bg-subtle); }
+.editingRow { background: var(--bg-muted); }
 .handle { color: var(--text-muted); cursor: grab; user-select: none; text-align: center; }
 .handle:active { cursor: grabbing; }
 .order { color: var(--text-muted); font-size: var(--text-xs); text-align: center; font-variant-numeric: tabular-nums; }
@@ -49,7 +49,7 @@
   border: 1px solid var(--border);
   border-bottom: 0;
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-  background: var(--bg-subtle);
+  background: var(--bg-muted);
 }
 .tableHeader span:nth-child(2) { text-align: center; }
 .tableHeader span:nth-child(3),

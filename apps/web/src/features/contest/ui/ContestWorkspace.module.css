@@ -41,18 +41,18 @@
 .rankIdentity { display: flex; align-items: center; gap: var(--space-2); min-width: 0; width: 100%; }
 .rankIdentityText { display: grid; min-width: 0; max-width: calc(100% - 40px); gap: 2px; }
 .rankUsername { overflow: hidden; color: var(--text-muted); font-size: var(--text-xs); line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
-.rankTable { width: min(var(--rank-table-max-width), calc(100% - 64px)); min-width: var(--rank-table-min-width); table-layout: fixed; margin-left: 0; margin-right: auto; }
+.rankTable { width: min(var(--rank-table-max-width, 100%), calc(100% - 64px)); min-width: var(--rank-table-min-width, 640px); table-layout: fixed; margin-left: 0; margin-right: auto; }
 .rankTable th { height: 52px; padding: 8px; }
 .rankTable td { height: 64px; padding: 8px 12px; }
 .rankPositionColumn { width: 52px; }
-.rankParticipantColumn { width: var(--rank-participant-width); }
+.rankParticipantColumn { width: var(--rank-participant-width, 200px); }
 .rankScoreColumn { width: 92px; }
 .rankPassedColumn { width: 72px; }
 .rankPenaltyColumn { width: 84px; }
 .rankProblemHeader { padding-inline: 6px !important; }
 .rankProblemLabel { display: block; color: var(--text-primary); line-height: 1.15; }
 .rankProblemPoints { display: block; margin-top: 3px; color: var(--text-muted); font-size: 10px; font-weight: 500; line-height: 1; }
-.rankParticipantCell { width: var(--rank-participant-width); max-width: var(--rank-participant-width); }
+.rankParticipantCell { width: var(--rank-participant-width, 200px); max-width: var(--rank-participant-width, 200px); }
 .rankStickyPosition { position: sticky; left: 0; z-index: 2; }
 .rankStickyParticipant { position: sticky; left: 52px; z-index: 2; box-shadow: 1px 0 0 var(--border); }
 .rankTable thead .rankStickyPosition,
@@ -91,7 +91,7 @@
   .rankIntro { align-items: flex-start; flex-direction: column; }
   .rankToolbar { justify-content: stretch; }
   .rankSearch { width: 100%; }
-  .rankTable { width: var(--rank-mobile-table-width); min-width: var(--rank-mobile-table-width); }
+  .rankTable { width: var(--rank-mobile-table-width, 100%); min-width: var(--rank-mobile-table-width, 100%); }
   .rankPositionColumn { width: 44px; }
   .rankParticipantColumn { width: 176px; }
   .rankProblemColumn,
@@ -348,7 +348,7 @@
   color: var(--text-primary);
   background: transparent;
   font: inherit;
-  font-size: var(--text-md);
+  font-size: var(--text-base);
   font-weight: 750;
   line-height: 1.35;
   text-align: left;

@@ -1,9 +1,9 @@
 .list { display: grid; gap: 16px; }
-.card { border: 1px solid var(--border); border-radius: 14px; background: var(--surface); padding: 20px 22px; box-shadow: var(--shadow-sm, 0 1px 2px rgb(15 23 42 / 4%)); }
+.card { border: 1px solid var(--border); border-radius: 14px; background: var(--bg-card); padding: 20px 22px; box-shadow: var(--shadow-sm, 0 1px 2px rgb(15 23 42 / 4%)); }
 .cardHeader, .footer, .actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .identity { display: flex; align-items: center; gap: 8px; font-size: 18px; }
 .identity span:first-child { color: var(--text-secondary); }
-.separator { color: var(--text-tertiary); }
+.separator { color: var(--text-muted); }
 .subtle, .detail > span:first-child { color: var(--text-secondary); font-size: 13px; }
 .subtle { margin: 6px 0 0; }
 .details { display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, minmax(130px, 1fr)); gap: 16px; margin: 20px 0; padding: 16px 0; border-block: 1px solid var(--border-subtle, var(--border)); }

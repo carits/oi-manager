@@ -1,8 +1,45 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import hljs from 'highlight.js'
+import hljs from 'highlight.js/lib/core'
+import c from 'highlight.js/lib/languages/c'
+import cpp from 'highlight.js/lib/languages/cpp'
+import csharp from 'highlight.js/lib/languages/csharp'
+import delphi from 'highlight.js/lib/languages/delphi'
+import go from 'highlight.js/lib/languages/go'
+import haskell from 'highlight.js/lib/languages/haskell'
+import java from 'highlight.js/lib/languages/java'
+import javascript from 'highlight.js/lib/languages/javascript'
+import kotlin from 'highlight.js/lib/languages/kotlin'
+import lua from 'highlight.js/lib/languages/lua'
+import perl from 'highlight.js/lib/languages/perl'
+import php from 'highlight.js/lib/languages/php'
+import python from 'highlight.js/lib/languages/python'
+import ruby from 'highlight.js/lib/languages/ruby'
+import rust from 'highlight.js/lib/languages/rust'
+import scala from 'highlight.js/lib/languages/scala'
+import swift from 'highlight.js/lib/languages/swift'
+import typescript from 'highlight.js/lib/languages/typescript'
 import 'highlight.js/styles/github.css'
+
+hljs.registerLanguage('c', c)
+hljs.registerLanguage('cpp', cpp)
+hljs.registerLanguage('csharp', csharp)
+hljs.registerLanguage('delphi', delphi)
+hljs.registerLanguage('go', go)
+hljs.registerLanguage('haskell', haskell)
+hljs.registerLanguage('java', java)
+hljs.registerLanguage('javascript', javascript)
+hljs.registerLanguage('kotlin', kotlin)
+hljs.registerLanguage('lua', lua)
+hljs.registerLanguage('perl', perl)
+hljs.registerLanguage('php', php)
+hljs.registerLanguage('python', python)
+hljs.registerLanguage('ruby', ruby)
+hljs.registerLanguage('rust', rust)
+hljs.registerLanguage('scala', scala)
+hljs.registerLanguage('swift', swift)
+hljs.registerLanguage('typescript', typescript)
 import { Button } from '@/components/ui/Button'
 import { JudgeResultBadge } from '@/components/ui/JudgeResultBadge'
 import { canonicalizeJudgeResult, getLanguageLabel, judgeFailureSummary, judgeResultLabel } from '@/lib/judge-constants'

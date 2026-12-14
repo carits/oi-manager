@@ -87,7 +87,7 @@
   padding: 1rem;
   border: 1px solid var(--border);
   border-radius: 0.75rem;
-  background: var(--surface);
+  background: var(--bg-card);
 }
 
 .metric strong { font-size: 1.35rem; color: var(--text-primary); }
@@ -116,6 +116,6 @@
 
 .activityGrid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 0.3rem; }
 .activityCell { aspect-ratio: 1; border-radius: 0.2rem; background: var(--border); }
-.activityCell[data-level='1'] { background: color-mix(in srgb, var(--primary) 30%, var(--surface)); }
-.activityCell[data-level='2'] { background: color-mix(in srgb, var(--primary) 60%, var(--surface)); }
+.activityCell[data-level='1'] { background: color-mix(in srgb, var(--primary) 30%, var(--bg-card)); }
+.activityCell[data-level='2'] { background: color-mix(in srgb, var(--primary) 60%, var(--bg-card)); }
 .activityCell[data-level='3'] { background: var(--primary); }

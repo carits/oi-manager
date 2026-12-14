@@ -272,7 +272,7 @@
 .pickerItem small { display: block; margin-top: var(--space-1); color: var(--text-secondary); }
 .pickerError { color: var(--error); }
 .selectedProblems { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--space-2); }
-.selectedProblemCard { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-subtle); }
+.selectedProblemCard { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-muted); }
 .selectedProblemCard strong { display: grid; place-items: center; width: 28px; height: 28px; flex: 0 0 28px; border-radius: var(--radius-sm); background: var(--primary-light); color: var(--primary); }
 .selectedProblemCard span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

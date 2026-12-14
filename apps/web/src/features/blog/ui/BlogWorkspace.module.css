@@ -24,8 +24,9 @@
 .referenceEditor { display: grid; gap: var(--space-3); }
 .referenceHeading { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
 .referenceHeading p { margin: var(--space-1) 0 0; color: var(--text-muted); font-size: var(--text-sm); }
-.referenceItem { display: grid; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-muted); }
+.referenceItem, .referenceDraft { display: grid; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-muted); }
 .referenceItemHeader { display: flex; align-items: center; gap: var(--space-2); }
+.referenceDraftHeader { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .referenceItemHeader select { flex: 1; }
 .referenceGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
 .reader > header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding-bottom: var(--space-3); border-bottom: 1px solid var(--border); color: var(--text-muted); }
@@ -53,6 +54,7 @@
 .historyLayout { display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: var(--space-4); align-items: start; }
 .versionList { display: grid; gap: var(--space-2); }
 .versionList button { justify-content: flex-start; text-align: left; }
+.historyEmpty { display: grid; justify-items: center; gap: var(--space-2); padding: var(--space-8) var(--space-4); color: var(--text-muted); text-align: center; }
 .community { display: grid; gap: var(--space-4); padding-top: var(--space-5); border-top: 1px solid var(--border); }
 .communityHead, .communityHead > div, .communityActions, .commentComposer > div, .comment header { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .communityHead { justify-content: space-between; }

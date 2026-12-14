@@ -3,7 +3,7 @@
 .tags { margin: 8px 0; padding-left: 18px; }
 .tags p { margin: 4px 0; white-space: pre-wrap; }
 .candidates { margin-top: 8px; }
-.candidate { padding: 8px 0; border-bottom: 1px solid var(--border-subtle); }
+.candidate { padding: 8px 0; border-bottom: 1px solid var(--border); }
 .candidate dl { margin: 8px 0; }
 .candidate dd { margin: 2px 0 8px; white-space: pre-wrap; }
 .form { display: grid; gap: 12px; min-width: 0; }

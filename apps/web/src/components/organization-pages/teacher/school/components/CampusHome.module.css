@@ -67,7 +67,7 @@
 .empty { margin: 0; color: var(--text-muted); font-size: var(--text-sm); }
 .announcementEditor { display: grid; gap: var(--space-3); }
 .announcementEditor textarea { box-sizing: border-box; width: 100%; min-height: 150px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); resize: vertical; color: var(--text-primary); background: var(--bg-card); font: inherit; line-height: 1.6; }
-.announcementEditor textarea:focus { border-color: var(--primary); outline: 2px solid var(--primary-50); }
+.announcementEditor textarea:focus { border-color: var(--primary); outline: 2px solid var(--primary-light); }
 .editorActions { display: flex; justify-content: flex-end; }
 
 .infoList { display: grid; gap: 0; margin: 0; }

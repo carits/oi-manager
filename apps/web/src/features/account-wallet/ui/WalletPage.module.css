@@ -1,11 +1,12 @@
 .wallet { overflow: hidden; background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-md); }
 .summary { display: flex; align-items: center; gap: var(--space-3); padding: 22px; border-bottom: 1px solid var(--border); }
-.icon { display: grid; width: 44px; height: 44px; place-items: center; color: var(--primary); background: var(--primary-50); border-radius: var(--radius-sm); }
+.icon { display: grid; width: 44px; height: 44px; place-items: center; color: var(--primary); background: var(--primary-light); border-radius: var(--radius-sm); }
 .currency { display: block; color: var(--text-primary); font-weight: 700; }
 .summary strong { display: block; margin-top: 3px; color: var(--text-primary); font-size: var(--text-xl); font-variant-numeric: tabular-nums; }
 .empty, .error { margin: 0; padding: 34px 22px; color: var(--text-muted); text-align: center; }
 .error { padding: 0; color: var(--error-text); }
 .errorState { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: var(--space-3); padding: 34px 22px; background: var(--error-light); }
+.records { display: grid; }
 .recordsHeader { display: flex; align-items: center; gap: 8px; padding: 18px 22px; color: var(--text-primary); }
 .recordsHeader h2 { margin: 0; font-size: var(--text-base); }
 .tableWrap { overflow-x: auto; border-top: 1px solid var(--border); }
