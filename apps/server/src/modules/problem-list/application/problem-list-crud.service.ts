@@ -160,6 +160,7 @@ export async function getProblemListDetail(user: AuthUser, id: number) {
             where: { Problem: { targetPendingTransferId: null, OR: [
               { libraryScope: { not: 'personal' } },
               { personalOwnerUserId: user.userId },
+              { libraryScope: 'personal', status: 'active', visibility: 'public' },
             ] } },
             orderBy: { sortOrder: 'asc' },
             include: {

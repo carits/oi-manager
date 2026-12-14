@@ -22,15 +22,9 @@ export function normalizeProblemScope(scope: ProblemScopeLike): 'platform' | 'or
 
 export function getPublishStatusPresentation(
   status: string | undefined,
-  scope: ProblemScopeLike,
+  _scope?: ProblemScopeLike,
 ): ProblemStatusBadgeInfo {
-  const normalized = normalizeProblemScope(scope)
-  if (normalized === 'personal') {
-    if (status === 'active') return { text: '已启用', variant: 'success' }
-    if (status === 'archived') return { text: '已归档', variant: 'neutral' }
-    return { text: '草稿', variant: 'warning' }
-  }
-  if (status === 'published') return { text: '已发布', variant: 'success' }
+  if (status === 'published' || status === 'active') return { text: '已发布', variant: 'success' }
   if (status === 'archived') return { text: '已归档', variant: 'neutral' }
   return { text: '草稿', variant: 'warning' }
 }
@@ -42,109 +36,61 @@ export function getVisibilityPresentation(
 ): ProblemVisibilityBadgeInfo {
   const normalized = normalizeProblemScope(scope)
   const isPublic = visibility === 'public'
+  const isPublished = normalized === 'personal' ? status === 'active' : status === 'published'
+  const isDraft = !isPublished && status !== 'archived'
 
   if (normalized === 'personal') {
-    if (status === 'archived') {
-      return {
-        text: '已归档（不公开）',
-        variant: 'neutral',
-        detail: '个人题目已归档，不会对外公开。',
-        effectivePublic: false,
-      }
-    }
     if (isPublic) {
-      if (status === 'active') {
-        return {
-          text: '链接公开',
-          variant: 'info',
-          detail: '其他登录用户可通过题目链接查看和练习，不会进入平台公开题库。',
-          effectivePublic: true,
-        }
-      }
       return {
-        text: '链接公开（未生效）',
-        variant: 'warning',
-        detail: '已预设为链接公开，当前仍为草稿；启用练习后其他登录用户可通过链接查看和练习。',
-        effectivePublic: false,
+        text: '公开',
+        variant: 'success',
+        detail: isDraft
+          ? '已设为公开；发布后所有用户均可搜索、查看和练习，题目归属仍为您个人。'
+          : '所有用户均可搜索、查看、提交及复用，题目归属仍为您个人（不进入平台官方题库）。',
+        effectivePublic: isPublished,
       }
     }
     return {
-      text: '仅本人可见',
+      text: '仅自己可见',
       variant: 'neutral',
-      detail: '仅本人可见和练习，不会进入平台公开题库。',
+      detail: '仅本人可见、管理和练习，不对外展示。',
       effectivePublic: false,
     }
   }
 
   if (normalized === 'organization') {
-    if (status === 'archived') {
-      return {
-        text: '已归档（不公开）',
-        variant: 'neutral',
-        detail: '题目已归档，不再出现在组织公开题库中。',
-        effectivePublic: false,
-      }
-    }
     if (isPublic) {
-      if (status === 'published') {
-        return {
-          text: '组织内公开',
-          variant: 'success',
-          detail: '题目已在本组织题库公开，本组织内教师可查看和选题使用；不会进入平台公开题库。',
-          effectivePublic: true,
-        }
-      }
       return {
-        text: '组织内公开（草稿）',
-        variant: 'warning',
-        detail: '已设为组织内公开，当前为草稿；创建者与组织管理员可见，正式发布后本组织教师均可使用。',
-        effectivePublic: false,
+        text: '组织内公开',
+        variant: 'success',
+        detail: isDraft
+          ? '已设为组织内公开；发布后本组织教师均可搜索、查看和用于教学，其他组织不可见。'
+          : '本组织符合权限的教师均可搜索、查看和用于教学；其他组织不可见。',
+        effectivePublic: isPublished,
       }
     }
     return {
-      text: '仅创建者可见',
+      text: '关闭公开',
       variant: 'neutral',
-      detail: '仅题目创建者本人可见、管理和使用（组织管理员默认也不可见）；不会进入平台公开题库。',
+      detail: '仅创建者及有管理权限的组织管理员可见与管理，其他普通教师无法在组织题库发现；已有活动引用不受影响。',
       effectivePublic: false,
     }
   }
 
-  if (status === 'published') {
-    if (isPublic) {
-      return {
-        text: '公开题库',
-        variant: 'success',
-        detail: '题目已在平台公开题库展示，符合平台访问政策的用户可以搜索和发现。',
-        effectivePublic: true,
-      }
-    }
-    return {
-      text: '仅授权使用',
-      variant: 'info',
-      detail: '题目不会出现在平台公开题库，仅平台管理员和已获授权组织的教师可见和使用。',
-      effectivePublic: false,
-    }
-  }
-  if (status === 'archived') {
-    return {
-      text: '已归档（不公开）',
-      variant: 'neutral',
-      detail: '题目已归档，不会出现在平台公开题库。',
-      effectivePublic: false,
-    }
-  }
   if (isPublic) {
     return {
-      text: '公开范围未生效',
-      variant: 'warning',
-      detail: '已预设为公开题库，当前仍为草稿；正式发布后将进入公开题库。',
-      effectivePublic: false,
+      text: '公开',
+      variant: 'success',
+      detail: isDraft
+        ? '已设为公开；发布后将进入平台公开题库，符合访问政策的用户均可发现与使用。'
+        : '所有符合平台访问政策的用户均可搜索、查看和使用。',
+      effectivePublic: isPublished,
     }
   }
   return {
-    text: '公开范围未生效',
-    variant: 'neutral',
-    detail: '当前为草稿，默认设为仅授权使用；正式发布后按可见范围生效。',
+    text: '仅授权使用',
+    variant: 'info',
+    detail: '仅平台管理员及获得授权的组织教师可见和使用，不会出现在平台公开题库。',
     effectivePublic: false,
   }
 }

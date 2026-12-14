@@ -73,7 +73,7 @@ describe('platform problem admission MVP rules', () => {
     expect(canApplyForAdmission(creator, publicOrgProblem)).toBe(true)
     expect(canApplyForAdmission(orgManager, publicOrgProblem)).toBe(true)
     expect(canApplyForAdmission(creator, privateOrgProblem)).toBe(true)
-    expect(canApplyForAdmission(orgManager, privateOrgProblem)).toBe(false)
+    expect(canApplyForAdmission(orgManager, privateOrgProblem)).toBe(true)
     expect(canApplyForAdmission(student, publicOrgProblem)).toBe(false)
     expect(canApplyForAdmission(otherOrgTeacher, publicOrgProblem)).toBe(false)
   })

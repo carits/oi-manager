@@ -95,7 +95,7 @@ function ReferenceEditor({
   const [bankOpen, setBankOpen] = useState(false)
   const [bankLoading, setBankLoading] = useState(false)
   const [bankError, setBankError] = useState('')
-  const [bankLibrary, setBankLibrary] = useState<'platform' | 'school'>('platform')
+  const [bankLibrary, setBankLibrary] = useState<'platform' | 'school' | 'personal_public'>('platform')
   const [bankKeyword, setBankKeyword] = useState('')
   const [bankPlatform, setBankPlatform] = useState('')
   const [bankDifficulty, setBankDifficulty] = useState('')
@@ -227,7 +227,7 @@ function ReferenceEditor({
     try {
       const response = await listProblems({
         library: bankLibrary,
-        status: 'published',
+        status: bankLibrary === 'personal_public' ? undefined : 'published',
         page: 1,
         pageSize: 50,
         keyword,
@@ -484,7 +484,7 @@ function ReferenceEditor({
     </DetailDialog>
     <DetailDialog isOpen={bankOpen} onClose={() => { if (!bankLoading) setBankOpen(false) }} title="从题库选择" description="仅检索已发布题目，加入前会校验评测数据与权限。" size="lg" footer={<><Button variant="secondary" onClick={() => setBankOpen(false)} disabled={bankLoading}>取消</Button><Button onClick={() => void addFromProblemBank()} loading={bankLoading} disabled={!bankSelected.length}>加入已选题目（{bankSelected.length}）</Button></>}>
       <div className={styles.bankFilters}>
-        <label><span>题库来源</span><Select aria-label="题库来源" value={bankLibrary} onChange={event => { setBankLibrary(event.target.value as 'platform' | 'school'); setBankSelected([]) }}><option value="platform">平台题库</option><option value="school">校内题库</option></Select></label>
+        <label><span>题库来源</span><Select aria-label="题库来源" value={bankLibrary} onChange={event => { setBankLibrary(event.target.value as 'platform' | 'school' | 'personal_public'); setBankSelected([]) }}><option value="platform">平台题库</option><option value="school">组织题库</option><option value="personal_public">个人公开</option></Select></label>
         <label><span>关键词或题号</span><Input aria-label="题库关键词" value={bankKeyword} onChange={event => { setBankKeyword(event.target.value); setBankError('') }} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); void loadProblemBank() } }} placeholder="输入题号或标题后搜索" /></label>
         <label><span>平台</span><Select aria-label="题库平台" value={bankPlatform} onChange={event => setBankPlatform(event.target.value)}><option value="">全部平台</option>{OJ_PLATFORMS_NO_ALL.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</Select></label>
         <label><span>难度</span><Select aria-label="题库难度" value={bankDifficulty} onChange={event => setBankDifficulty(event.target.value)}><option value="">全部难度</option>{ProblemDifficultyLevels.map(item => <option key={item.code} value={item.code}>{formatProblemDifficulty(item.code)}</option>)}</Select></label>

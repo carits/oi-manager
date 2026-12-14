@@ -147,27 +147,28 @@ describe('题目发布状态与可见范围分离权限矩阵', () => {
     }
   })
 
-  it('组织题支持仅创建者可见（私密态连组织管理员也不可见）与组织内公开，且永不进入平台公开题库', () => {
+  it('组织题支持关闭公开（创建者与组织管理员可见可管）与组织内公开，可见范围不改变编辑权限，且永不进入平台公开题库', () => {
     const privateSchoolProblem = baseProblem({ libraryScope: 'school', organizationId: 101, ownerId: 3, status: 'published', visibility: 'private' })
     expect(canDiscoverPublicPlatformProblem(privateSchoolProblem)).toBe(false)
-    // 创建者本人可看、可用、可编辑、可改可见范围
+    // 创建者与组织管理员均可见、可用、可管、可切换可见范围
     expect(canViewProblem(org1Teacher, privateSchoolProblem)).toBe(true)
     expect(canUseProblem(org1Teacher, privateSchoolProblem)).toBe(true)
     expect(canModifyProblem(org1Teacher, privateSchoolProblem)).toBe(true)
     expect(problemPermissions(org1Teacher, privateSchoolProblem).canChangeVisibility).toBe(true)
-    // 同组织其他教师与组织管理员默认均看不到、不可用、不可改私密组织题
+    expect(canViewProblem(org1Admin, privateSchoolProblem)).toBe(true)
+    expect(canUseProblem(org1Admin, privateSchoolProblem)).toBe(true)
+    expect(canModifyProblem(org1Admin, privateSchoolProblem)).toBe(true)
+    expect(problemPermissions(org1Admin, privateSchoolProblem).canChangeVisibility).toBe(true)
+    // 同组织其他普通教师看不到、不可用、不可改关闭公开的组织题
     expect(canViewProblem(org1PeerTeacher, privateSchoolProblem)).toBe(false)
     expect(canUseProblem(org1PeerTeacher, privateSchoolProblem)).toBe(false)
     expect(canModifyProblem(org1PeerTeacher, privateSchoolProblem)).toBe(false)
-    expect(canViewProblem(org1Admin, privateSchoolProblem)).toBe(false)
-    expect(canUseProblem(org1Admin, privateSchoolProblem)).toBe(false)
-    expect(canModifyProblem(org1Admin, privateSchoolProblem)).toBe(false)
-    expect(problemPermissions(org1Admin, privateSchoolProblem).canChangeVisibility).toBe(false)
-    // 跨组织与个人用户不可见
+    // 跨组织、校园学生与个人用户不可见
     expect(canViewProblem(org2Teacher, privateSchoolProblem)).toBe(false)
+    expect(canViewProblem(org1Student, privateSchoolProblem)).toBe(false)
     expect(canViewProblem(normalUser, privateSchoolProblem)).toBe(false)
 
-    // 设为组织内公开后：本组织教师与管理员可看可用，管理员可协同维护，仍不跨组织、不进平台公开库
+    // 开启组织内公开后：本校教师可看可用但不能编辑；其他学校仍不可见
     const publicSchoolProblem = baseProblem({ libraryScope: 'school', organizationId: 101, ownerId: 3, status: 'published', visibility: 'public' })
     expect(canDiscoverPublicPlatformProblem(publicSchoolProblem)).toBe(false)
     expect(canViewProblem(org1PeerTeacher, publicSchoolProblem)).toBe(true)
@@ -175,19 +176,24 @@ describe('题目发布状态与可见范围分离权限矩阵', () => {
     expect(canModifyProblem(org1PeerTeacher, publicSchoolProblem)).toBe(false)
     expect(problemPermissions(org1PeerTeacher, publicSchoolProblem).canChangeVisibility).toBe(false)
     expect(canViewProblem(org1Admin, publicSchoolProblem)).toBe(true)
-    expect(canUseProblem(org1Admin, publicSchoolProblem)).toBe(true)
     expect(canModifyProblem(org1Admin, publicSchoolProblem)).toBe(true)
-    expect(problemPermissions(org1Admin, publicSchoolProblem).canChangeVisibility).toBe(true)
     expect(canViewProblem(org2Teacher, publicSchoolProblem)).toBe(false)
+    expect(canViewProblem(org1Student, publicSchoolProblem)).toBe(false)
     expect(canViewProblem(normalUser, publicSchoolProblem)).toBe(false)
 
-    // 组织管理员在 SQL 过滤中也不能看到其他人的 private 组织题
-    const orgAdminWhere = JSON.stringify(problemViewWhere(org1Admin))
-    expect(orgAdminWhere).toContain('"ownerId":7')
-    expect(orgAdminWhere).toContain('"visibility":"public"')
+    // 草稿态即使组织内公开，其他普通教师也看不到
+    const draftPublicSchool = baseProblem({ libraryScope: 'school', organizationId: 101, ownerId: 3, status: 'draft', visibility: 'public' })
+    expect(canViewProblem(org1PeerTeacher, draftPublicSchool)).toBe(false)
+    expect(canViewProblem(org1Teacher, draftPublicSchool)).toBe(true)
+    expect(canViewProblem(org1Admin, draftPublicSchool)).toBe(true)
+
+    // 同组织普通教师 SQL 过滤不包含其他人的 private 组织题
+    const peerWhere = JSON.stringify(problemViewWhere(org1PeerTeacher))
+    expect(peerWhere).toContain('"ownerId":6')
+    expect(peerWhere).toContain('"visibility":"public","status":"published"')
   })
 
-  it('个人题支持仅本人可见与链接公开（启用后他人凭链接查看练习，但不可编辑且不进公开列表）', () => {
+  it('个人题支持仅自己可见与公开（已发布且公开时全站用户和组织教师可发现使用，归属不变且他人不可改）', () => {
     const prevFlag = process.env.OI_PERSONAL_LIBRARY_ENABLED
     process.env.OI_PERSONAL_LIBRARY_ENABLED = '1'
     try {
@@ -201,22 +207,28 @@ describe('题目发布状态与可见范围分离权限矩阵', () => {
       expect(canViewProblem(platformAdmin, privatePersonal)).toBe(false)
       expect(canViewProblem(org1Teacher, privatePersonal)).toBe(false)
 
-      const linkPublicActive = baseProblem({ libraryScope: 'personal', organizationId: null, ownerId: 2, personalOwnerUserId: 2, status: 'active', visibility: 'public' })
-      expect(canDiscoverPublicPlatformProblem(linkPublicActive)).toBe(false)
-      expect(canViewProblem(otherPersonalUser, linkPublicActive)).toBe(true)
-      expect(canUseProblem(otherPersonalUser, linkPublicActive)).toBe(true)
-      expect(canModifyProblem(otherPersonalUser, linkPublicActive)).toBe(false)
-      expect(problemPermissions(otherPersonalUser, linkPublicActive).canChangeVisibility).toBe(false)
-      expect(canViewProblem(org1Teacher, linkPublicActive)).toBe(false)
-      // 列表查询不暴露他人的链接公开个人题
-      const bobWhere = JSON.stringify(problemViewWhere(otherPersonalUser))
-      expect(bobWhere).toContain('"personalOwnerUserId":8')
-      expect(bobWhere).not.toContain('"personalOwnerUserId":2')
+      const publicPersonalActive = baseProblem({ libraryScope: 'personal', organizationId: null, ownerId: 2, personalOwnerUserId: 2, status: 'active', visibility: 'public' })
+      // 不进入平台官方题库，但允许其他个人用户和组织教师发现、查看和使用（不可编辑）
+      expect(canDiscoverPublicPlatformProblem(publicPersonalActive)).toBe(false)
+      expect(canViewProblem(otherPersonalUser, publicPersonalActive)).toBe(true)
+      expect(canUseProblem(otherPersonalUser, publicPersonalActive)).toBe(true)
+      expect(canModifyProblem(otherPersonalUser, publicPersonalActive)).toBe(false)
+      expect(problemPermissions(otherPersonalUser, publicPersonalActive).canChangeVisibility).toBe(false)
+      expect(canViewProblem(org1Teacher, publicPersonalActive)).toBe(true)
+      expect(canUseProblem(org1Teacher, publicPersonalActive)).toBe(true)
+      expect(canModifyProblem(org1Teacher, publicPersonalActive)).toBe(false)
+      // 校园学生仍不能直接浏览公开个人题
+      expect(canViewProblem(org1Student, publicPersonalActive)).toBe(false)
+      expect(canUseProblem(org1Student, publicPersonalActive)).toBe(false)
+      // SQL 过滤允许个人用户与组织教师发现公开个人题
+      expect(JSON.stringify(problemViewWhere(otherPersonalUser))).toContain('"libraryScope":"personal","status":"active","visibility":"public"')
+      expect(JSON.stringify(problemViewWhere(org1Teacher))).toContain('"libraryScope":"personal","status":"active","visibility":"public"')
 
-      // 草稿状态的链接公开个人题，他人仍不可访问
-      const linkPublicDraft = baseProblem({ libraryScope: 'personal', organizationId: null, ownerId: 2, personalOwnerUserId: 2, status: 'draft', visibility: 'public' })
-      expect(canViewProblem(otherPersonalUser, linkPublicDraft)).toBe(false)
-      expect(canUseProblem(otherPersonalUser, linkPublicDraft)).toBe(false)
+      // 草稿状态的公开个人题，他人不可访问也不可使用
+      const publicPersonalDraft = baseProblem({ libraryScope: 'personal', organizationId: null, ownerId: 2, personalOwnerUserId: 2, status: 'draft', visibility: 'public' })
+      expect(canViewProblem(otherPersonalUser, publicPersonalDraft)).toBe(false)
+      expect(canUseProblem(otherPersonalUser, publicPersonalDraft)).toBe(false)
+      expect(canViewProblem(org1Teacher, publicPersonalDraft)).toBe(false)
     } finally {
       if (prevFlag === undefined) delete process.env.OI_PERSONAL_LIBRARY_ENABLED
       else process.env.OI_PERSONAL_LIBRARY_ENABLED = prevFlag
@@ -232,7 +244,6 @@ describe('题目发布状态与可见范围分离权限矩阵', () => {
     expect(JSON.stringify(teacherWhere)).toContain('"visibility":"public"')
 
     const adminWhere = problemViewWhere(platformAdmin)
-    expect(JSON.stringify(adminWhere)).toContain('"libraryScope":"platform"')
-    expect(JSON.stringify(adminWhere)).not.toContain('"visibility":"public"')
+    expect(adminWhere.OR).toContainEqual({ libraryScope: 'platform' })
   })
 })

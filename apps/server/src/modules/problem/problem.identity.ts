@@ -56,7 +56,12 @@ export async function findPrimaryProblemIdentities(
     const rows = await client.problem.findMany({
       where: { AND: [
         { problemId: { in: [...new Set([...unique.values()].map(identity => identity.problemId))] } },
-        { OR: [{ libraryScope: 'platform' }, ...(user.organizationId ? [{ libraryScope: 'school', organizationId: user.organizationId }] : [])] },
+        { OR: [
+          { libraryScope: 'platform' },
+          { libraryScope: 'personal', status: 'active', visibility: 'public' },
+          ...(!user.organizationId ? [{ libraryScope: 'personal', personalOwnerUserId: user.userId }] : []),
+          ...(user.organizationId ? [{ libraryScope: 'school', organizationId: user.organizationId }] : []),
+        ] },
       ] },
       select: identitySelect,
     })

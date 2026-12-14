@@ -331,7 +331,7 @@ export function ProblemReleaseWorkbench({
       <section className={styles.heroCard} aria-label="能力总览">
         <div className={styles.heroHeader}>
           <div>
-            <h2>{isPersonal ? '检查与启用' : '检查与发布'}</h2>
+            <h2>检查与发布</h2>
             <p className={styles.heroSummary}>{summarySentence}</p>
           </div>
           <Button variant="outline" size="sm" icon={<RefreshCw size={15} />} disabled={loading} onClick={() => void load()}>
@@ -554,16 +554,16 @@ export function ProblemReleaseWorkbench({
         )}
       </section>
 
-      <section className={styles.layerCard} aria-label={isPersonal ? '个人题目启用' : '发布状态'}>
+      <section className={styles.layerCard} aria-label="发布状态">
         <header className={styles.layerHeader}>
           <div>
-            <h3>{isPersonal ? '个人题目启用' : '发布状态'}</h3>
+            <h3>发布状态</h3>
             <p>
               {isPersonal
-                ? '个人题目仅自己可见，基础配置通过后即可启用练习。'
+                ? '基础配置通过后即可发布题目，并按可见范围对外提供；如需进入平台官方题库，请提交平台收录。'
                 : isPlatform
-                  ? '发布状态决定题目是否正式启用（不自动改变可见范围）。通过上方「发布前质量检查」后即可正式发布。'
-                  : '基础配置通过后即可在本组织内发布用于作业、训练与比赛；如需进入平台公开题库，请提交平台收录。'}
+                  ? '发布状态决定题目是否正式生效（不自动改变可见范围）。通过上方「发布前质量检查」后即可正式发布。'
+                  : '基础配置通过后即可发布用于作业、训练与比赛，并按组织可见范围生效；如需进入平台官方题库，请提交平台收录。'}
             </p>
           </div>
           <StatusBadge variant={statusInfo.variant}>{statusInfo.text}</StatusBadge>
@@ -601,7 +601,7 @@ export function ProblemReleaseWorkbench({
                       disabled={publicationSaving || (isPlatform && !layers.platformPublish.canPublish)}
                       onClick={onPublish}
                     >
-                      {isPersonal ? '启用个人题目' : '发布题目内容'}
+                      发布题目
                     </Button>
                   )}
                   {((isPersonal && effectiveStatus === 'active') || (!isPersonal && effectiveStatus === 'published')) && onRequestUnpublish && (
@@ -612,7 +612,7 @@ export function ProblemReleaseWorkbench({
                       disabled={publicationSaving}
                       onClick={onRequestUnpublish}
                     >
-                      {isPersonal ? '取消启用' : '撤回发布'}
+                      撤回发布
                     </Button>
                   )}
                 </div>

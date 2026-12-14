@@ -61,7 +61,8 @@ export async function getLibraryDirectory(user: JwtPayload) {
 function resolveRequestedLibrary(
   user: JwtPayload,
   query: Record<string, unknown>,
-): 'platform' | 'school' | 'personal' {
+): 'platform' | 'school' | 'personal' | 'personal_public' {
+  if (query.library === 'personal_public') return 'personal_public'
   if (query.library === 'personal') return 'personal'
   if (query.library === 'organization' || query.library === 'school') return 'school'
   if (query.library === 'platform') return 'platform'
@@ -71,9 +72,11 @@ function resolveRequestedLibrary(
   return isPersonalContext(user) || isPlatformManager(user.accountRole) ? 'platform' : 'school'
 }
 
-function requireLibraryAccess(user: JwtPayload, library: 'platform' | 'school' | 'personal') {
+function requireLibraryAccess(user: JwtPayload, library: 'platform' | 'school' | 'personal' | 'personal_public') {
   if (library === 'personal' && !isPersonalContext(user)) fail(403, 'PERSONAL_WORKSPACE_REQUIRED', '请在个人工作区访问题库')
-  if (library === 'platform' && user.organizationId && !isPlatformManager(user.accountRole) && !requestHasOrganizationCapability(user, 'problem.create')) fail(403, 'WORKSPACE_FORBIDDEN', '请在个人工作区浏览平台题库')
+  if ((library === 'platform' || library === 'personal_public') && user.organizationId && !isPlatformManager(user.accountRole) && !requestHasOrganizationCapability(user, 'problem.create')) {
+    fail(403, 'WORKSPACE_FORBIDDEN', '请在个人工作区浏览公开题库')
+  }
   if (library !== 'school') return
   if (!requestHasOrganizationCapability(user, 'problem.create')) fail(403, 'TEACHER_ONLY', '校内题库仅对获授权教师开放')
   if (!user.organizationId) {
@@ -171,7 +174,9 @@ export async function listProblems(input: {
   requireLibraryAccess(input.user, library)
   const platformManager = isPlatformManager(input.user.accountRole)
 
-  const where: Prisma.ProblemWhereInput & { AND?: Prisma.ProblemWhereInput[] } = library === 'personal'
+  const where: Prisma.ProblemWhereInput & { AND?: Prisma.ProblemWhereInput[] } = library === 'personal_public'
+    ? { libraryScope: 'personal', status: 'active', visibility: 'public', organizationId: null }
+    : library === 'personal'
     ? { libraryScope: 'personal', personalOwnerUserId: input.user.userId, organizationId: null }
     : library === 'platform'
     ? {
@@ -194,12 +199,9 @@ export async function listProblems(input: {
     : {
         libraryScope: 'school',
         organizationId: input.user.organizationId,
-        OR: [
-          { ownerId: input.user.userId },
-          ...(requestOrganizationCapabilityScope(input.user, 'problem.manage') === 'all'
-            ? [{ visibility: 'public' }]
-            : [{ visibility: 'public', status: 'published' }]),
-        ],
+        ...(requestOrganizationCapabilityScope(input.user, 'problem.manage') === 'all'
+          ? {}
+          : { OR: [{ ownerId: input.user.userId }, { visibility: 'public', status: 'published' }] }),
         status: { not: 'archived' },
       }
 
@@ -213,10 +215,11 @@ export async function listProblems(input: {
   } catch (error) {
     fail(400, 'INVALID_DIFFICULTY_FILTER', (error as Error).message)
   }
-  if (typeof status === 'string' && ['draft', 'active', 'published', 'archived'].includes(status)) {
-    where.AND = [...(where.AND || []), { status }]
+  if (library !== 'personal_public' && typeof status === 'string' && ['draft', 'active', 'published', 'archived'].includes(status)) {
+    const normalizedStatus = library === 'personal' && status === 'published' ? 'active' : status
+    where.AND = [...(where.AND || []), { status: normalizedStatus }]
   }
-  if (typeof visibilityQuery === 'string' && ['public', 'private'].includes(visibilityQuery)) {
+  if (library !== 'personal_public' && typeof visibilityQuery === 'string' && ['public', 'private'].includes(visibilityQuery)) {
     if (library === 'school' || library === 'personal' || platformManager || input.query.library === 'platform') {
       where.AND = [...(where.AND || []), { visibility: visibilityQuery }]
     }

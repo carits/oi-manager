@@ -874,7 +874,7 @@ export const ProblemAdminListQuerySchema = PaginationQuerySchema.extend({
   tagL: z.string().regex(/^\d+(,\d+)*$/).max(600).optional(),
   includeDescendants: z.enum(['true', 'false']).optional(),
   judgeReadiness: z.enum(['ready', 'not_ready', 'pending']).optional(),
-  library: z.enum(["platform", "organization", "personal", "school"]).optional(),
+  library: z.enum(["platform", "organization", "personal", "personal_public", "school"]).optional(),
   visibility: z.enum(["public", "private"]).optional(),
   platform: z.string().optional(),
   keyword: z.string().optional(),

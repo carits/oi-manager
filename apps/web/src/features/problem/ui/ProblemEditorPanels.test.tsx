@@ -141,7 +141,7 @@ describe('题目编辑模块子组件 UI/UX 契约', () => {
       />,
     )
     expect(platformHtml).toContain('平台题库')
-    expect(platformHtml).toContain('公开题库')
+    expect(platformHtml).toContain('公开')
     expect(platformHtml).toContain('仅授权使用')
     expect(platformHtml).toContain('切换平台题目可见范围')
 
@@ -162,7 +162,7 @@ describe('题目编辑模块子组件 UI/UX 契约', () => {
         onAdd={vi.fn()}
       />,
     )
-    expect(schoolHtml).toContain('仅创建者可见')
+    expect(schoolHtml).toContain('关闭公开')
     expect(schoolHtml).toContain('组织内公开')
     expect(schoolHtml).toContain('切换组织题目可见范围')
     expect(schoolHtml).not.toContain('申请收录至平台题库')
@@ -184,8 +184,8 @@ describe('题目编辑模块子组件 UI/UX 契约', () => {
         onAdd={vi.fn()}
       />,
     )
-    expect(personalHtml).toContain('链接公开')
-    expect(personalHtml).toContain('仅本人可见')
+    expect(personalHtml).toContain('公开')
+    expect(personalHtml).toContain('仅自己可见')
     expect(personalHtml).toContain('切换个人题目可见范围')
     expect(personalHtml).not.toContain('前往申请平台收录')
   })

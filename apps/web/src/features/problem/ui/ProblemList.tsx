@@ -60,13 +60,31 @@ interface ProblemListResponse {
 
 interface LibraryCreator { id: string; name: string; count: number }
 interface ProblemListProps { role: 'teacher' | 'student' | 'admin' }
+type ProblemBankTab = LibraryScope | 'personal_public'
 
 const statusOptions = [
   { value: '', label: '全部状态' },
   { value: 'draft', label: '草稿' },
   { value: 'published', label: '已发布' },
-  { value: 'archived', label: '已归档' },
 ]
+
+const visibilityFilterOptions: Record<LibraryScope, Array<{ value: string; label: string }>> = {
+  platform: [
+    { value: '', label: '全部可见范围' },
+    { value: 'public', label: '公开' },
+    { value: 'private', label: '仅授权使用' },
+  ],
+  organization: [
+    { value: '', label: '全部可见范围' },
+    { value: 'public', label: '组织内公开' },
+    { value: 'private', label: '关闭公开' },
+  ],
+  personal: [
+    { value: '', label: '全部可见范围' },
+    { value: 'public', label: '公开' },
+    { value: 'private', label: '仅自己可见' },
+  ],
+}
 
 const statusBadge = (status: Problem['status'], scope: LibraryScope) => {
   const info = getPublishStatusPresentation(status, scope)
@@ -92,9 +110,16 @@ export function ProblemList({ role }: ProblemListProps) {
   const workspace = libraryTargetForWorkspace(pathname)
   const directory = useResource<LibraryDirectory>('/api/problem-libraries', { sessionKey, keepPreviousData: false })
   const libraries = visibleWorkspaceLibraries(directory.data?.items || [], workspace)
+  const canBrowsePersonalPublic = libraries.some(item => item.scope === 'platform')
+  const tabItems: Array<{ value: ProblemBankTab; label: string }> = [
+    ...libraries.map(item => ({ value: item.scope as ProblemBankTab, label: libraryLabel[item.scope] })),
+    ...(canBrowsePersonalPublic ? [{ value: 'personal_public' as const, label: '个人公开' }] : []),
+  ]
   const requested = searchParams.get('library')
-  const selected = libraries.find(item => item.scope === requested) || libraries[0]
-  const library: LibraryScope = selected?.scope || workspace.scope
+  const isPersonalPublicTab = requested === 'personal_public' && canBrowsePersonalPublic
+  const selected = isPersonalPublicTab ? undefined : (libraries.find(item => item.scope === requested) || libraries[0])
+  const activeTab: ProblemBankTab = isPersonalPublicTab ? 'personal_public' : (selected?.scope || workspace.scope)
+  const library: LibraryScope = isPersonalPublicTab ? 'personal' : (selected?.scope || workspace.scope)
   const transferView = searchParams.get('view') === 'transfers'
   const inLibrary = !transferView
   const isTeacherWorkspace = role === 'teacher'
@@ -104,22 +129,23 @@ export function ProblemList({ role }: ProblemListProps) {
   const platform = searchParams.get('platform') || ''
   const judgeReadiness = searchParams.get('judgeReadiness') || ''
   const parsedKeyword = parseProblemSearchInput(keyword)
-  const status = (library !== 'platform' || role === 'admin') ? searchParams.get('status') || '' : ''
-  const visibility = (library === 'platform' && role === 'admin') ? searchParams.get('visibility') || '' : ''
+  const status = (!isPersonalPublicTab && (library !== 'platform' || role === 'admin')) ? searchParams.get('status') || '' : ''
+  const showVisibilityFilter = !isPersonalPublicTab && (library !== 'platform' || role === 'admin')
+  const visibility = showVisibilityFilter ? searchParams.get('visibility') || '' : ''
   const ownerId = library === 'organization' ? searchParams.get('ownerId') || '' : ''
   const [searchInput, setSearchInput] = useState(keyword)
   const pathPrefix = organizationId ? `/org/${organizationId}` : role === 'admin' ? '/platform-admin' : '/personal'
 
   useEffect(() => setSearchInput(keyword), [keyword])
 
-  const query = new URLSearchParams({ library, page: String(page), pageSize: String(pageSize) })
+  const query = new URLSearchParams({ library: activeTab, page: String(page), pageSize: String(pageSize) })
   if (library === 'organization' && organizationId) query.set('organizationId', organizationId)
   if (keyword) query.set('keyword', keyword)
   if (platform) query.set('platform', platform)
   if (status) query.set('status', status)
   if (visibility) query.set('visibility', visibility)
   if (ownerId) query.set('ownerId', ownerId)
-  if (role === 'admin' && judgeReadiness) query.set('judgeReadiness', judgeReadiness)
+  if (role === 'admin' && activeTab === 'platform' && judgeReadiness) query.set('judgeReadiness', judgeReadiness)
   for (const key of [...tagFilterKeys, ...difficultyFilterKeys]) {
     if (searchParams.get(key)) query.set(key, searchParams.get(key)!)
   }
@@ -127,14 +153,14 @@ export function ProblemList({ role }: ProblemListProps) {
   for (const key of ['tagProblemListId', 'tagTrainingRoundId']) {
     if (searchParams.get(key)) query.set(key, searchParams.get(key)!)
   }
-  const resource = useResource<ProblemListResponse>(selected && inLibrary ? `/api/problems?${query}` : null, {
+  const resource = useResource<ProblemListResponse>((selected || isPersonalPublicTab) && inLibrary ? `/api/problems?${query}` : null, {
     keepPreviousData: false,
     sessionKey,
     isEmpty: data => data.data.length === 0,
     dedupingInterval: 15000,
   })
   const creators = useResource<LibraryCreator[]>(
-    selected && inLibrary && isTeacherWorkspace && library === 'organization' ? '/api/problems/library/creators' : null,
+    selected && inLibrary && isTeacherWorkspace && activeTab === 'organization' ? '/api/problems/library/creators' : null,
     { sessionKey, keepPreviousData: false, isEmpty: data => data.length === 0, dedupingInterval: 30000 },
   )
   const problems = resource.data?.data || []
@@ -146,7 +172,9 @@ export function ProblemList({ role }: ProblemListProps) {
   ))
   const emptyText = keyword ? '未找到匹配题目' : '暂无题目'
   const emptyDescription = !keyword
-    ? library === 'organization' ? '暂无符合条件的组织题目。' : library === 'personal' ? '暂无符合条件的个人题目。' : '当前筛选条件下没有平台题目。'
+    ? isPersonalPublicTab
+      ? '暂无已公开的个人题目。'
+      : library === 'organization' ? '暂无符合条件的组织题目。' : library === 'personal' ? '暂无符合条件的个人题目。' : '当前筛选条件下没有平台题目。'
     : parsedKeyword?.platform && platform && parsedKeyword.platform !== platform
       ? `搜索中的来源为“${ojPlatformDisplayName(parsedKeyword.platform)}”，与当前来源筛选不一致。`
       : searchLooksLikeProblemId
@@ -159,7 +187,7 @@ export function ProblemList({ role }: ProblemListProps) {
     router.replace(`${pathname}${next.size ? `?${next}` : ''}`, { scroll: false })
   }
 
-  const switchLibrary = (nextLibrary: LibraryScope) => {
+  const switchLibrary = (nextLibrary: ProblemBankTab) => {
     navigate({
       library: nextLibrary, view: null,
       platform: null,
@@ -179,7 +207,7 @@ export function ProblemList({ role }: ProblemListProps) {
   return (
     <PageFrame>
       <PageHeader
-        title={transferView ? '复制与迁移记录' : libraryLabel[library]}
+        title={transferView ? '复制与迁移记录' : isPersonalPublicTab ? '个人公开题库' : libraryLabel[library]}
         actions={<ToolbarGroup>
           {!inLibrary
             ? <Button variant="secondary" onClick={() => navigate({ view: null, page: null })}>返回题库</Button>
@@ -190,8 +218,8 @@ export function ProblemList({ role }: ProblemListProps) {
         </ToolbarGroup>}
       />
       {transferView ? <ProblemTransferCenter key={sessionKey || 'anonymous'} /> : <>
-      {libraries.length > 1 && <Tabs label="题库范围" value={library} onChange={switchLibrary}
-        items={libraries.map(item => ({ value: item.scope, label: libraryLabel[item.scope] }))} />}
+      {tabItems.length > 1 && <Tabs label="题库范围" value={activeTab} onChange={switchLibrary}
+        items={tabItems} />}
       <Toolbar>
         <ToolbarGroup>
           {(
@@ -199,25 +227,23 @@ export function ProblemList({ role }: ProblemListProps) {
               {OJ_PLATFORMS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
             </Select>
           )}
-          {(library !== 'platform' || role === 'admin') && (
+          {!isPersonalPublicTab && (library !== 'platform' || role === 'admin') && (
             <Select className={[(styles.search), collisionStyles.u2].filter(Boolean).join(' ')} aria-label="发布状态" value={status} onChange={event => navigate({ status: event.target.value || null, page: null })}>
-              {statusOptions.map(option => option.value === 'published' && library === 'personal' ? { value: 'active', label: '已启用' } : option).map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+              {statusOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
             </Select>
           )}
-          {role === 'admin' && library === 'platform' && (
+          {showVisibilityFilter && (
             <Select className={styles.search} aria-label="可见范围" value={visibility} onChange={event => navigate({ visibility: event.target.value || null, page: null })}>
-              <option value="">全部可见范围</option>
-              <option value="public">公开题库</option>
-              <option value="private">仅授权使用</option>
+              {visibilityFilterOptions[library].map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
             </Select>
           )}
-          {library === 'organization' && creators.data && creators.data.length > 0 && (
+          {activeTab === 'organization' && creators.data && creators.data.length > 0 && (
             <Select className={[(styles.search), collisionStyles.u3].filter(Boolean).join(' ')}  aria-label="创建教师" value={ownerId} onChange={event => navigate({ ownerId: event.target.value || null, page: null })}>
               <option value="">全部创建教师</option>
               {creators.data.map(creator => <option key={creator.id} value={creator.id}>{creator.name} ({creator.count})</option>)}
             </Select>
           )}
-          {role === 'admin' && library === 'platform' && (
+          {role === 'admin' && activeTab === 'platform' && (
             <Select className={styles.search} aria-label="本地评测状态" value={judgeReadiness} onChange={event => navigate({ judgeReadiness: event.target.value || null, page: null })}>
               <option value="">全部评测状态</option>
               <option value="ready">可评测</option>
@@ -253,20 +279,20 @@ export function ProblemList({ role }: ProblemListProps) {
         emptyDescription={emptyDescription}
         rowKey={problem => problem.id}
         onRowClick={problem => router.push(`${pathPrefix}/problems/${problem.id}?returnTo=${encodeURIComponent(pathname + '?' + searchParams.toString())}`)}
-        actions={library === 'platform' ? undefined : problem => problem.permissions.canEdit
+        actions={activeTab === 'platform' || isPersonalPublicTab ? undefined : problem => problem.permissions.canEdit
           ? <Button size="sm" variant="secondary" icon={<Pencil size={15} />} onClick={() => router.push(problemManagementHref(pathPrefix, problem.id, { returnTo: pathname + '?' + searchParams.toString() }))}>编辑</Button>
           : null}
         columns={[
           {
             key: 'platform',
-            label: library === 'organization' ? '来源' : '来源平台',
+            label: activeTab === 'organization' ? '来源' : '来源平台',
             width: '140px',
-            render: (problem: Problem) => library === 'platform'
+            render: (problem: Problem) => activeTab === 'platform'
               ? ojPlatformDisplayName(problem.platform)
               : (problem.platforms || [problem.platform]).filter(Boolean).map(value => ojPlatformDisplayName(value)).join(', ') || '-',
           },
           { key: 'problemId', label: '题号', width: '130px', render: problem => <span className={styles.titleLink}>{problem.problemId}</span> },
-          ...(library === 'platform' && role !== 'admin' ? [{
+          ...((activeTab === 'platform' || isPersonalPublicTab) && role !== 'admin' ? [{
             key: 'solveStatus',
             label: '做题状态',
             width: '110px',
@@ -277,14 +303,16 @@ export function ProblemList({ role }: ProblemListProps) {
                 : null,
           }] : []),
           { key: 'title', label: '标题' },
-          ...((library !== 'platform' || role === 'admin') ? [
+          ...(!isPersonalPublicTab && (library !== 'platform' || role === 'admin') ? [
             { key: 'status', label: '发布状态', width: '110px', render: (problem: Problem) => statusBadge(problem.status, library) },
           ] : []),
-          ...((library !== 'platform' || role === 'admin' || role === 'teacher') ? [
+          ...(!isPersonalPublicTab && (library !== 'platform' || role === 'admin' || role === 'teacher') ? [
             { key: 'visibility', label: '可见范围', width: '130px', render: (problem: Problem) => visibilityBadge(problem, library) },
           ] : []),
-          ...(library === 'organization' ? [
+          ...(activeTab === 'organization' || isPersonalPublicTab ? [
             { key: 'ownerName', label: '创建人', width: '140px' },
+          ] : []),
+          ...(activeTab === 'organization' ? [
             { key: 'publishedAt', label: '发布时间', width: '150px', render: (problem: Problem) => problem.publishedAt ? new Date(problem.publishedAt).toLocaleDateString('zh-CN') : '-' },
           ] : []),
           { key: 'difficulty', label: '难度', width: '160px', render: problem => difficultyBadge(problem.difficulty) },

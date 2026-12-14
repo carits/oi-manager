@@ -620,7 +620,7 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
       setIdentityEditable(false)
       judgeSettingsRef.current?.acceptContentVersion(result.data.updatedAt)
       setEditorError('')
-      toast.success(status === 'active' ? '个人题目已启用' : status === 'published' ? '已发布保存的题目内容，未保存输入仍保留在当前页面' : libraryScope === 'personal' ? '个人题目已取消启用，当前为草稿' : '题目已撤回发布，当前为草稿')
+      toast.success(status === 'active' || status === 'published' ? '题目已发布' : '题目已撤回发布，当前为草稿')
     } catch (error) { if (contextRef.current === context) setEditorError(requestErrorMessage(error, '操作结果待确认，请核对题目状态，未保存输入已保留')) }
     finally { if (contextRef.current === context) setSaving(false) }
   }
@@ -702,7 +702,7 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
 
         <div className={unifiedStyles.managementLayout}>
           <nav className={unifiedStyles.managementNavigation} aria-label="题目管理分区">
-            {([['content', '题目内容'], ['judge', '评测规则'], ['testdata', '测试数据'], ['publish', libraryScope === 'personal' ? '检查与启用' : '检查与发布'], ['tags', '标签与难度'], ['contributions', '数据贡献']] as const).map(([section, label]) => (
+            {([['content', '题目内容'], ['judge', '评测规则'], ['testdata', '测试数据'], ['publish', '检查与发布'], ['tags', '标签与难度'], ['contributions', '数据贡献']] as const).map(([section, label]) => (
               <Button
                 key={section}
                 className={section === 'tags' ? unifiedStyles.maintenanceStart : undefined}
@@ -726,8 +726,7 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
                   editable={identityEditable}
                   disabled={saving}
                   stable={stableReady}
-                  statusLabel={libraryScope === 'personal' ? ({ active: '已启用', draft: '草稿', archived: '已停用' } as Record<string, string>)[form.status] : undefined}
-                  published={form.status === 'published'}
+                  published={form.status === 'published' || form.status === 'active'}
                   onEditing={setEditingIdentity}
                   onChange={setIdentityDraft}
                 />
@@ -887,7 +886,9 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
       <ConfirmModal isOpen={deleteAttachmentConfirm.isOpen} onClose={() => setDeleteAttachmentConfirm({ isOpen: false, attachmentId: null })}
         onConfirm={confirmDeleteAttachment} title="删除附件" message="确定要删除这个附件吗？" confirmText="删除" danger />
       <ConfirmModal isOpen={publicationConfirm} onClose={() => setPublicationConfirm(false)} onConfirm={() => { setPublicationConfirm(false); void changePublication('draft') }}
-        title={libraryScope === 'personal' ? '取消启用题目？' : '撤回发布？'} message={libraryScope === 'personal' ? '题目会回到草稿状态，不再供练习使用；历史提交与评测记录保留。' : '题目会回到草稿状态，不再对外提供；历史提交与评测记录保留。'} confirmText={libraryScope === 'personal' ? '取消启用' : '撤回发布'} />
+        title="撤回发布？"
+        message="题目会回到草稿状态，不再对外提供；历史提交与评测记录保留。"
+        confirmText="撤回发布" />
     </div>
   )
 }

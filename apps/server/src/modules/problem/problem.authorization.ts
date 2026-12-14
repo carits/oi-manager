@@ -66,8 +66,9 @@ export function canViewProblem(user: JwtPayload, problem: ProblemAccessRecord, o
   if (problem.targetPendingTransferId || problem.migratedToProblemId) return false
   if (problem.libraryScope === 'personal') {
     if (personalProblemOwner(user, problem)) return true
-    // 个人题开启链接公开且已启用练习时，允许其他个人空间登录用户凭链接查看与练习（不进入公开题库列表）。
-    return !isOrganizationContext(user) && problem.status === 'active' && problem.visibility === 'public'
+    // 个人题已发布（active）且设为公开（public）时，所有个人空间用户与具备建题权限的组织教师均可查看与使用；不进入平台官方题库。
+    if (problem.status !== 'active' || problem.visibility !== 'public') return false
+    return !isOrganizationContext(user) || requestHasOrganizationCapability(user, 'problem.create')
   }
   if (problem.libraryScope === 'platform') {
     if (isPlatformManager(accountRole(user))) return true
@@ -84,11 +85,11 @@ export function canViewProblem(user: JwtPayload, problem: ProblemAccessRecord, o
   if (problem.libraryScope !== 'school' && problem.libraryScope !== 'organization') return false
   if (!isOrganizationContext(user) || problem.organizationId !== user.organizationId) return false
   if (!requestHasOrganizationCapability(user, 'problem.create')) return false
-  // 组织私密题（private）：仅创建者本人可见，连组织管理员默认也不可见。
-  if (problem.visibility !== 'public') {
-    return problem.ownerId === user.userId
-  }
   const scope = requestOrganizationCapabilityScope(user, 'problem.manage')
+  // 组织题关闭公开（private）：创建者及有管理权限的组织管理员可见可管，其他普通教师不可见。
+  if (problem.visibility !== 'public') {
+    return scope === 'all' || problem.ownerId === user.userId
+  }
   return scope === 'all' || problem.ownerId === user.userId || problem.status === 'published'
 }
 
@@ -105,7 +106,10 @@ export function canReadMigratedStatement(user: JwtPayload, problem: ProblemAcces
 /** 与单项可见性保持同一规则，供数据库在计数和分页前限制范围。 */
 export function problemViewWhere(user: JwtPayload): Prisma.ProblemWhereInput {
   const branches: Prisma.ProblemWhereInput[] = []
-  if (!isOrganizationContext(user)) branches.push({ libraryScope: 'personal', personalOwnerUserId: user.userId, organizationId: null })
+  if (!isOrganizationContext(user)) {
+    branches.push({ libraryScope: 'personal', personalOwnerUserId: user.userId, organizationId: null })
+    branches.push({ libraryScope: 'personal', status: 'active', visibility: 'public', organizationId: null })
+  }
   if (isPlatformManager(accountRole(user))) {
     branches.push({ libraryScope: 'platform' })
   } else if (!isOrganizationContext(user)) {
@@ -122,15 +126,13 @@ export function problemViewWhere(user: JwtPayload): Prisma.ProblemWhereInput {
   }
   if (isOrganizationContext(user) && requestHasOrganizationCapability(user, 'problem.create')) {
     const scope = requestOrganizationCapabilityScope(user, 'problem.manage')
+    branches.push({ libraryScope: 'personal', status: 'active', visibility: 'public', organizationId: null })
     branches.push({
       libraryScope: 'school',
       organizationId: user.organizationId,
-      OR: [
-        { ownerId: user.userId },
-        ...(scope === 'all'
-          ? [{ visibility: 'public' }]
-          : [{ visibility: 'public', status: 'published' }]),
-      ],
+      ...(scope === 'all'
+        ? {}
+        : { OR: [{ ownerId: user.userId }, { visibility: 'public', status: 'published' }] }),
     })
   }
   // 空 OR 在组合查询中可能被 Prisma 省略；使用不可命中的主键集合闭合权限。
@@ -142,7 +144,8 @@ export function canUseProblem(user: JwtPayload, problem: ProblemAccessRecord, op
   if (problem.libraryScope === 'personal') {
     if (problem.status !== 'active') return false
     if (personalProblemOwner(user, problem)) return personalLibraryWriteEnabled()
-    return !isOrganizationContext(user) && problem.visibility === 'public'
+    return problem.visibility === 'public'
+      && (!isOrganizationContext(user) || requestHasOrganizationCapability(user, 'problem.create'))
   }
   if (problem.status !== 'published') return false
   if (problem.libraryScope === 'platform') {
@@ -152,11 +155,12 @@ export function canUseProblem(user: JwtPayload, problem: ProblemAccessRecord, op
       && requestHasOrganizationCapability(user, 'problem.create')
       && options?.hasPlatformGrant === true
   }
-  return (problem.libraryScope === 'school' || problem.libraryScope === 'organization')
-    && isOrganizationContext(user)
-    && requestHasOrganizationCapability(user, 'problem.create')
-    && problem.organizationId === user.organizationId
-    && (problem.visibility === 'public' || problem.ownerId === user.userId)
+  if (problem.libraryScope !== 'school' && problem.libraryScope !== 'organization') return false
+  if (!isOrganizationContext(user) || !requestHasOrganizationCapability(user, 'problem.create') || problem.organizationId !== user.organizationId) {
+    return false
+  }
+  const scope = requestOrganizationCapabilityScope(user, 'problem.manage')
+  return problem.visibility === 'public' || problem.ownerId === user.userId || scope === 'all'
 }
 
 export function canModifyProblem(user: JwtPayload, problem: ProblemAccessRecord): boolean {
@@ -170,12 +174,10 @@ export function canModifyProblem(user: JwtPayload, problem: ProblemAccessRecord)
   if (!isOrganizationContext(user)) return false
   if (problem.organizationId !== user.organizationId) return false
   const scope = requestOrganizationCapabilityScope(user, 'problem.manage')
-  // 题目创建者必须能够继续维护自己创建的题目。组织私密题仅创建者本人可维护；
-  // 组织内公开题允许组织管理员（problem.manage=all）协同维护。
+  // 可见范围不改变编辑权限：组织管理员通过 problem.manage=all 管理组织内全部题目，
+  // 教师仅管理本人创建的题目。
   const ownsProblem = problem.ownerId === user.userId
-  const canOwnerEdit = ownsProblem && (scope === 'own' || requestHasOrganizationCapability(user, 'problem.create'))
-  if (problem.visibility !== 'public') return canOwnerEdit
-  return scope === 'all' || canOwnerEdit
+  return scope === 'all' || (ownsProblem && (scope === 'own' || requestHasOrganizationCapability(user, 'problem.create')))
 }
 
 export function problemPermissions(user: JwtPayload, problem: ProblemAccessRecord, options?: ProblemAccessOptions) {
