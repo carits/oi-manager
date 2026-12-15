@@ -51,10 +51,10 @@ export const deleteJudgeProgramDraft = (problemId: string, draftId: string) =>
     {},
   )
 
-export const listJudgePrograms = (problemId: string, page = 1, programId?: string) =>
+export const listJudgePrograms = (problemId: string, page = 1, programId?: number | string) =>
   apiClient.queryContract(
     ProblemContracts.listJudgePrograms,
-    `${problemPath(problemId)}/judge-programs?page=${page}${programId ? `&programId=${encodeURIComponent(programId)}` : ''}`,
+    `${problemPath(problemId)}/judge-programs?page=${page}${programId !== undefined ? `&programId=${encodeURIComponent(String(programId))}` : ''}`,
   )
 
 export const listJudgeProgramAuditLogs = (problemId: string) =>

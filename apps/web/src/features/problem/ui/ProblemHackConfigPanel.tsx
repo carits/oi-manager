@@ -60,7 +60,10 @@ export function ProblemHackConfigPanel({ problemId, judgeMode, problemType, acti
     if (!active || saveLock.current) return
     let live = true
     setLoading(true)
-    Promise.all([getProblemHackConfig(problemId), activeProgramChoices((page, id) => listJudgePrograms(problemId, page, id))]).then(([current, catalog]) => {
+    Promise.all([
+      getProblemHackConfig(problemId),
+      activeProgramChoices((page, id) => listJudgePrograms(problemId, page, id === undefined ? undefined : String(id))),
+    ]).then(([current, catalog]) => {
       if (!live) return
       const replacing = !configRef.current || fingerprint(configRef.current) === baseline.current
       if (replacing) { setConfig(current); baseline.current = fingerprint(current); saved.current = current; setChanging(null) }
