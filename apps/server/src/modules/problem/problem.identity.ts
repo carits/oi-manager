@@ -25,9 +25,9 @@ export function normalizePrimaryProblemIdentity(platformInput: unknown, numberIn
 
 export function normalizeProblemOjBindings(input: unknown) {
   if (input === undefined) return undefined
-  if (!Array.isArray(input) || input.length > 3) throw new ProblemIdentityError(400, 'INVALID_OJ_BINDINGS', '附加来源必须是数组，最多 3 项')
+  if (!Array.isArray(input) || input.length > 3) throw new ProblemIdentityError(400, 'INVALID_OJ_BINDINGS', '关联来源必须是数组，最多 3 项')
   return input.map(item => {
-    if (!item || typeof item !== 'object') throw new ProblemIdentityError(400, 'INVALID_OJ_BINDINGS', '附加来源格式无效')
+    if (!item || typeof item !== 'object') throw new ProblemIdentityError(400, 'INVALID_OJ_BINDINGS', '关联来源格式无效')
     const identity = normalizePrimaryProblemIdentity(item.platform, item.problemId)
     if (item.url !== undefined && typeof item.url !== 'string') throw new ProblemIdentityError(400, 'INVALID_OJ_BINDINGS', '来源链接必须是字符串')
     return { ...identity, ...(item.url !== undefined ? { url: item.url as string } : {}) }
@@ -129,4 +129,53 @@ export async function canChangePrimaryIdentity(client: Prisma.TransactionClient,
     client.submission.count({ where: { problemInternalId: String(problem.id) } }),
   ])
   return Boolean(references) && submissions === 0 && Object.values(references!._count).every(count => count === 0)
+}
+
+type Binding = NonNullable<ReturnType<typeof normalizeProblemOjBindings>>[number]
+
+/** 仅校验新加入的来源。未改动的旧记录即使已下架也不应阻断题面保存。 */
+export async function validateRelatedSources(
+  client: Prisma.TransactionClient, user: JwtPayload, primary: PrimaryProblemIdentity,
+  bindings: Binding[] | undefined, existing?: PrimaryProblemIdentity & { id: number; ojBindings: string | null },
+) {
+  const keyOf = (item: PrimaryProblemIdentity) => primaryIdentityKey({
+    platform: normalizeOjPlatformKey(item.platform) ?? item.platform, problemId: item.problemId.trim(),
+  })
+  const primaryKey = keyOf(primary)
+  const changedPrimary = existing && primaryKey !== keyOf(existing)
+  if (!bindings && !changedPrimary) return
+  let old: Binding[] = []
+  if (existing?.ojBindings) {
+    try {
+      old = normalizeProblemOjBindings(JSON.parse(existing.ojBindings)) ?? []
+    } catch {
+      if (changedPrimary && !bindings) throw new ProblemIdentityError(409, 'INVALID_OJ_BINDINGS', '历史关联来源无法读取，请先核对来源')
+    }
+  }
+  const previous = [...old]
+  const pending: Binding[] = []
+  for (const binding of bindings ?? old) {
+    const key = keyOf(binding)
+    const index = previous.findIndex(item => keyOf(item) === key && item.url === binding.url)
+    const unchanged = index >= 0
+    if (key === primaryKey && (changedPrimary || !unchanged)) {
+      throw new ProblemIdentityError(400, 'INVALID_OJ_BINDINGS', '不能关联当前题目的主来源')
+    }
+    if (unchanged) previous.splice(index, 1)
+    else {
+      if ((bindings ?? old).filter(item => keyOf(item) === key).length > 1) {
+        throw new ProblemIdentityError(400, 'INVALID_OJ_BINDINGS', '该来源已添加')
+      }
+      pending.push(binding)
+    }
+  }
+  if (!pending.length) return
+  const matches = await findPrimaryProblemIdentities(user, pending, client)
+  for (const item of pending) {
+    const match = matches.get(primaryIdentityKey(item))
+    if (match?.kind === 'identity_conflict') throw new ProblemIdentityError(409, 'PROBLEM_IDENTITY_CONFLICT', '对应题目不唯一，请核对关联来源')
+    if (match?.kind !== 'found' || !match.usable || match.problem.id === existing?.id) {
+      throw new ProblemIdentityError(400, 'INVALID_OJ_BINDINGS', '未找到可用的关联题目，请检查平台和题号')
+    }
+  }
 }

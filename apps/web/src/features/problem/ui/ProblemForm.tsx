@@ -6,7 +6,7 @@ import { createClientUUID } from '@/lib/uuid'
 
 import { ArrowLeft } from 'lucide-react'
 import { useAuth } from '@/features/auth'
-import { normalizeOjPlatformKey, ojPlatformDisplayName } from '@/lib/oj-platforms'
+import { isFetchablePlatform, normalizeOjPlatformKey, ojPlatformDisplayName } from '@/lib/oj-platforms'
 import { saveBlobDownload } from '@/lib/download'
 import { ProblemPrimaryIdentity, type ProblemPrimaryIdentityValue } from './ProblemPrimaryIdentity'
 import { readEditorBindings } from '../model/problemEditorBindings'
@@ -16,7 +16,7 @@ import { useCallback, useState, useEffect, useRef } from 'react'
 import collisionStyles from './ProblemForm.collision.module.css'
 import unifiedStyles from './ProblemForm.unified.module.css'
 import { Button } from '@/components/ui/Button'
-import { Input } from '@/components/ui/FormControls'
+import { Input, Select } from '@/components/ui/FormControls'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useToast } from '@/components/ui/Toast'
@@ -219,6 +219,7 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
   }, [currentFingerprint, loading, loadError, mode, problemId])
 
   const [fetchingFromOj, setFetchingFromOj] = useState(false)
+  const [importSource, setImportSource] = useState<OjBinding | null>(null)
   const [remoteAttachments, setRemoteAttachments] = useState<OjAttachment[]>([])
   const [downloadingAttachment, setDownloadingAttachment] = useState<string | null>(null)
 
@@ -428,21 +429,9 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
     }
   }
 
-  const addOjBinding = () => {
-    if (!bindingsError) setOjBindings(current => current.length < 3 ? [...current, { platform: '', problemId: '' }] : current)
-  }
-  const removeOjBinding = (index: number) => {
-    if (!bindingsError) setOjBindings(current => current.filter((_, i) => i !== index))
-  }
-  const updateOjBinding = (index: number, field: 'platform' | 'problemId', value: string) => {
-    if (!bindingsError) setOjBindings(current => current.map((binding, i) => i === index ? { ...binding, [field]: value } : binding))
-  }
-
-  // Explicit management import remains separate from local problem-number lookup.
-  const handleFetchFromOj = async (index: number) => {
-    if (bindingsError) return
-    const binding = ojBindings[index]
-    if (!binding?.platform || !binding.problemId.trim()) { toast.warning('请先选择平台并输入题号'); return }
+  const importChoices = [primaryIdentity, ...ojBindings].filter(item => isFetchablePlatform(item.platform) && item.problemId)
+  const handleFetchFromOj = async (binding: OjBinding) => {
+    setImportSource(null)
     const context = editorContext
     try {
       setFetchingFromOj(true)
@@ -559,7 +548,7 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
       const data = buildProblemPayload()
       if (mode === 'create' || !problemId) throw new Error('草稿尚未创建完成')
       if (!bindingsError && ojBindings.some(binding => Boolean(binding.platform) !== Boolean(binding.problemId.trim()))) {
-        throw new Error('附加来源必须同时填写平台和题号')
+        throw new Error('关联来源必须同时填写平台和题号')
       }
       const savedFingerprint = JSON.stringify(data)
       const result = await persistEditorDraft(data)
@@ -734,6 +723,16 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
                 <section className={unifiedStyles.metaSection} aria-label="题目基本信息">
                   <div className={unifiedStyles.metaSectionHeader}>
                     <h3 className={unifiedStyles.metaSectionTitle}>题目基本信息</h3>
+                    {importChoices.length > 0 && (
+                      <Select aria-label="从来源导入内容" className={unifiedStyles.compactSelect} value=""
+                        disabled={fetchingFromOj || saving}
+                        onChange={event => { if (event.target.value) setImportSource(importChoices[Number(event.target.value)]) }}>
+                        <option value="">{fetchingFromOj ? '导入中…' : '从来源导入内容'}</option>
+                        {importChoices.map((item, i) => (
+                          <option key={i} value={i}>{ojPlatformDisplayName(item.platform)} {item.problemId}</option>
+                        ))}
+                      </Select>
+                    )}
                   </div>
                   <div className={unifiedStyles.fieldGroup}>
                     <label htmlFor="problem-title-input" className={unifiedStyles.fieldLabel}>题目标题 *</label>
@@ -757,12 +756,11 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
                   onVisibilityChanged={handleVisibilityChanged}
                   bindings={ojBindings}
                   bindingsError={bindingsError}
-                  fetching={fetchingFromOj}
+                  primary={editingIdentity ? identityDraft : primaryIdentity}
+                  pathPrefix={pathPrefix}
                   onStatusChange={value => handleChange('status', value)}
-                  onBindingChange={updateOjBinding}
-                  onFetch={index => void handleFetchFromOj(index)}
-                  onRemove={removeOjBinding}
-                  onAdd={addOjBinding}
+                  onRemove={index => setOjBindings(current => current.filter((_, i) => i !== index))}
+                  onAdd={binding => setOjBindings(current => current.length < 3 ? [...current, binding] : current)}
                 />
               </div>
 
@@ -883,6 +881,11 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
           </div>
         </div>
       </div>
+      <ConfirmModal isOpen={Boolean(importSource)} onClose={() => setImportSource(null)}
+        onConfirm={() => { if (importSource) void handleFetchFromOj(importSource) }}
+        title="从来源导入内容？"
+        message={`将从 ${ojPlatformDisplayName(importSource?.platform)} ${importSource?.problemId ?? ''} 导入内容，可能覆盖标题、时间和内存限制，并补充题面及附件。确认继续？`}
+        confirmText="确认导入" />
       <ConfirmModal isOpen={deleteAttachmentConfirm.isOpen} onClose={() => setDeleteAttachmentConfirm({ isOpen: false, attachmentId: null })}
         onConfirm={confirmDeleteAttachment} title="删除附件" message="确定要删除这个附件吗？" confirmText="删除" danger />
       <ConfirmModal isOpen={publicationConfirm} onClose={() => setPublicationConfirm(false)} onConfirm={() => { setPublicationConfirm(false); void changePublication('draft') }}

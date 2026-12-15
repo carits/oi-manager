@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { problemSourceFilter, problemSourcePlatforms } from '../src/modules/problem/problem.sources'
+import { exactSourceBindings, problemSourceFilter, problemSourcePlatforms } from '../src/modules/problem/problem.sources'
 
 const sources = (bindings: unknown, platform = 'carits') => ({ platform, ojBindings: JSON.stringify(bindings) })
 
@@ -58,5 +58,22 @@ describe('来源筛选在数据库分页和总数统计前应用', () => {
     expect(filter.OR[1].id.in).toHaveLength(257)
     expect(filter.OR[1].id.in.at(-1)).toBe(300)
     expect(findMany.mock.calls[1][0].where.AND[1].id).toEqual({ gt: 256 })
+  })
+})
+
+describe('关联题号精确检索', () => {
+  const raw = JSON.stringify([
+    { platform: 'USACO', problemId: '856' },
+    { platform: 'luogu', problemId: 'P1001', url: 'https://example.test/9999' },
+  ])
+  it('平台和题号必须成对命中，大小写不影响检索', () => {
+    expect(exactSourceBindings(raw, 'luogu', 'p1001')).toEqual([{ platform: 'luogu', problemId: 'P1001' }])
+    expect(exactSourceBindings(raw, 'usaco', 'P1001')).toEqual([])
+    expect(exactSourceBindings(raw, null, '856')).toEqual([{ platform: 'usaco', problemId: '856' }])
+  })
+  it('不将部分题号、链接、损坏记录作为匹配结果', () => {
+    expect(exactSourceBindings(raw, null, '100')).toEqual([])
+    expect(exactSourceBindings(raw, null, '9999')).toEqual([])
+    expect(exactSourceBindings('{broken', null, '856')).toEqual([])
   })
 })

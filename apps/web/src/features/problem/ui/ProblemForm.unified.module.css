@@ -268,6 +268,19 @@
   gap: var(--space-2);
 }
 
+.sourceRecord {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.sourceTitle {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
 .bindingList {
   display: grid;
   gap: var(--space-2);
@@ -275,7 +288,7 @@
 
 .bindingRow {
   display: grid;
-  grid-template-columns: minmax(140px, 180px) minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 160px) minmax(0, 220px) auto auto;
   gap: var(--space-2);
   align-items: center;
 }

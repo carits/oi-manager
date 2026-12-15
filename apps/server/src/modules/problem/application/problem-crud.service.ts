@@ -8,8 +8,8 @@ import { normalizeOjPlatformKey, parseProblemSearchInput } from '@oi-manager/sha
 import { publicDifficulty, difficultyFilter, assertNoDirectDifficultyMutation } from '../problem-difficulty-policy'
 import { buildProblemTagFilter, ProblemTagFilterError } from '../problem-tag-filter'
 import { buildLearningTagFilterWhere, ContextualLearningTagError } from '../contextual-learning-tags.access'
-import { problemSourcePlatforms, problemSourceFilter } from '../problem.sources'
-import { ProblemIdentityError, normalizePrimaryProblemIdentity, normalizeProblemOjBindings, assertPrimaryIdentityAvailable, canChangePrimaryIdentity } from '../problem.identity'
+import { exactSourceBindings, problemSourcePlatforms, problemSourceFilter } from '../problem.sources'
+import { validateRelatedSources, findPrimaryProblemIdentities, primaryIdentityKey, normalizePrimaryProblemIdentity, normalizeProblemOjBindings, assertPrimaryIdentityAvailable, canChangePrimaryIdentity } from '../problem.identity'
 import crypto from 'crypto'
 import type { JwtPayload } from '@oi-manager/shared'
 import { prisma } from '../../../prisma'
@@ -165,6 +165,27 @@ async function loadProblemSolveStatuses(
   return statuses
 }
 
+async function matchingRelatedIds(user: JwtPayload, scope: Prisma.ProblemWhereInput, platform: string | null, number: string) {
+  const ids: number[] = []
+  let afterId = 0
+  for (;;) {
+    const rows = await prisma.problem.findMany({
+      where: { AND: [scope, { id: { gt: afterId }, ojBindings: { contains: number, mode: 'insensitive' } }] },
+      select: { id: true, ojBindings: true }, orderBy: { id: 'asc' }, take: 256,
+    })
+    const candidates = rows.map(row => ({ id: row.id, bindings: exactSourceBindings(row.ojBindings, platform, number) }))
+    const matches = await findPrimaryProblemIdentities(user, candidates.flatMap(row => row.bindings))
+    for (const row of candidates) {
+      if (row.bindings.some(binding => {
+        const match = matches.get(primaryIdentityKey(binding))
+        return match?.kind === 'found' && match.usable && match.problem.id !== row.id
+      })) ids.push(row.id)
+    }
+    if (rows.length < 256) return ids
+    afterId = rows[rows.length - 1].id
+  }
+}
+
 export async function listProblems(input: {
   user: JwtPayload
   query: Record<string, unknown>
@@ -297,27 +318,10 @@ export async function listProblems(input: {
       where.AND = [...(where.AND || []), healthyProjection]
     }
   }
-  if (search) {
-    const exactCondition = {
-      problemId: { equals: search.problemId, mode: 'insensitive' as const },
-    }
-    const exactWhere = { ...where, AND: [...(where.AND || []), exactCondition] }
-    const exactCount = await prisma.problem.count({ where: exactWhere })
-    where.AND = [
-      ...(where.AND || []),
-      exactCount > 0
-        ? exactCondition
-        : {
-            OR: [
-              { problemId: { contains: search.problemId, mode: 'insensitive' as const } },
-              { title: { contains: search.problemId, mode: 'insensitive' as const } },
-            ],
-          },
-    ]
-  }
-  const [problems, total] = await Promise.all([
+  const { skip, pageSize } = input.pagination
+  const readPage = (filter: Prisma.ProblemWhereInput, offset: number, limit: number) =>
     prisma.problem.findMany({
-      where,
+      where: filter,
       include: {
         Owner: { select: { username: true } },
         DataStatusProjections: {
@@ -328,11 +332,41 @@ export async function listProblems(input: {
       // 题库按对用户可见的题号排序，避免导入时间把小题号挤到后面。
       // problemId 是题库题号；id 只作为同题号时的稳定兜底。
       orderBy: [{ problemId: 'asc' }, { id: 'asc' }],
-      skip: input.pagination.skip,
-      take: input.pagination.pageSize,
-    }),
-    prisma.problem.count({ where }),
-  ])
+      skip: offset,
+      take: limit,
+    })
+
+  const searchPage = async () => {
+    if (search) {
+      const primary = {
+        ...(sourcePlatform ? { platform: sourcePlatform } : {}),
+        problemId: { equals: search.problemId, mode: 'insensitive' as const },
+      }
+      const exactWhere = { AND: [where, primary] }
+      const [primaryCount, relatedIds] = await Promise.all([
+        prisma.problem.count({ where: exactWhere }),
+        matchingRelatedIds(input.user, { AND: [where, { NOT: primary }] }, sourcePlatform, search.problemId),
+      ])
+      // 主来源优先。跨越两组的页面只补齐剩余条数，两个查询沿用相同权限范围。
+      if (primaryCount || relatedIds.length) {
+        const rows = skip < primaryCount ? await readPage(exactWhere, skip, pageSize) : []
+        if (rows.length < pageSize && relatedIds.length) {
+          rows.push(...await readPage({ AND: [where, { id: { in: relatedIds } }] },
+            Math.max(0, skip - primaryCount), pageSize - rows.length))
+        }
+        return { problems: rows, total: primaryCount + relatedIds.length }
+      }
+      where.AND = [...(where.AND || []), {
+        OR: [
+          { ...(sourcePlatform ? { platform: sourcePlatform } : {}), problemId: { contains: search.problemId, mode: 'insensitive' } },
+          { title: { contains: search.problemId, mode: 'insensitive' } },
+        ],
+      }]
+    }
+    const [problems, total] = await Promise.all([readPage(where, skip, pageSize), prisma.problem.count({ where })])
+    return { problems, total }
+  }
+  const { problems, total } = await searchPage()
   const solveStatuses = library !== 'school'
     ? await loadProblemSolveStatuses(input.user, problems)
     : new Map<number, ProblemSolveStatus>()
@@ -446,6 +480,7 @@ export async function createProblem(user: JwtPayload, body: any) {
       const identity = requestedIdentity ?? normalizePrimaryProblemIdentity('carits', await generateCaritsProblemId(tx))
       const { platform, problemId } = identity
       await assertPrimaryIdentityAvailable(tx, libraryKey, identity)
+      await validateRelatedSources(tx, user, identity, ojBindings)
       const duplicate = await tx.problem.findUnique({
         where: { libraryKey_platform_problemId: { libraryKey, platform, problemId } },
         select: { id: true },
@@ -788,6 +823,7 @@ export async function updateProblem(user: JwtPayload, problemId: string, body: a
           throw error
         }
       }
+      await validateRelatedSources(tx, user, identity ?? existing, bindings, existing)
       const changedIdentity = identity && (identity.platform !== existing.platform || identity.problemId !== existing.problemId)
       if (changedIdentity) {
         if (existing.platform === 'carits' || identity.platform === 'carits') {

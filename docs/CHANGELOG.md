@@ -5,6 +5,11 @@ last_verified: 2026-11-17
 source_of_truth: Git history, deployment records and release evidence
 ---
 
+## 2026-12-15 — 题目关联来源
+
+- 编辑题目时可先查询已收录的可用题目，核对标题再关联。保存时重新校验，历史未改记录保留。外部内容导入移至基本信息并要求确认。
+- 题库列表支持按有效关联题号精确检索，主来源优先，选题与提交仍按主身份解析。
+
 ## 2026-12-05 — 数据生成任务断连与部分回执修复
 
 - Judge 断连时，数据生成任务会按原会话和 fencing token 重新排队，并在同一事务释放执行 Reader，避免后续任务被旧 Reader 卡住。

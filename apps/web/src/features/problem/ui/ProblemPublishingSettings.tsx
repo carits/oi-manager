@@ -1,10 +1,9 @@
 'use client'
 
 import type { ProblemVisibility } from '@oi-manager/contracts'
-import { Button } from '@/components/ui/Button'
-import { Input, Select } from '@/components/ui/FormControls'
+import { Select } from '@/components/ui/FormControls'
 import { StatusBadge } from '@/components/ui/StatusBadge'
-import { OJ_PLATFORMS_NO_ALL as OJ_PLATFORMS } from '@/lib/oj-platforms'
+import { ProblemRelatedSources } from './ProblemRelatedSources'
 import { libraryLabel, type LibraryScope } from '../model/problemLibraries'
 import { getPublishStatusPresentation } from '../model/problemVisibilityPresentation'
 import { ProblemVisibilityControl } from './ProblemVisibilityControl'
@@ -23,12 +22,11 @@ type Props = {
   onVisibilityChanged?: (result: { visibility: ProblemVisibility; updatedAt: string }) => void
   bindings: ProblemOjBinding[]
   bindingsError?: string
-  fetching: boolean
+  primary?: ProblemOjBinding
+  pathPrefix?: string
   onStatusChange: (value: string) => void
-  onBindingChange: (index: number, field: 'platform' | 'problemId', value: string) => void
-  onFetch: (index: number) => void
   onRemove: (index: number) => void
-  onAdd: () => void
+  onAdd: (binding: ProblemOjBinding) => void
 }
 
 export function ProblemPublishingSettings({
@@ -42,10 +40,9 @@ export function ProblemPublishingSettings({
   onVisibilityChanged,
   bindings,
   bindingsError,
-  fetching,
+  primary,
+  pathPrefix,
   onStatusChange,
-  onBindingChange,
-  onFetch,
   onRemove,
   onAdd,
 }: Props) {
@@ -98,61 +95,8 @@ export function ProblemPublishingSettings({
       </div>
 
       <div className={styles.publishingDivider}>
-        <div className={styles.metaSectionHeader}>
-          <span className={styles.fieldLabel}>附加来源</span>
-          {!bindingsError && bindings.length < 3 && (
-            <Button variant="outline" size="sm" type="button" onClick={onAdd}>
-              + 添加来源
-            </Button>
-          )}
-        </div>
-        <p className={styles.fieldHint}>最多 3 项，仅作来源记录，不参与题号检索。</p>
-
-        {bindingsError ? (
-          <p role="alert" className={styles.fieldError}>{bindingsError}</p>
-        ) : bindings.length > 0 ? (
-          <div className={styles.bindingList}>
-            {bindings.map((binding, index) => (
-              <div key={index} className={styles.bindingRow}>
-                <Select
-                  aria-label={`附加来源 ${index + 1} OJ 平台`}
-                  value={binding.platform}
-                  onChange={(event) => onBindingChange(index, 'platform', event.target.value)}
-                >
-                  <option value="">选择平台</option>
-                  {OJ_PLATFORMS.map((platform) => (
-                    <option key={platform.value} value={platform.value}>{platform.label}</option>
-                  ))}
-                </Select>
-                <Input
-                  type="text"
-                  aria-label={`附加来源 ${index + 1} 题号`}
-                  value={binding.problemId}
-                  onChange={(event) => onBindingChange(index, 'problemId', event.target.value)}
-                  placeholder="题号"
-                />
-                <Button
-                  variant="outline"
-                  type="button"
-                  onClick={() => onFetch(index)}
-                  disabled={fetching || !binding.platform || !binding.problemId.trim()}
-                  size="sm"
-                >
-                  {fetching ? '拉取中…' : '拉取'}
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  type="button"
-                  onClick={() => onRemove(index)}
-                  className={styles.dangerGhostButton}
-                >
-                  删除
-                </Button>
-              </div>
-            ))}
-          </div>
-        ) : null}
+        <ProblemRelatedSources primary={primary} currentId={problemId} pathPrefix={pathPrefix}
+          bindings={bindings} bindingsError={bindingsError} onAdd={onAdd} onRemove={onRemove} />
       </div>
     </section>
   )

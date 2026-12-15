@@ -132,14 +132,15 @@ describe('题目编辑模块子组件 UI/UX 契约', () => {
         visibility="public"
         canManageVisibility
         bindings={[]}
-        fetching={false}
         onStatusChange={vi.fn()}
-        onBindingChange={vi.fn()}
-        onFetch={vi.fn()}
         onRemove={vi.fn()}
         onAdd={vi.fn()}
       />,
     )
+    expect(platformHtml).toContain('关联来源')
+    expect(platformHtml).toContain('添加来源')
+    expect(platformHtml).not.toContain('拉取')
+    expect(platformHtml).not.toContain('不参与题号检索')
     expect(platformHtml).toContain('平台题库')
     expect(platformHtml).toContain('公开')
     expect(platformHtml).toContain('私有')
@@ -156,10 +157,7 @@ describe('题目编辑模块子组件 UI/UX 契约', () => {
         visibility="private"
         canManageVisibility
         bindings={[]}
-        fetching={false}
         onStatusChange={vi.fn()}
-        onBindingChange={vi.fn()}
-        onFetch={vi.fn()}
         onRemove={vi.fn()}
         onAdd={vi.fn()}
       />,
@@ -182,10 +180,7 @@ describe('题目编辑模块子组件 UI/UX 契约', () => {
         visibility="private"
         canManageVisibility={false}
         bindings={[]}
-        fetching={false}
         onStatusChange={vi.fn()}
-        onBindingChange={vi.fn()}
-        onFetch={vi.fn()}
         onRemove={vi.fn()}
         onAdd={vi.fn()}
       />,
@@ -202,10 +197,7 @@ describe('题目编辑模块子组件 UI/UX 契约', () => {
         visibility="public"
         canManageVisibility
         bindings={[]}
-        fetching={false}
         onStatusChange={vi.fn()}
-        onBindingChange={vi.fn()}
-        onFetch={vi.fn()}
         onRemove={vi.fn()}
         onAdd={vi.fn()}
       />,

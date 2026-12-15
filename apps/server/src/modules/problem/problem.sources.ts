@@ -47,3 +47,22 @@ export async function problemSourceFilter(
     ? { OR: [{ platform }, { id: { in: matchingIds } }] }
     : { platform }
 }
+
+/** 平台和题号必须来自同一项，不能把链接或另一项的题号当作命中。 */
+export function exactSourceBindings(raw: string | null, platform: string | null, number: string) {
+  const result: { platform: string; problemId: string }[] = []
+  if (!raw) return result
+  try {
+    const values: unknown = JSON.parse(raw)
+    if (!Array.isArray(values) || values.length > 3) return result
+    for (const value of values) {
+      if (typeof value?.platform !== 'string' || typeof value.problemId !== 'string') continue
+      const key = normalizeOjPlatformKey(value.platform)
+      const problemId = value.problemId.trim()
+      if (key && (!platform || key === platform) && problemId && problemId.toLowerCase() === number.toLowerCase()) {
+        result.push({ platform: key, problemId })
+      }
+    }
+  } catch { /* 无法读取的旧记录不参与关联检索。 */ }
+  return result
+}
