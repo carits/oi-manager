@@ -3,52 +3,75 @@
 import { useEffect, useRef, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import Link from 'next/link'
-import { Input, Select } from '@/components/ui/FormControls'
+import { Switch, Select } from '@/components/ui/FormControls'
+import { StatusBadge } from '@/components/ui/StatusBadge'
 import { Button } from '@/components/ui/Button'
 import { useUnsavedChanges } from '@/components/navigation/UnsavedChangesProvider'
 import styles from './ProblemHackConfigPanel.module.css'
 import { getProblemHackConfig, saveProblemHackConfig } from '../api/problemHackConfigApi'
 import { listJudgePrograms } from '../api/judgeProgramApi'
+import { activeProgramChoices, onlyUnboundChoice, type ProgramChoice } from '../model/hackProgramChoices'
 import { problemManagementHref } from '../model/problemManagementRouting'
-import type { ProblemHackConfig } from '@oi-manager/contracts'
+import type { ProblemContributionReadiness, ProblemHackConfig } from '@oi-manager/contracts'
 
-type VersionChoice = { id: string; kind: string; label: string }
+type AssetStatus = 'none' | 'draft' | 'verifying' | 'failed' | 'ready' | 'active'
+
+const ASSET_LABEL: Record<AssetStatus, string> = {
+  none: '未配置',
+  draft: '草稿',
+  verifying: '验证中',
+  failed: '验证失败',
+  ready: '待启用',
+  active: '已启用',
+}
+
+type Props = {
+  problemId: string
+  judgeMode: 'acm' | 'oi'
+  problemType: string
+  active?: boolean
+  readiness?: ProblemContributionReadiness | null
+  refreshKey?: number
+  onSaved?: () => void
+}
+
 const fingerprint = (config: ProblemHackConfig) => JSON.stringify({ enabled: config.enabled, standardProgramVersionId: config.standardProgramVersionId || null, validatorProgramVersionId: config.validatorProgramVersionId || null, classifierProgramVersionId: config.classifierProgramVersionId || null })
 
-export function ProblemHackConfigPanel({ problemId, judgeMode, problemType, active = true }: { problemId: string; judgeMode: 'acm' | 'oi'; problemType: string; active?: boolean }) {
+export function ProblemHackConfigPanel({ problemId, judgeMode, problemType, active = true, readiness, refreshKey, onSaved }: Props) {
   const pathname = usePathname()
   const [config, setConfig] = useState<ProblemHackConfig | null>(null)
   const configRef = useRef(config)
   configRef.current = config
   const baseline = useRef('')
-  const [versions, setVersions] = useState<VersionChoice[]>([])
+  const [versions, setVersions] = useState<ProgramChoice[]>([])
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [revision, setRevision] = useState(0)
-  const initialized = useRef(false)
+  const saved = useRef<ProblemHackConfig | null>(null)
+  const [changing, setChanging] = useState<string | null>(null)
   const saveLock = useRef(false)
   const [pendingSnapshot, setPendingSnapshot] = useState<ProblemHackConfig | null>(null)
   const dirty = Boolean(config && fingerprint(config) !== baseline.current)
   useUnsavedChanges(`problem-hack-config:${problemId}`, dirty || Boolean(pendingSnapshot), config ? fingerprint(config) : '')
 
   useEffect(() => {
-    if (!active) return
+    if (!active || saveLock.current) return
     let live = true
     setLoading(true)
-    Promise.all([getProblemHackConfig(problemId), listJudgePrograms(problemId)]).then(([current, catalog]) => {
+    Promise.all([getProblemHackConfig(problemId), activeProgramChoices((page, id) => listJudgePrograms(problemId, page, id))]).then(([current, catalog]) => {
       if (!live) return
-      const replacing = !initialized.current
-      if (replacing) { setConfig(current); baseline.current = fingerprint(current); initialized.current = true }
-      setVersions(catalog.flatMap(program => program.versions.filter(version => String(version.id) === program.currentVersionId && version.lifecycleStatus === 'active').map(version => ({ id: String(version.id), kind: program.kind, label: `${program.name} · 第 ${version.versionNumber} 版` }))))
-      setError(!replacing && configRef.current && current.revision !== configRef.current.revision ? '反例设置已发生变化，当前输入保留；请核对后重新读取再应用。' : '')
-    }).catch(() => { if (live) setError('反例设置或程序版本读取失败，不能应用。请重试。') }).finally(() => { if (live) setLoading(false) })
+      const replacing = !configRef.current || fingerprint(configRef.current) === baseline.current
+      if (replacing) { setConfig(current); baseline.current = fingerprint(current); saved.current = current; setChanging(null) }
+      setVersions(catalog)
+      setError(!replacing && configRef.current && current.revision !== configRef.current.revision ? 'Hack 设置已被修改。已保留你的输入，请核对后重新读取。' : '')
+    }).catch(() => { if (live) setError('无法读取 Hack 设置或程序列表，请重试。') }).finally(() => { if (live) setLoading(false) })
     return () => { live = false }
-  }, [problemId, active, revision, judgeMode])
+  }, [problemId, active, revision, judgeMode, refreshKey])
 
   const save = async () => {
-    if (!config || error || saving || saveLock.current || pendingSnapshot) return
+    if (!config || error || loading || saving || saveLock.current || pendingSnapshot) return
     const snapshot = { ...config }
     saveLock.current = true; setSaving(true)
     setMessage('')
@@ -65,14 +88,18 @@ export function ProblemHackConfigPanel({ problemId, judgeMode, problemType, acti
       if (!result.ok) {
         const rejected = result.error.kind === 'http' && result.error.status >= 400 && result.error.status < 500
         if (!rejected) setPendingSnapshot(snapshot)
-        setMessage(rejected ? result.error.userMessage || '应用未生效，修改已保留' : '应用结果待确认，修改已保留；请读取原设置，不要重复应用')
+        if (result.error.kind === 'http' && result.error.status === 409) setError('设置存在冲突，请核对后重新读取。')
+        setMessage(rejected ? result.error.userMessage || '保存失败，修改已保留' : '保存结果待确认，请核对后再操作。')
         return
       }
-      baseline.current = fingerprint(snapshot)
+      saved.current = result.data
+      baseline.current = fingerprint(result.data)
       if (configRef.current && fingerprint(configRef.current) === fingerprint(snapshot)) setConfig(result.data)
       else setConfig(current => current && { ...current, revision: result.data.revision })
-      setMessage(snapshot.enabled ? '反例贡献设置已启用' : '反例贡献设置已保存')
-    } catch { setPendingSnapshot(snapshot); setMessage('应用结果待确认，修改已保留；请核对当前反例设置') }
+      setMessage('Hack 设置已保存')
+      setChanging(null)
+      onSaved?.()
+    } catch { setPendingSnapshot(snapshot); setMessage('保存结果待确认，请核对后再操作。') }
     finally { saveLock.current = false; setSaving(false) }
   }
   const readOriginal = async () => {
@@ -85,34 +112,128 @@ export function ProblemHackConfigPanel({ problemId, judgeMode, problemType, acti
         setMessage('当前设置尚不能确认本次更新，输入继续保留；没有重复应用')
         return
       }
-      baseline.current = fingerprint(original)
+      saved.current = current
+      baseline.current = fingerprint(current)
       setConfig(input => input && { ...input, revision: current.revision })
-      setPendingSnapshot(null); setError(''); setMessage('本次反例设置已保存，后续新增修改仍保留')
+      setPendingSnapshot(null); setError(''); setMessage('Hack 设置已保存')
+      setChanging(null)
+      onSaved?.()
     } catch { setMessage('设置读取失败，输入仍保留；没有重复应用') }
     finally { saveLock.current = false; setSaving(false) }
   }
-  const reloadSettings = () => {
+  function reloadSettings() {
     if (saving || pendingSnapshot) return
-    if (dirty && !window.confirm('放弃尚未应用的反例设置，并读取当前设置？')) return
-    initialized.current = false; setRevision(value => value + 1)
+    if (dirty && !window.confirm('放弃未保存的更改并重新读取设置？')) return
+    setConfig(null)
+    setMessage('')
+    setRevision(value => value + 1)
   }
-  const hackable = ['default', 'standard'].includes(problemType)
+
+  if (!config) return <div role="status">{loading ? '正在读取 Hack 设置…' : error || '正在准备设置…'}
+    {!loading && error && <Button type="button" variant="outline" onClick={reloadSettings}>重试</Button>}
+  </div>
+
   const workspace = pathname.split('/problems/')[0]
-  if (!config) return <div className={styles.intro}>{loading ? '正在读取反例设置…' : error || '反例设置未读取'}{error && <Button variant="outline" onClick={() => setRevision(value => value + 1)}>重新读取</Button>}</div>
-  const controls: Array<{ kind: string; title: string; key: 'standardProgramVersionId' | 'validatorProgramVersionId' | 'classifierProgramVersionId'; source: string }> = [
-    { kind: 'standard', title: '标准答案程序', key: 'standardProgramVersionId', source: config.standardSource },
+  const hackable = ['default', 'standard'].includes(problemType)
+  const locked = loading || saving || Boolean(error || pendingSnapshot)
+  const controls = [
+    { kind: 'standard', title: '标准程序', key: 'standardProgramVersionId', source: config.standardSource },
     { kind: 'validator', title: '输入检查程序', key: 'validatorProgramVersionId', source: config.validatorSource },
-    ...(judgeMode === 'oi' ? [{ kind: 'classifier', title: '子任务判定程序', key: 'classifierProgramVersionId' as const, source: config.classifierSource }] : []),
-  ]
-  return <section className={styles.panel} aria-label="反例贡献设置">
-    <div className={styles.switchRow}><strong>反例贡献</strong><label><Input type="checkbox" checked={config.enabled} disabled={!hackable || Boolean(error)} onChange={event => setConfig(current => current && { ...current, enabled: event.target.checked })} />允许提交反例</label></div>
-    {error && <p role="alert">{error}<Button variant="outline" onClick={() => setRevision(value => value + 1)}>重新读取</Button></p>}
-    <div className={styles.sourceGrid}>{controls.map(control => <div key={control.kind}><label>{control.title}<Select value={config[control.key] || ''} onChange={event => setConfig(current => current && { ...current, [control.key]: event.target.value || null })}><option value="">{control.source ? '沿用现有只读程序' : '请选择已启用版本'}</option>{versions.filter(version => version.kind === control.kind).map(version => <option key={version.id} value={version.id}>{version.label}</option>)}{config[control.key] && !versions.some(version => version.id === config[control.key]) && <option value={config[control.key]!}>原版本已停用，请重新选择</option>}</Select></label>
-      <Link prefetch={false} href={problemManagementHref(workspace, problemId, { section: 'testdata', focus: control.kind })}>编辑{control.title}</Link>
-      {!config[control.key] && control.source && <details><summary>查看现有程序（只读）</summary><pre>{control.source}</pre></details>}</div>)}</div>
-    {!hackable && <p>该题型不支持反例贡献。</p>}
-    <div className={styles.footer}><Button variant="primary" disabled={!dirty || Boolean(error) || saving || Boolean(pendingSnapshot)} onClick={save}>{saving ? '正在应用…' : '应用反例设置'}</Button></div>
-    <Button variant="outline" disabled={saving || Boolean(pendingSnapshot)} onClick={reloadSettings}>读取当前设置</Button>
-    {message && <p role="status">{message}{pendingSnapshot && <Button variant="outline" disabled={saving} onClick={readOriginal}>核对原设置更新</Button>}</p>}
-  </section>
+    { kind: 'classifier', title: '子任务检查程序', key: 'classifierProgramVersionId', source: config.classifierSource },
+  ] as const
+  const rows = controls.filter(row => row.kind !== 'classifier' || judgeMode === 'oi')
+  const stale = rows.some(row => config[row.key] && !versions.some(v => v.kind === row.kind && v.id === config[row.key]))
+  const missing = rows.filter(row => !config[row.key] && !row.source)
+  const incomplete = config.enabled && (stale || missing.length > 0)
+
+  function choose(key: typeof controls[number]['key'], id: string) {
+    setConfig(current => current && { ...current, [key]: id || null })
+    setChanging(null)
+    setMessage('')
+  }
+
+  return (
+    <section className={styles.panel} aria-label="Hack 设置">
+      <div className={styles.switchRow}>
+        <Switch label="允许 Hack" checked={config.enabled} disabled={!hackable || locked}
+          onChange={enabled => {
+            setMessage('')
+            setConfig(current => {
+              if (!current) return current
+              const next = { ...current, enabled }
+              // 仅为新开启且空白的项目预选唯一候选，保存前不会生效。
+              if (enabled) for (const row of rows) {
+                const candidate = onlyUnboundChoice(versions, row.kind, next[row.key], row.source)
+                if (candidate) next[row.key] = candidate
+              }
+              return next
+            })
+          }} />
+        {readiness && <StatusBadge variant={readiness.canHack ? 'success' : 'neutral'}>
+          {readiness.canHack ? '当前可提交 Hack' : '当前不可提交 Hack'}
+        </StatusBadge>}
+      </div>
+      {!hackable && <p>该题型不支持 Hack。</p>}
+      {error && <div role="alert">{error} <Button type="button" variant="outline" onClick={reloadSettings}>重新读取</Button></div>}
+      {rows.map(row => {
+        const id = config[row.key]
+        const choices = versions.filter(v => v.kind === row.kind)
+        const selected = choices.find(v => v.id === id)
+        const legacy = !id && Boolean(row.source)
+        const code = selected?.source || (legacy ? row.source : '')
+        const asset = readiness?.[row.kind]
+        const changed = (saved.current?.[row.key] ?? null) !== (id ?? null)
+        const status = id && !selected ? '需重新选择' : changed ? '待保存' : legacy ? '只读'
+          : !id && choices.length ? '待选择'
+          : !id && asset?.status === 'active' ? '未绑定' : asset ? ASSET_LABEL[asset.status] : selected ? '已选择' : '未配置'
+        const available = choices.filter(v => v.id !== id)
+        const editing = changing === row.kind
+        return (
+          <div className={styles.row} key={row.kind}>
+            <strong>{row.title}</strong>
+            {editing ? (
+              <Select aria-label={`选择${row.title}`} value={id || ''} disabled={locked}
+                onChange={e => choose(row.key, e.target.value)}>
+                <option value="" disabled={!row.source}>{row.source ? '原有程序（只读）' : '请选择程序'}</option>
+                {id && !selected && <option disabled value={id}>当前程序不可用</option>}
+                {choices.map(v => <option key={v.id} value={v.id}>{v.label}</option>)}
+              </Select>
+            ) : <span>{selected?.label || (legacy ? '原有程序' : id ? '当前程序不可用' : '未选择程序')}</span>}
+            <StatusBadge variant={status === '已启用' ? 'success' : changed ? 'info' : id && !selected ? 'warning' : 'neutral'}>
+              {status}
+            </StatusBadge>
+            <div className={styles.actions}>
+              {editing ? <Button type="button" size="sm" variant="ghost" onClick={() => setChanging(null)}>取消选择</Button>
+                : (available.length > 0 || Boolean(id && row.source)) && (
+                  <Button type="button" size="sm" variant="outline" disabled={locked}
+                    onClick={() => !id && !legacy && choices.length === 1 ? choose(row.key, choices[0].id) : setChanging(row.kind)}>{id || legacy ? '更换' : '选择程序'}</Button>
+                )}
+              <Link prefetch={false} href={problemManagementHref(workspace, problemId, { section: 'testdata', focus: row.kind })}>
+                {choices.length ? '管理程序' : '去配置'}
+              </Link>
+            </div>
+            {code && <details key={id || 'legacy'} className={styles.source}>
+              <summary>查看{row.title}代码</summary><pre>{code}</pre>
+            </details>}
+          </div>
+        )
+      })}
+      {config.enabled && missing.length > 0 && <span>请先选择或配置{missing.map(row => row.title).join('、')}。</span>}
+      {dirty && !pendingSnapshot && (
+        <div className={styles.footer}>
+          <Button type="button" variant="outline" disabled={saving || loading} onClick={() => {
+            setConfig(saved.current)
+            setChanging(null)
+            setMessage('')
+          }}>取消</Button>
+          <Button type="button" variant="primary" disabled={locked || incomplete} onClick={save}>
+            {saving ? '保存中…' : '保存设置'}
+          </Button>
+        </div>
+      )}
+      {message && <div role="status">{message}
+        {pendingSnapshot && <Button type="button" variant="outline" disabled={saving} onClick={readOriginal}>核对保存结果</Button>}
+      </div>}
+    </section>
+  )
 }

@@ -38,17 +38,6 @@ import { ProblemHackConfigPanel } from './ProblemHackConfigPanel'
 import type { ProblemTechnicalRow } from './ProblemTechnicalDetails'
 import styles from './ProblemContributionAdminPanel.module.css'
 
-type AssetStatus = 'none' | 'draft' | 'verifying' | 'failed' | 'ready' | 'active'
-
-const ASSET_LABEL: Record<AssetStatus, string> = {
-  none: '未配置',
-  draft: '草稿',
-  verifying: '验证中',
-  failed: '验证失败',
-  ready: '待启用',
-  active: '已启用',
-}
-
 const CORPUS_LABEL: Record<ProblemContributionReadiness['wrongCorpus']['mode'], string> = {
   closed: '样本准备中',
   limited: '观察模式',
@@ -57,8 +46,8 @@ const CORPUS_LABEL: Record<ProblemContributionReadiness['wrongCorpus']['mode'], 
 
 const HACK_TECHNICAL_STATUS: Record<string, { text: string; variant: StatusBadgeVariant }> = {
   queuing: { text: '排队中', variant: 'pending' },
-  judging: { text: '技术检查中', variant: 'pending' },
-  accepted: { text: '技术有效', variant: 'success' },
+  judging: { text: '检查中', variant: 'pending' },
+  accepted: { text: '有效', variant: 'success' },
   rejected: { text: '反例无效', variant: 'warning' },
   system_error: { text: '系统异常', variant: 'error' },
   stale: { text: '已过期', variant: 'warning' },
@@ -103,6 +92,8 @@ export function ProblemContributionAdminPanel({
   const [readiness, setReadiness] = useState<ProblemContributionReadiness | null>(null)
   const [contributions, setContributions] = useState<ProblemContributionTask[]>([])
   const [attempts, setAttempts] = useState<ProblemHackAttempt[]>([])
+  const [refreshKey, setRefreshKey] = useState(0)
+  const [hackTotal, setHackTotal] = useState(0)
   const [acceptedHackCount, setAcceptedHackCount] = useState(0)
   const [loading, setLoading] = useState(true)
   const [readinessError, setReadinessError] = useState('')
@@ -137,6 +128,7 @@ export function ProblemContributionAdminPanel({
 
     if (hackRes.status === 'fulfilled') {
       setAttempts(hackRes.value.attempts)
+      setHackTotal(hackRes.value.total)
       setAcceptedHackCount(hackRes.value.acceptedCount)
     } else {
       setHackError(publicErrorMessage(hackRes.reason, 'Hack 记录读取失败'))
@@ -223,35 +215,36 @@ export function ProblemContributionAdminPanel({
     <div className={styles.workbench}>
       <div className={styles.summaryGrid} aria-label="本题贡献概览">
         <div className={styles.statCard}>
-          <span className={styles.statLabel}>普通贡献任务</span>
-          <strong className={styles.statValue}>{contributions.length}</strong>
+          <span className={styles.statLabel}>数据贡献</span>
+          <strong className={styles.statValue}>{contributionError ? '—' : contributions.length}</strong>
         </div>
         <div className={styles.statCard}>
-          <span className={styles.statLabel}>Hack 提交记录</span>
-          <strong className={styles.statValue}>{attempts.length}</strong>
+          <span className={styles.statLabel}>Hack 提交</span>
+          <strong className={styles.statValue}>{hackError ? '—' : hackTotal}</strong>
         </div>
         <div className={styles.statCard}>
-          <span className={styles.statLabel}>技术有效 Hack</span>
-          <strong className={styles.statValue}>{acceptedHackCount}</strong>
+          <span className={styles.statLabel}>有效 Hack</span>
+          <strong className={styles.statValue}>{hackError ? '—' : acceptedHackCount}</strong>
         </div>
         <div className={styles.statCard}>
-          <span className={styles.statLabel}>已在增强集（待更新正式数据）</span>
-          <strong className={styles.statValue}>{waitingUpdateCount}</strong>
+          <span className={styles.statLabel}>待更新记录</span>
+          <strong className={styles.statValue}>{hackError || contributionError ? '—' : waitingUpdateCount}</strong>
+          {hackTotal > attempts.length && <span className={styles.statLabel}>Hack 仅统计最近 {attempts.length} 条</span>}
         </div>
       </div>
 
       <section className={styles.card} aria-label="贡献开放与评测资产状态">
         <div className={styles.cardHeader}>
           <div className={styles.cardTitleGroup}>
-            <h3 className={styles.cardTitle}>贡献开放状态与评测依赖</h3>
-            {readiness && (
+            <h3 className={styles.cardTitle}>贡献设置</h3>
+            {readiness && !readinessError && (
               <StatusBadge variant={readiness.canContribute ? 'success' : 'neutral'}>
-                {readiness.canContribute ? '已开放贡献' : '暂未开放'}
+                {readiness.canContribute ? '数据贡献已开放' : '数据贡献暂未开放'}
               </StatusBadge>
             )}
           </div>
-          <Button type="button" variant="outline" size="sm" loading={loading} onClick={() => void load()}>
-            刷新状态
+          <Button type="button" variant="outline" size="sm" loading={loading} onClick={() => { setLoading(true); setRefreshKey(value => value + 1); void load() }}>
+            刷新
           </Button>
         </div>
 
@@ -264,72 +257,25 @@ export function ProblemContributionAdminPanel({
           </div>
         )}
 
-        {readiness && (
-          <div className={styles.readinessGrid}>
-            <div className={styles.readinessItem}>
-              <span className={styles.readinessName}>标准程序（STD）</span>
-              <span className={styles.readinessState}>
-                <StatusBadge variant={readiness.standard.status === 'active' ? 'success' : 'warning'}>
-                  {ASSET_LABEL[readiness.standard.status]}
-                </StatusBadge>
-              </span>
-            </div>
-            <div className={styles.readinessItem}>
-              <span className={styles.readinessName}>输入检查（Validator）</span>
-              <span className={styles.readinessState}>
-                <StatusBadge variant={readiness.validator.status === 'active' ? 'success' : 'warning'}>
-                  {ASSET_LABEL[readiness.validator.status]}
-                </StatusBadge>
-              </span>
-            </div>
-            <div className={styles.readinessItem}>
-              <span className={styles.readinessName}>子任务分组（Classifier）</span>
-              <span className={styles.readinessState}>
-                <StatusBadge
-                  variant={
-                    readiness.mode === 'acm' || readiness.classifier.status === 'active' ? 'success' : 'warning'
-                  }
-                >
-                  {readiness.mode === 'acm' ? 'ACM 无需配置' : ASSET_LABEL[readiness.classifier.status]}
-                </StatusBadge>
-              </span>
-            </div>
-            <div className={styles.readinessItem}>
-              <span className={styles.readinessName}>价值评估语料</span>
-              <span className={styles.readinessState}>
-                <StatusBadge
-                  variant={
-                    readiness.wrongCorpus.mode === 'open'
-                      ? 'success'
-                      : readiness.wrongCorpus.mode === 'limited'
-                        ? 'info'
-                        : 'neutral'
-                  }
-                >
-                  {CORPUS_LABEL[readiness.wrongCorpus.mode]}
-                </StatusBadge>
-              </span>
-            </div>
-            <div className={styles.readinessItem}>
-              <span className={styles.readinessName}>Hack 反例通道</span>
-              <span className={styles.readinessState}>
-                <StatusBadge variant={readiness.canHack ? 'success' : 'neutral'}>
-                  {readiness.canHack ? '已启用' : '未启用'}
-                </StatusBadge>
-              </span>
-            </div>
+        <ProblemHackConfigPanel
+          key={problemId}
+          problemId={problemId}
+          judgeMode={judgeMode}
+          problemType={problemType}
+          active={active}
+          readiness={readinessError ? null : readiness}
+          refreshKey={refreshKey}
+          onSaved={load}
+        />
+        {readiness && !readinessError && (
+          <div className={styles.notes}>
+            {readiness.wrongCorpus.mode !== 'open' && (
+              <span>错误程序样本 · {CORPUS_LABEL[readiness.wrongCorpus.mode]}</span>
+            )}
+            {readiness.blockers.filter(item => !['STD_NOT_ACTIVE', 'VALIDATOR_NOT_ACTIVE'].includes(item.code))
+              .map(item => <span key={item.code}>{item.message}</span>)}
           </div>
         )}
-
-        <details className={styles.configFold}>
-          <summary>贡献与 Hack 评测程序绑定设置</summary>
-          <ProblemHackConfigPanel
-            problemId={problemId}
-            judgeMode={judgeMode}
-            problemType={problemType}
-            active={active}
-          />
-        </details>
       </section>
 
       <section className={styles.card} aria-label="本题贡献与 Hack 记录管理">
@@ -343,7 +289,7 @@ export function ProblemContributionAdminPanel({
               aria-selected={recordTab === 'contributions'}
               onClick={() => setRecordTab('contributions')}
             >
-              普通数据贡献（{contributions.length}）
+              数据贡献（{contributions.length}）
             </Button>
             <Button
               type="button"
@@ -353,7 +299,7 @@ export function ProblemContributionAdminPanel({
               aria-selected={recordTab === 'hacks'}
               onClick={() => setRecordTab('hacks')}
             >
-              Hack 反例记录（{attempts.length}）
+              Hack 记录（{attempts.length}）
             </Button>
           </div>
         </div>
@@ -369,7 +315,7 @@ export function ProblemContributionAdminPanel({
           ) : loading ? (
             <div className={styles.empty}>正在加载本题普通贡献记录…</div>
           ) : contributions.length === 0 ? (
-            <div className={styles.empty}>暂无普通数据贡献记录</div>
+            <div className={styles.empty}>暂无数据贡献记录</div>
           ) : (
             <div className={styles.taskList}>
               {contributions.map(task => {
@@ -440,7 +386,7 @@ export function ProblemContributionAdminPanel({
         ) : loading ? (
           <div className={styles.empty}>正在加载本题 Hack 记录…</div>
         ) : attempts.length === 0 ? (
-          <div className={styles.empty}>暂无 Hack 反例记录</div>
+          <div className={styles.empty}>暂无 Hack 记录</div>
         ) : (
           <div className={styles.tableWrap}>
             <TableRoot>
@@ -570,7 +516,7 @@ export function ProblemContributionAdminPanel({
         )}
       </section>
 
-      <ProblemFormalDataPanel problemId={problemId} active={active} onTechnicalRows={onTechnicalRows} />
+      <ProblemFormalDataPanel refreshKey={refreshKey} problemId={problemId} active={active} onTechnicalRows={onTechnicalRows} />
     </div>
   )
 }
