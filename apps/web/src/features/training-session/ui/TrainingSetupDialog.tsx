@@ -209,7 +209,7 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
     dirty={dirty}
     footer={requestClose => <>
       <Button variant="secondary" onClick={requestClose} disabled={Boolean(submitting)}>取消</Button>
-      <Button variant="outline" icon={<Plus size={16} />} onClick={() => void create('save')} loading={submitting === 'save'} disabled={Boolean(submitting)}>保存草稿</Button>
+      <Button variant="outline" icon={<Plus size={16} />} onClick={() => void create('save')} loading={submitting === 'save'} disabled={Boolean(submitting)}>保存</Button>
       <Button icon={<Play size={16} />} onClick={() => void create('start')} loading={submitting === 'start'} disabled={Boolean(submitting)}>保存并开始</Button>
     </>}
   >
@@ -247,9 +247,11 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
       </section>}
 
       <TrainingStageEditor
+        mode="create"
         stageName={stageName}
         durationMinutes={durationMinutes}
         visibility={stageVisibility}
+        sessionDefaults={{ problemIdVisible, solutionReleasePolicy, includeAdminInRanking }}
         groups={groups}
         catalog={catalog}
         blockedByGroup={blockedByGroup}

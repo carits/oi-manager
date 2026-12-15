@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Play } from 'lucide-react'
 import type { TrainingWorkspace } from '@oi-manager/contracts'
 import { FormDialog } from '@/components/ui/Dialogs'
@@ -25,13 +25,15 @@ import {
   type TrainingSetupParticipant,
   type TrainingStageVisibility,
 } from '../model/trainingSetupState'
-import { TrainingStageEditor, type TrainingStageTeam } from './TrainingStageEditor'
+import { TrainingStageEditor, type TrainingSessionDefaults, type TrainingStageTeam } from './TrainingStageEditor'
+
+export type StageDialogMode = 'create' | 'edit' | 'view'
 
 type TrainingStage = TrainingWorkspace['session']['Rounds'][number]
 const conflictMessage = '训练设置已在其他页面更新。当前输入已保留，请重新打开阶段后核对。'
 
-function problemCatalogFromWorkspace(workspace: TrainingWorkspace) {
-  return Object.fromEntries(workspace.session.Problems.map(problem => [problem.Problem.id, {
+function problemCatalogFromWorkspace(workspace: TrainingWorkspace, snapshotStage?: TrainingStage): TrainingProblemCatalog {
+  const catalog: TrainingProblemCatalog = Object.fromEntries(workspace.session.Problems.map(problem => [problem.Problem.id, {
     problem: {
       id: problem.Problem.id,
       platform: problem.Problem.platform,
@@ -40,35 +42,74 @@ function problemCatalogFromWorkspace(workspace: TrainingWorkspace) {
       difficulty: problem.Problem.difficulty || undefined,
     },
   }]))
+  if (snapshotStage) {
+    for (const assignment of snapshotStage.Assignments) {
+      if (!assignment.active) continue
+      const sp = assignment.SessionProblem
+      const snapshotTitle = sp.titleSnapshot?.trim() || sp.Problem.title
+      catalog[sp.Problem.id] = {
+        problem: {
+          id: sp.Problem.id,
+          platform: sp.Problem.platform,
+          problemId: sp.Problem.problemId,
+          title: snapshotTitle,
+          difficulty: sp.Problem.difficulty || undefined,
+        },
+      }
+    }
+  }
+  return catalog
 }
 
 function stageGroupsFromWorkspace(stage: TrainingStage, candidates: TrainingSetupParticipant[], inherited: boolean): CreateTrainingGroup[] {
   const candidateMap = new Map(candidates.map(candidate => [candidate.userId, candidate]))
-  return stage.Groups.filter(group => group.status === 'active').map(group => ({
-    ...(inherited ? {} : { id: group.id }),
-    clientKey: nextTrainingGroupKey(),
-    name: group.name,
-    format: group.format,
-    members: (group.Members || []).filter(member => ['confirmed', 'pending'].includes(member.status)).flatMap(member => {
-      const userId = member.Participant?.userId || member.invitedUserId
-      const fallbackUser = member.Participant?.User || member.InvitedUser
-      if (!userId) return []
-      const candidate = candidateMap.get(userId)
-      return [{
-        ...(candidate || {
-          userId,
-          displayName: fallbackUser?.username || '学生',
-          username: fallbackUser?.username || userId,
-          avatar: fallbackUser?.avatar || null,
-          className: null,
-          teamNames: [],
-          action: 'EXISTING' as const,
-        }),
-        action: member.status === 'pending' ? 'INVITE' as const : 'EXISTING' as const,
-      }]
+  return stage.Groups
+    .filter(group => group.status === 'active')
+    .sort((left, right) => left.orderIndex - right.orderIndex)
+    .map(group => ({
+      ...(inherited ? {} : { id: group.id }),
+      clientKey: nextTrainingGroupKey(),
+      name: group.name,
+      format: group.format,
+      members: (group.Members || []).filter(member => ['confirmed', 'pending'].includes(member.status)).flatMap(member => {
+        const userId = member.Participant?.userId || member.invitedUserId
+        const fallbackUser = member.Participant?.User || member.InvitedUser
+        if (!userId) return []
+        const candidate = candidateMap.get(userId)
+        return [{
+          ...(candidate || {
+            userId,
+            displayName: fallbackUser?.username || '学生',
+            username: fallbackUser?.username || userId,
+            avatar: fallbackUser?.avatar || null,
+            className: null,
+            teamNames: [],
+            action: 'EXISTING' as const,
+          }),
+          action: member.status === 'pending' ? 'INVITE' as const : 'EXISTING' as const,
+        }]
+      }),
+      problemIds: stage.Assignments.filter(assignment => assignment.groupId === group.id && assignment.active).sort((a, b) => a.orderIndex - b.orderIndex).map(assignment => assignment.SessionProblem.Problem.id),
+      problemAliases: Object.fromEntries(stage.Assignments.filter(assignment => assignment.groupId === group.id && assignment.active).map(assignment => [assignment.SessionProblem.Problem.id, assignment.alias || undefined])),
+    }))
+}
+
+function mergeMemberNames(groups: CreateTrainingGroup[], candidates: TrainingSetupParticipant[]): CreateTrainingGroup[] {
+  const candidateMap = new Map(candidates.map(candidate => [candidate.userId, candidate]))
+  return groups.map(group => ({
+    ...group,
+    members: group.members.map(member => {
+      const candidate = candidateMap.get(member.userId)
+      if (!candidate) return member
+      return {
+        ...member,
+        displayName: candidate.displayName || member.displayName,
+        username: candidate.username || member.username,
+        avatar: candidate.avatar ?? member.avatar,
+        className: candidate.className ?? member.className,
+        teamNames: candidate.teamNames.length ? candidate.teamNames : member.teamNames,
+      }
     }),
-    problemIds: stage.Assignments.filter(assignment => assignment.groupId === group.id && assignment.active).sort((a, b) => a.orderIndex - b.orderIndex).map(assignment => assignment.SessionProblem.Problem.id),
-    problemAliases: Object.fromEntries(stage.Assignments.filter(assignment => assignment.groupId === group.id && assignment.active).map(assignment => [assignment.SessionProblem.Problem.id, assignment.alias || undefined])),
   }))
 }
 
@@ -86,34 +127,61 @@ export function TrainingStageEditorDialog({ sessionId, workspace, stageId, savin
   // 只在打开时读取已发布配置。后续同步只检查版本，不覆盖正在编辑的草稿。
   const [data] = useState(workspace)
   const stage = data.session.Rounds.find(item => item.id === stageId)
+  const mode: StageDialogMode = !stage ? 'create' : stage.lifecycle === 'ENDED' ? 'view' : 'edit'
   const editingStageId = stage?.id
-  const stageReadOnly = stage?.lifecycle === 'ENDED'
-  const activeStageStructureLocked = Boolean(stage && stage.lifecycle !== 'PENDING')
+  const stageReadOnly = mode === 'view'
+  const activeStageStructureLocked = Boolean(stage && (stage.lifecycle === 'RUNNING' || stage.lifecycle === 'PAUSED'))
   const stageBaseRevision = data.session.statusRevision
   const revisionChanged = !stageReadOnly && workspace.session.statusRevision !== stageBaseRevision
+  const sessionDefaults: TrainingSessionDefaults = useMemo(() => ({
+    problemIdVisible: data.session.problemIdVisible !== false,
+    solutionReleasePolicy: data.session.solutionReleasePolicy || 'ALWAYS',
+    includeAdminInRanking: data.session.includeAdminInRanking === true,
+  }), [data.session.includeAdminInRanking, data.session.problemIdVisible, data.session.solutionReleasePolicy])
+
+  const initialViewSnapshot = useMemo(() => {
+    if (mode !== 'view' || !stage) return null
+    const resolvedGroups = stageGroupsFromWorkspace(stage, [], false)
+    const nextGroups = resolvedGroups.length ? resolvedGroups : initialTrainingGroups()
+    return {
+      stageName: stage.name,
+      durationMinutes: Math.max(1, Math.round(Number(stage.timeLimitSeconds || 3600) / 60)),
+      visibility: {
+        problemIdVisible: stage.problemIdVisible ?? null,
+        solutionReleasePolicy: stage.solutionReleasePolicy ?? null,
+        includeAdminInRanking: stage.includeAdminInRanking ?? null,
+      } satisfies TrainingStageVisibility,
+      groups: nextGroups,
+      catalog: problemCatalogFromWorkspace(data, stage),
+    }
+  }, [data, mode, stage])
+
   const [stageRequestKey] = useState(createClientUUID)
-  const [ready, setReady] = useState(false)
+  const [ready, setReady] = useState(() => mode === 'view')
   const [loadError, setLoadError] = useState('')
-  const [stageName, setStageName] = useState('')
-  const [durationMinutes, setDurationMinutes] = useState(60)
-  const [stageVisibility, setStageVisibility] = useState<TrainingStageVisibility>({ problemIdVisible: null, solutionReleasePolicy: null, includeAdminInRanking: null })
-  const [groups, setGroups] = useState<CreateTrainingGroup[]>([])
-  const [catalog, setCatalog] = useState<TrainingProblemCatalog>({})
+  const [stageName, setStageName] = useState(() => initialViewSnapshot?.stageName || '')
+  const [durationMinutes, setDurationMinutes] = useState(() => initialViewSnapshot?.durationMinutes ?? 60)
+  const [stageVisibility, setStageVisibility] = useState<TrainingStageVisibility>(() => initialViewSnapshot?.visibility || { problemIdVisible: null, solutionReleasePolicy: null, includeAdminInRanking: null })
+  const [groups, setGroups] = useState<CreateTrainingGroup[]>(() => initialViewSnapshot?.groups || [])
+  const [catalog, setCatalog] = useState<TrainingProblemCatalog>(() => initialViewSnapshot?.catalog || {})
   const [stageTeams, setStageTeams] = useState<TrainingStageTeam[]>([])
   const [blockedByGroup, setBlockedByGroup] = useState<Record<string, boolean>>({})
   const [stageBaseline, setStageBaseline] = useState('')
   const [stagePersistedMemberIds, setStagePersistedMemberIds] = useState<string[]>([])
   const [stageNotice, setStageNotice] = useState('')
   const [stageAttempted, setStageAttempted] = useState(false)
+  const readOnlyNamesLoadedRef = useRef(false)
+  const [readOnlyNamesLoading, setReadOnlyNamesLoading] = useState(false)
 
   const stageValidationResult = useMemo(() => getTrainingGroupValidation(groups, blockedByGroup, activeStageStructureLocked ? 'start' : 'draft'), [activeStageStructureLocked, blockedByGroup, groups])
   const stageValidation = stageValidationResult.message
-  const stageDirty = Boolean(
+  const stageDirty = !stageReadOnly && Boolean(
     trainingStageDraftFingerprint(stageName, durationMinutes, groups, stageVisibility) !== stageBaseline
-    || Object.values(blockedByGroup).some(Boolean)
+    || Object.values(blockedByGroup).some(Boolean),
   )
 
   useEffect(() => {
+    if (mode === 'view') return
     let active = true
     const load = async () => {
       const orderedStages = [...data.session.Rounds].sort((left, right) => left.orderIndex - right.orderIndex)
@@ -162,7 +230,32 @@ export function TrainingStageEditorDialog({ sessionId, workspace, stageId, savin
       if (active) setLoadError(publicErrorMessage(error, '阶段设置加载失败'))
     })
     return () => { active = false }
-  }, [data, sessionId, stage, toast])
+  }, [data, mode, sessionId, stage, toast])
+
+  // 查看历史阶段时仅在展开学生名单时按需补充学生姓名，避免打开弹窗时触发额外请求。
+  const handleExpandReadOnlyRoster = useCallback(() => {
+    if (!stageReadOnly || !stage || readOnlyNamesLoadedRef.current) return
+    const memberUserIds = [...new Set(stage.Groups.flatMap(group => (group.Members || [])
+      .filter(member => member.status === 'confirmed' || member.status === 'pending')
+      .flatMap(member => member.Participant?.userId || member.invitedUserId ? [member.Participant?.userId || member.invitedUserId as string] : [])))]
+    readOnlyNamesLoadedRef.current = true
+    if (!memberUserIds.length) return
+    setReadOnlyNamesLoading(true)
+    void listTrainingParticipantCandidates({
+      sessionId,
+      organizationId: data.session.organizationId || undefined,
+      teamId: data.session.organizationId ? undefined : data.session.teamId || undefined,
+      selectedUserIds: memberUserIds,
+    }).then(response => {
+      if (response.ok) {
+        setGroups(current => mergeMemberNames(current, response.data.items as TrainingSetupParticipant[]))
+      }
+    }).catch(() => {
+      // 姓名补充失败时保留已记录的用户名，不阻断查看
+    }).finally(() => {
+      setReadOnlyNamesLoading(false)
+    })
+  }, [data.session.organizationId, data.session.teamId, sessionId, stage, stageReadOnly])
 
   const saveStage = async (startImmediately = false) => {
     if (saving || stageReadOnly || !ready) return
@@ -197,29 +290,33 @@ export function TrainingStageEditorDialog({ sessionId, workspace, stageId, savin
     }
   }
 
-  if (!ready) return <FormDialog isOpen onClose={onClose} title={stageReadOnly ? '查看阶段' : stageId ? '设置阶段' : '添加阶段'} size="sm">
+  const dialogTitle = mode === 'view' ? '查看阶段' : mode === 'edit' ? '设置阶段' : '添加阶段'
+
+  if (!ready) return <FormDialog isOpen onClose={onClose} title={dialogTitle} size="sm">
     {loadError ? <p role="alert">{loadError}</p> : <p role="status">正在读取阶段设置…</p>}
   </FormDialog>
   return <FormDialog
     isOpen
     onClose={onClose}
-    title={stageReadOnly ? '查看阶段' : editingStageId ? '设置阶段' : '添加阶段'}
-    description={stageReadOnly ? '本阶段已结束，以下为保存的历史安排。' : stage?.lifecycle === 'PENDING' ? '可先保存不完整安排，补齐学生和题目后才能开始。' : editingStageId ? undefined : data.session.currentRoundId ? '保存不会影响当前进行中的阶段。' : undefined}
+    title={dialogTitle}
+    description={mode === 'view' ? '本阶段已结束，以下为已保存的历史安排。' : stage?.lifecycle === 'PENDING' ? '可先保存不完整安排，补齐学生和题目后才能开始。' : mode === 'create' && data.session.currentRoundId ? '保存不会影响当前进行中的阶段。' : undefined}
     size="wide"
-    dirty={!stageReadOnly && stageDirty}
+    dirty={stageDirty}
     loading={saving}
-    footer={requestClose => stageReadOnly
+    footer={requestClose => mode === 'view'
       ? <Button variant="secondary" onClick={requestClose}>关闭</Button>
       : <>
         <Button variant="secondary" onClick={requestClose} disabled={saving}>取消</Button>
-        <Button variant="outline" onClick={() => void saveStage(false)} disabled={revisionChanged} loading={saving}>保存</Button>
-        {!editingStageId && !data.session.currentRoundId && <Button icon={<Play size={16} />} onClick={() => void saveStage(true)} disabled={revisionChanged} loading={saving}>保存并开始</Button>}
+        <Button variant={mode === 'create' && !data.session.currentRoundId ? 'outline' : 'primary'} onClick={() => void saveStage(false)} disabled={revisionChanged} loading={saving}>保存</Button>
+        {mode === 'create' && !data.session.currentRoundId && <Button icon={<Play size={16} />} onClick={() => void saveStage(true)} disabled={revisionChanged} loading={saving}>保存并开始</Button>}
       </>}
   >
     <TrainingStageEditor
+      mode={mode}
       stageName={stageName}
       durationMinutes={durationMinutes}
       visibility={stageVisibility}
+      sessionDefaults={sessionDefaults}
       groups={groups}
       catalog={catalog}
       blockedByGroup={blockedByGroup}
@@ -232,6 +329,8 @@ export function TrainingStageEditorDialog({ sessionId, workspace, stageId, savin
       notice={revisionChanged ? conflictMessage : stageNotice}
       validationMessage={stageAttempted ? stageValidation : undefined}
       validationGroupKey={stageAttempted ? stageValidationResult.groupKey : undefined}
+      readOnlyRosterLoading={readOnlyNamesLoading}
+      onExpandReadOnlyRoster={handleExpandReadOnlyRoster}
       onStageNameChange={setStageName}
       onDurationChange={setDurationMinutes}
       onVisibilityChange={setStageVisibility}

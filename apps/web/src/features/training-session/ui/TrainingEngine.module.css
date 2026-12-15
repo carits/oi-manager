@@ -1040,3 +1040,126 @@
 .settingsGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-3); }
 .problemGroupTabs { display: flex; flex-wrap: wrap; gap: var(--space-2); padding-bottom: var(--space-2); border-bottom: 1px solid var(--border); }
 .validationError, .stageEditorError { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--error-light); color: var(--error-text); font-size: var(--text-sm); }
+
+.rulesDetails {
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-muted);
+}
+
+.rulesSummary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  cursor: pointer;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.rulesSummary small {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.rulesDetails[open] .rulesSummary {
+  margin-bottom: var(--space-3);
+}
+
+.rosterDetails {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  padding: var(--space-2) var(--space-3);
+}
+
+.rosterSummary {
+  cursor: pointer;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.rosterPanel {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.rosterTableWrap {
+  max-height: 260px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.rosterTable,
+.readOnlyProblemTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.rosterTable th,
+.rosterTable td,
+.readOnlyProblemTable th,
+.readOnlyProblemTable td {
+  padding: var(--space-2) var(--space-3);
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+
+.rosterTable th,
+.readOnlyProblemTable th {
+  position: sticky;
+  top: 0;
+  background: var(--bg-muted);
+  color: var(--text-muted);
+  font-weight: 600;
+  font-size: 0.8125rem;
+}
+
+.rosterTable tr:last-child td,
+.readOnlyProblemTable tr:last-child td {
+  border-bottom: 0;
+}
+
+.rosterUsername {
+  color: var(--text-muted);
+}
+
+.readOnlyProblemTableWrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+}
+
+.readOnlyProblemIndex {
+  width: 56px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.readOnlyProblemCode {
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+
+.readOnlyProblemAlias {
+  color: var(--text-muted);
+}
+
+.summaryGroupsHeading {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.summaryGroupActive {
+  background: var(--primary-light);
+  color: var(--primary);
+}

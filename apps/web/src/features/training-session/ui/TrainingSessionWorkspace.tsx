@@ -40,7 +40,6 @@ import {
 } from '../api/trainingSessionApi'
 import { clearSavedTrainingLocalDraft, readTrainingLocalDraft, trainingDraftStorage, writeTrainingLocalDraft, type TrainingLocalDraft } from '../model/training-local-draft'
 import { activityClock, activityDuration } from '@/lib/activityTime'
-import { TrainingStageDetail } from './TrainingStageDetail'
 import { TrainingStageEditorDialog } from './TrainingStageEditorDialog'
 import {
   TrainingProblemPanel,
@@ -141,7 +140,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const draftDirtyRef = useRef(false)
   const draftMemoryRef = useRef<Record<string, TrainingLocalDraft>>({})
   const [defaultVisibility, setDefaultVisibility] = useState<{ problemIdVisible: boolean; solutionReleasePolicy: 'NEVER' | 'AFTER_STAGE' | 'ALWAYS'; includeAdminInRanking: boolean }>({ problemIdVisible: true, solutionReleasePolicy: 'ALWAYS', includeAdminInRanking: false })
-  const [stageEditor, setStageEditor] = useState<{ scope: string; stageId?: string; review?: TrainingStage } | null>(null)
+  const [stageEditor, setStageEditor] = useState<{ scope: string; stageId?: string } | null>(null)
   const [deleteStageId, setDeleteStageId] = useState('')
   const [endStageId, setEndStageId] = useState('')
   const [advanceStageId, setAdvanceStageId] = useState('')
@@ -564,7 +563,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const renderStageControl = (stage: TrainingStage) => <article className={styles.stageTimelineItem} key={stage.id}>
     <div><strong>{stage.name}</strong><span>{stageStatusText[stage.lifecycle]} · {activityDuration(stage.timeLimitSeconds)} · {stage.Groups.length} 组</span></div>
     <div className={styles.stageActions}>
-      <Button size="sm" variant="outline" icon={stage.lifecycle === 'ENDED' ? undefined : <Edit3 size={15} />} disabled={Boolean(busy)} onClick={() => setStageEditor({ scope: workspaceScope, stageId: stage.id, review: stage.lifecycle === 'ENDED' ? stage : undefined })}>{stage.lifecycle === 'ENDED' ? '查看结果' : '设置'}</Button>
+      <Button size="sm" variant="outline" icon={stage.lifecycle === 'ENDED' ? undefined : <Edit3 size={15} />} disabled={Boolean(busy)} onClick={() => setStageEditor({ scope: workspaceScope, stageId: stage.id })}>{stage.lifecycle === 'ENDED' ? '查看' : '设置'}</Button>
       {stage.lifecycle === 'PENDING' && <Button size="sm" icon={<Play size={15} />} disabled={Boolean(data.session.currentRoundId) || Boolean(busy)} onClick={() => void stageCommand(stage.id, 'START')}>开始</Button>}
       {stage.lifecycle === 'RUNNING' && <Button size="sm" variant="outline" icon={<Pause size={15} />} disabled={Boolean(busy)} onClick={() => void stageCommand(stage.id, 'PAUSE')}>暂停</Button>}
       {stage.lifecycle === 'PAUSED' && <Button size="sm" icon={<Play size={15} />} disabled={Boolean(busy)} onClick={() => void stageCommand(stage.id, 'RESUME')}>继续</Button>}
@@ -820,30 +819,14 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       /> : <p className={styles.muted}>{rankingError || '当前阶段没有组内排名。'}</p>)}
     </> : classroomTab !== 'attachments' && data.manager ? <p className={styles.muted}>当前没有可查看的阶段。</p> : null}
 
-    {data.manager && stageEditor?.scope === workspaceScope && (stageEditor.review ? <TrainingStageDetail
-      stage={stageEditor.review}
-      session={data.session}
-      onClose={() => setStageEditor(null)}
-      onView={(groupId, problemId) => {
-        const stage = stageEditor.review!
-        const tab = problemId ? 'problems' : 'ranking'
-        setStageEditor(null)
-        viewStageIdRef.current = stage.id
-        viewGroupIdRef.current = groupId
-        setViewStageId(stage.id)
-        setViewGroupId(groupId)
-        setSelectedId(problemId || stageProblems(stage, groupId)[0]?.id || '')
-        setClassroomTab(tab)
-        navigateActivity({ stage: stage.id, group: groupId, problem: problemId || '', tab })
-      }}
-    /> : <TrainingStageEditorDialog
+    {data.manager && stageEditor?.scope === workspaceScope && <TrainingStageEditorDialog
       sessionId={sessionId}
       workspace={data}
       stageId={stageEditor.stageId}
       saving={busy === 'stage-save'}
       run={run}
       onClose={() => setStageEditor(null)}
-    />)}
+    />}
 
     <FormDialog isOpen={Boolean(extendStageId)} onClose={() => setExtendStageId('')} onSubmit={() => { const id = extendStageId; setExtendStageId(''); void stageCommand(id, 'EXTEND', { seconds: extendMinutes * 60 }) }} title="延长阶段时间" submitText="确认延长">
       <label className={styles.field}>增加分钟<Input type="number" min={1} value={extendMinutes} onChange={event => setExtendMinutes(Number(event.target.value))} /></label>
