@@ -1,35 +1,35 @@
-.u1 {
+.versionName {
   display: block;
   color: var(--text-primary);
   overflow-wrap: anywhere;
 }
 
-.u2 {
+.versionMeta {
   font-size: 0.75rem;
   color: var(--text-muted);
 }
 
-.u3 {
+.loading {
   padding: 3rem;
   text-align: center;
 }
 
-.u4 {
+.workspace {
   min-width: 0;
 }
 
-.u5 {
+.versionPanel {
   min-width: 0;
 }
 
-.u6 {
+.panelHeader {
   display: flex;
   justify-content: space-between;
   align-items: center;
   margin-bottom: 0.75rem;
 }
 
-.u7 {
+.createButton {
   border: none;
   background: var(--primary);
   color: var(--text-inverse);
@@ -38,24 +38,24 @@
   cursor: pointer;
 }
 
-.u8 {
+.versionGroup {
   margin-bottom: 0.9rem;
 }
 
-.u9 {
+.groupTitle {
   padding: 0.35rem 0.5rem;
   font-size: 0.75rem;
   font-weight: 700;
   color: var(--text-muted);
 }
 
-.u10 {
+.emptyGroup {
   padding: 0.5rem;
   color: var(--text-muted);
   font-size: 0.78rem;
 }
 
-.u11 {
+.showMore {
   width: 100%;
   padding: 0.45rem;
   border: 1px solid var(--border);
@@ -64,20 +64,20 @@
   cursor: pointer;
 }
 
-.u12 {
+.editor {
   min-width: 0;
   max-width: 1050px;
   margin: 0 auto;
   padding: 1.25rem 1.5rem;
 }
 
-.u13 {
+.emptyStatement {
   padding: 3rem;
   text-align: center;
   color: var(--text-muted);
 }
 
-.u14 {
+.ownerActions {
   display: flex;
   justify-content: flex-end;
   gap: 0.45rem;
@@ -85,40 +85,40 @@
   margin-bottom: 0.75rem;
 }
 
-.u15 {
+.deleteButton {
   color: var(--error);
 }
 
-.u16 {
+.editorActions {
   display: flex;
   justify-content: flex-end;
   gap: 0.5rem;
   margin-top: 0.75rem;
 }
 
-.u18 {
+.dialogActions {
   display: flex;
   justify-content: flex-end;
   gap: 0.5rem;
 }
 
-.u19 {
+.createForm {
   display: grid;
   gap: 0.85rem;
 }
 
-.u20 {
+.sourceNote {
   color: var(--text-muted);
 }
 
-.u21 {
+.selectControl {
   display: block;
   width: 100%;
   padding: 0.55rem;
   margin-top: 0.3rem;
 }
 
-.u22 {
+.nameInput {
   display: block;
   width: 100%;
   padding: 0.55rem;

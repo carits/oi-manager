@@ -47,6 +47,8 @@ describe('普通题目阅读空间', () => {
     expect(source).not.toContain('题目设置')
     expect(source).not.toContain("label: '题库'")
     expect(source).not.toContain("label: '可见范围'")
+    expect(source).toContain('canModify() || !visibilityMeta.effectivePublic')
+    expect(source).toContain('${publishMeta.text} · ${visibilityMeta.text}')
     expect(source).not.toContain("label: '正式评测数据'")
     expect(source).not.toContain("label: '状态'")
     expect(source).toContain('managementOpen={statementManagerOpen}')

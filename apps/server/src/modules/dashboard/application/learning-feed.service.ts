@@ -49,7 +49,9 @@ export async function getMyLearningTasks(userId: number, organizationId?: number
     }),
     prisma.trainingSessionParticipant.findMany({
       where: { userId, status: 'active', accessRevokedAt: null, User: { status: 'active' },
-        Session: { OR: [{ organizationId: null }, { organizationId: { in: organizationIds } }] },
+        Session: organizationId === undefined
+          ? { OR: [{ organizationId: null }, { organizationId: { in: organizationIds } }] }
+          : { organizationId: { in: organizationIds } },
         RoundMembers: { some: { status: 'confirmed', Group: { status: 'active' },
           Round: { lifecycle: { in: ['RUNNING', 'PAUSED'] }, CurrentForSession: { isNot: null } } } } },
       orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }], take: LIMIT + 1,

@@ -3,7 +3,7 @@
  *
  * 用法规范：
  * 1. 页面层禁止直接写 `fetch('http://localhost:3001/api/...')`
- * 2. 优先使用 hooks (useTeams, useStudents 等)
+ * 2. 页面读取使用 useResource 或对应业务模块的 useFeatureResource
  * 3. 特殊请求使用 apiClient.get/post/put/delete
  * 4. 支持 AbortSignal 用于请求取消
  */

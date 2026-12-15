@@ -746,6 +746,7 @@ export const OrganizationContracts = {
     query: PaginationQuerySchema.extend({
       q: z.string().trim().max(100).optional(), grade: z.string().max(40).optional(),
       teamId: z.string().optional(), status: z.string().optional(), headTeacherMembershipId: z.string().optional(),
+      coach: z.literal('unassigned').optional(),
     }),
   }),
   learnerDetail: defineApiEndpoint({

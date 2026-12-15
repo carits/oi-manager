@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect } from 'react'
+import { organizationModulesForRole, organizationWorkspaceSections } from '@oi-manager/contracts'
 import dynamic from 'next/dynamic'
 import { useParams, useRouter } from 'next/navigation'
 import { useAuth } from '@/features/auth'
@@ -32,8 +33,7 @@ const TrainingSessionListPage = dynamic(
 const SubmissionList = dynamic(() => import('@/features/submission').then(mod => mod.SubmissionList), { loading })
 const BlogDiscovery = dynamic(() => import('@/features/blog').then(mod => mod.BlogDiscovery), { loading })
 
-const studentModules = new Set(['overview', 'campus', 'teams', 'homeworks', 'contests', 'training-sessions', 'problem-lists', 'rankings', 'submissions', 'knowledge'])
-const knownModules = new Set([...studentModules, 'management', 'problems'])
+const knownModules = new Set<string>(organizationWorkspaceSections)
 const legacyModules = new Set(['carits', 'contributions', 'students', 'teachers', 'wallet'])
 
 export default function OrgPage() {
@@ -44,7 +44,7 @@ export default function OrgPage() {
   const workspaceRole = contextMatches ? user?.organizationRole || null : null
   const terms = getOrganizationTerms(user?.organizationType)
   const student = workspaceRole === 'student'
-  const studentModuleAllowed = !student || studentModules.has(module)
+  const moduleAllowed = organizationModulesForRole(workspaceRole).includes(module)
 
   useEffect(() => {
     const legacyTarget: Record<string, string> = {
@@ -61,7 +61,7 @@ export default function OrgPage() {
   if (status === 'degraded') return <ContextualRecovery status="error" title={terms.organization + '工作区暂时无法加载'} description="服务暂时不可用，请刷新后重试。" />
   if (!contextMatches) return <ContextualRecovery status="403" title={'无法打开该' + terms.organization} description={'当前账号尚未加入该' + terms.organization + '。'} />
   if (!knownModules.has(module)) return <ContextualRecovery status="404" title={'这里没有这个' + terms.organization + '页面'} description="链接可能已经失效，或功能位置发生了变化。" />
-  if (!studentModuleAllowed) return <ContextualRecovery status="403" title="无法访问该页面" description={'你当前以' + terms.learner + '身份进入该' + terms.organization + '，此功能仅' + terms.coach + '或' + terms.organization + '负责人可以使用。'} />
+  if (!moduleAllowed) return <ContextualRecovery status="403" title="无法访问该页面" description={'你当前以' + terms.learner + '身份进入该' + terms.organization + '，此功能仅' + terms.coach + '或' + terms.organization + '负责人可以使用。'} />
   if (module === 'overview') return student ? <StudentHome /> : <TeacherHome />
   if (module === 'campus') return <OrganizationCampusPage />
   if (module === 'management' && !student) return <CampusManagementPage />

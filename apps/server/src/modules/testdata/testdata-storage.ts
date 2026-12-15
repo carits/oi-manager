@@ -158,6 +158,12 @@ export function prepareTestdataOperationUpload(problemId: string, operationId: s
   return uploadPath
 }
 
+// 只有持有清单的请求才能移交文件，待提交目录不与上传请求共用。
+export function stageTestdataOperationFiles(problemId: string, operationId: string, uploadPath: string) {
+  const operationPath = prepareTestdataOperationUpload(problemId, operationId)
+  fs.renameSync(path.join(uploadPath, 'extracted'), path.join(operationPath, 'extracted'))
+}
+
 const storage = multer.diskStorage({
   destination: (req: TestdataUploadRequest, _file, callback) => {
     if (!req.testdataUploadPath) return callback(new Error('Testdata operation failed'), '')

@@ -136,7 +136,7 @@ export const PracticeAssignmentCreateBodySchema = z.object({
   teamId: z.coerce.number().int().positive().nullable().optional(),
   title: z.string().trim().min(1).max(200),
   description: z.string().max(10_000).optional().default(''),
-  deadlineAt: DateTimeWireSchema.nullable().optional(),
+  deadlineAt: AssignmentDateTimeInputSchema.nullable().optional(),
   problemIdVisible: z.boolean().optional().default(true),
   solutionReleasePolicy: z.enum(['NEVER', 'AFTER_DUE', 'AFTER_CLOSE', 'AFTER_RELEASE', 'ALWAYS']).optional().default('NEVER'),
   includeAdminInRanking: z.boolean().optional().default(false),

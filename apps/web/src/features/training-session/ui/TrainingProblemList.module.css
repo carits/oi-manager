@@ -1,8 +1,0 @@
-.surface { min-width: 0; display: grid; gap: var(--space-3); }
-.ordinal, .status { font-variant-numeric: tabular-nums; }
-.status[data-tone='success'] { color: var(--success-text); }
-.status[data-tone='warning'] { color: var(--warning-text); }
-.status[data-tone='danger'] { color: var(--error-text); }
-.status[data-tone='pending'] { color: var(--info-text); }
-.title { display: block; width: 100%; min-width: 0; text-align: left; padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.source { display: block; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

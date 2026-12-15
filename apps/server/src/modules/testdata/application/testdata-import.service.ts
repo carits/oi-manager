@@ -141,7 +141,7 @@ export function testdataOperationView(operation: {
   const phase: 'checking' | 'uploading' | 'waiting' | 'applying' | 'finished' = pending
     ? operation.kind === 'EXPORT' ? 'checking' : operation.state === 'REQUESTED' ? 'uploading' : operation.state === 'VERIFYING' ? 'checking' : operation.state === 'DB_COMMITTED' ? 'waiting' : 'applying'
     : 'finished'
-  const message = pending && meta?.writerStatus === 'SUCCEEDED' ? '数据已更新，正在等待评测节点确认' : pending
+  const message = pending && meta?.writerStatus === 'SUCCEEDED' ? '数据已切换，正在等待评测节点确认' : pending
     ? phase === 'uploading' ? '等待上传文件' : phase === 'checking' ? operation.kind === 'EXPORT' ? '正在准备导出数据' : '正在检查数据' : phase === 'waiting' ? '已提交，等待数据安全生效' : '正在启用数据'
     : operation.state === 'SUCCEEDED' ? '数据操作已完成' : ['UNCERTAIN', 'RECONCILE_REQUIRED'].includes(operation.state) ? '上次操作结果待确认，请稍后刷新或联系管理员' : operationErrorMessage(operation.errorCode)
   return {
@@ -323,7 +323,7 @@ export async function createTestdataImport(user: JwtPayload, problemId: string, 
   return testdataOperationView(created)
 }
 
-async function appendImportMetadata(user: JwtPayload, problemId: string, operationId: string, files: Array<{ filename: string; size: number; sha256: string; fileId?: number }>, packageManifest?: TestdataPackageManifest) {
+async function appendImportMetadata(user: JwtPayload, problemId: string, operationId: string, files: Array<{ filename: string; size: number; sha256: string; fileId?: number }>, packageManifest?: TestdataPackageManifest, requestedNames?: string[]) {
   await authorizeTestdata(user, problemId)
   return prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT id FROM "TestdataOperation" WHERE id = ${operationId} FOR UPDATE`
@@ -332,7 +332,9 @@ async function appendImportMetadata(user: JwtPayload, problemId: string, operati
     const meta = asMeta(operation.metadata)
     if (!meta) throw new TestdataApplicationError(409, '导入操作元数据无效', 'DATA_OPERATION_INVALID')
     const incoming = files.map(file => ({ filename: file.filename, size: file.size, sha256: file.sha256, ...(Number.isSafeInteger(file.fileId) ? { fileId: file.fileId } : {}) }))
-    const incomingHash = fileManifestHash(incoming)
+    // 固定评测机可能重新编号或复用已有文件，重传仍按原始文件名和实际回执摘要核对。
+    if (requestedNames && requestedNames.length !== incoming.length) throw new TestdataApplicationError(409, '上传回执不完整，请核对操作状态', 'DATA_OPERATION_RECEIPT_MISSING')
+    const incomingHash = fileManifestHash(requestedNames ? incoming.map((file, i) => ({ ...file, filename: requestedNames[i] })) : incoming)
     const recordedFiles = meta.files.length ? meta.files : (meta.remoteFiles || [])
     const existingHash = meta.manifestHash || (recordedFiles.length ? fileManifestHash(recordedFiles) : null)
     if (existingHash && existingHash !== incomingHash) {
@@ -360,8 +362,8 @@ export async function appendTestdataImportFiles(user: JwtPayload, problemId: str
   return appendImportMetadata(user, problemId, operationId, staged.map(file => ({ filename: file.filename, size: file.size, sha256: file.sha256 })), packageManifest)
 }
 
-export async function appendRemoteTestdataImportFiles(user: JwtPayload, problemId: string, operationId: string, files: Array<{ filename: string; size: number; sha256: string; fileId?: number }>, packageManifest?: TestdataPackageManifest) {
-  return appendImportMetadata(user, problemId, operationId, files, packageManifest)
+export async function appendRemoteTestdataImportFiles(user: JwtPayload, problemId: string, operationId: string, files: Array<{ filename: string; size: number; sha256: string; fileId?: number }>, packageManifest?: TestdataPackageManifest, requestedNames?: string[]) {
+  return appendImportMetadata(user, problemId, operationId, files, packageManifest, requestedNames)
 }
 
 /**
@@ -438,6 +440,7 @@ export async function closeFailedTestdataImportUpload(
   operationId: string,
   options: {
     remoteWriteAttempted: boolean
+    onlyIfUnclaimed?: boolean
     errorCode?: string
     /** Durable receipt of bytes accepted by a fixed Judge before failure. */
     remoteFiles?: Array<{ filename: string; size: number; sha256: string; fileId?: number }>
@@ -451,9 +454,11 @@ export async function closeFailedTestdataImportUpload(
   const state = options.remoteWriteAttempted ? 'UNCERTAIN' as const : 'FAILED' as const
   const errorCode = options.errorCode || (options.remoteWriteAttempted ? 'DATA_OPERATION_UPLOAD_UNCERTAIN' : 'DATA_OPERATION_UPLOAD_FAILED')
   const metadata = asMeta(operation.metadata)
+  // 未取得清单的重传请求不能把其他已接收或正在上传的批次标为失败。
+  if (options.onlyIfUnclaimed && (metadata?.manifestHash || metadata?.files.length || metadata?.remoteFiles?.length)) return testdataOperationView(operation)
   const remoteFiles = options.remoteFiles?.length ? options.remoteFiles : metadata?.remoteFiles
   const result = await prisma.testdataOperation.updateMany({
-    where: { id: operation.id, state: 'REQUESTED' },
+    where: { id: operation.id, state: 'REQUESTED', ...(options.onlyIfUnclaimed ? { updatedAt: operation.updatedAt } : {}) },
     data: {
       state,
       errorCode,

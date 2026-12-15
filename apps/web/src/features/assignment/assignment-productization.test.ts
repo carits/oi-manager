@@ -37,7 +37,14 @@ describe('assignment practice v1 contract', () => {
 
   it('uses the shared list card and hides outer edit links', () => {
     expect(list).toContain('ActivityListCard')
-    expect(list).toContain('window.location.assign(`${base}/${item.id}?edit=assignment`)')
+    expect(list).toContain('router.push(`${base}/${item.id}`)')
+    expect(list).toContain('router.replace(`${base}/${item.id}`)')
+    expect(list).not.toContain('?edit=assignment')
+    expect(list).toContain('&personal=1')
+    expect(list).not.toContain('assignments.filter(')
+    expect(workspace.match(/<AssignmentEditorPanel\b/g)).toHaveLength(1)
+    expect(workspace).toContain('const editOpen = canEditAssignment && editRequested')
+    expect(workspace).toContain("next.delete('edit')")
     expect(list).not.toContain('编辑</Button>')
     expect(workspace).toContain('学生完成情况</TableCaption>')
     expect(workspace).toContain('ActivityContentTabs')

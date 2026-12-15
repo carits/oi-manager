@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { CalendarDays, Clock3 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
-import { StatusBadge } from '@/components/ui/StatusBadge'
+import { Badge } from '@/components/ui/Badge'
 import activityStyles from '@/components/activity/ActivityListCard.module.css'
 import { ActivityListCard } from '@/components/activity/ActivityListCard'
 import { useAuth } from '@/features/auth'
@@ -16,14 +16,14 @@ import styles from './ContestList.module.css'
 import { compareContestSchedules } from '@/lib/contestOrdering'
 
 interface Contest { id: string; title: string; description: string | null; format: string; type: string; startTime: string; endTime: string; status: string; createdBy: string; problemCount: number; participantCount: number; createdAt: string }
-interface TeamContestListProps { teamId?: string; schoolId?: string; organizationId?: string; basePath: string; isAdmin: boolean; mode?: 'contest' | 'contest' | 'homework'; schoolRole?: 'teacher' | 'student' }
+interface TeamContestListProps { teamId?: string; schoolId?: string; organizationId?: string; basePath: string; isAdmin: boolean; onQuickCreateClose?: () => void; mode?: 'contest' | 'homework'; schoolRole?: 'teacher' | 'student' }
 const STATUS_MAP: Record<string, string> = { upcoming: '未开始', ongoing: '进行中', finished: '已结束' }
 const FORMAT_MAP: Record<string, string> = { oi: 'OI', ioi: 'IOI', icpc: 'ICPC' }
 function formatDuration(start: string, end: string) { const ms = new Date(end).getTime() - new Date(start).getTime(); const h = Math.floor(ms / 3600000); const m = Math.floor((ms % 3600000) / 60000); return h > 0 && m > 0 ? `${h}小时${m}分钟` : h > 0 ? `${h}小时` : `${m}分钟` }
 function formatDateTime(iso: string) { const d = new Date(iso); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
 function sortContests(contests: Contest[]) { return [...contests].sort(compareContestSchedules) }
 
-export default function TeamContestList({ teamId, schoolId, organizationId, basePath, isAdmin, mode = 'contest', schoolRole = 'teacher' }: TeamContestListProps) {
+export default function TeamContestList({ teamId, schoolId, organizationId, basePath, isAdmin, onQuickCreateClose, mode = 'contest', schoolRole = 'teacher' }: TeamContestListProps) {
   const { sessionKey } = useAuth(); const [showCreateModal, setShowCreateModal] = useState(false)
   const endpoint = organizationId
     ? '/api/organizations/' + organizationId + '/members/activities/contests'
@@ -49,7 +49,7 @@ export default function TeamContestList({ teamId, schoolId, organizationId, base
         ariaLabel={'打开' + label + '：' + contest.title}
         title={contest.title}
         kindLabel={FORMAT_MAP[contest.format] || '比赛'}
-        status={<StatusBadge variant={statusVariant}>{STATUS_MAP[contest.status] || '未开始'}</StatusBadge>}
+        status={<Badge variant={statusVariant}>{STATUS_MAP[contest.status] || '未开始'}</Badge>}
         meta={[
           <><CalendarDays size={15} />{formatDateTime(contest.startTime)} 至 {formatDateTime(contest.endTime)}</>,
           <><Clock3 size={15} />{formatDuration(contest.startTime, contest.endTime)}</>,
@@ -57,6 +57,6 @@ export default function TeamContestList({ teamId, schoolId, organizationId, base
         stats={[{ value: contest.problemCount, label: '题目' }, { value: contest.participantCount, label: '参与人数' }]}
       />
     })}</div>}
-    <ContestFormModal isOpen={showCreateModal} onClose={() => setShowCreateModal(false)} teamId={teamId} schoolId={schoolId} organizationId={organizationId} onSaved={() => { setShowCreateModal(false); void resource.retry() }} mode={mode} />
+    <ContestFormModal isOpen={isAdmin && (showCreateModal || Boolean(onQuickCreateClose))} onClose={() => { setShowCreateModal(false); onQuickCreateClose?.() }} teamId={teamId} schoolId={schoolId} organizationId={organizationId} onSaved={() => { setShowCreateModal(false); void resource.retry() }} mode={mode} />
   </div>
 }

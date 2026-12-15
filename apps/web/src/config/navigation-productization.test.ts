@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { getNavConfig, personalNav, platformAdminNav, schoolManagerNav, studentNav, superAdminNav, teacherNav } from './navigation'
-import { hasNavigationIcon } from './navigationIcons'
+import { getActiveNavItem, getNavConfig, personalNav, platformAdminNav, schoolManagerNav, studentNav, superAdminNav, teacherNav } from './navigation'
+import { getNavigationIcon, hasNavigationIcon } from './navigationIcons'
 
 describe('human navigation productization', () => {
   it('gives students direct access to their home and submissions', () => {
@@ -15,7 +15,7 @@ describe('human navigation productization', () => {
     expect(personalNav.items.some(item => item.group === '资源')).toBe(true)
   })
   it('gives every configured navigation item an explicit icon', () => {
-    for (const config of [personalNav, studentNav, teacherNav, schoolManagerNav, platformAdminNav, superAdminNav]) expect(config.items.filter(item => !hasNavigationIcon(item.label))).toEqual([])
+    for (const config of [personalNav, studentNav, teacherNav, schoolManagerNav, platformAdminNav, superAdminNav]) expect(config.items.filter(item => !hasNavigationIcon(item.href))).toEqual([])
   })
   it('keeps diagnostics in primary navigation and teacher management under its school parent', () => {
     expect(teacherNav.items).toEqual(expect.arrayContaining([expect.objectContaining({ label: '评测记录', href: 'submissions' })]))
@@ -36,6 +36,24 @@ describe('human navigation productization', () => {
       expect.objectContaining({ label: '机构管理', href: 'management?tab=applications' }),
     ]))
     expect(config.items.some(item => item.label === '学校')).toBe(false)
+  })
+  it.each(['school', 'training_institution', 'coach_studio'])('%s 的组织称谓不影响图标和当前导航项', type => {
+    const items = getNavConfig('organization_admin', 'organization', type).items
+    for (const href of ['campus', 'management?tab=students', 'management?tab=applications']) {
+      const item = items.find(entry => entry.href === href)!
+      expect(getActiveNavItem(`/org/1/${href}`, items)).toBe(item)
+      expect(hasNavigationIcon(item.href)).toBe(true)
+      expect(getNavigationIcon(item.href)).toBe(getNavigationIcon(href))
+    }
+  })
+  it('管理员旧收藏与首页统一进入账号中心', () => {
+    const home = fs.readFileSync(new URL('../app/admin/page.tsx', import.meta.url), 'utf8')
+    for (const page of ['security', 'platform-bindings', 'profile']) {
+      const redirect = fs.readFileSync(new URL(`../app/admin/${page}/page.tsx`, import.meta.url), 'utf8')
+      expect(redirect).toContain(`redirect('/account/${page}')`)
+      expect(home).not.toContain(`href="/admin/${page}"`)
+      if (page !== 'profile') expect(home).toContain(`href="/account/${page}"`)
+    }
   })
   it('does not silently render the dashboard for unknown or forbidden organization modules', () => {
     const route = fs.readFileSync(new URL('../app/org/[organizationId]/[module]/page.tsx', import.meta.url), 'utf8')

@@ -1,11 +1,12 @@
 'use client'
 
 import type { ProblemVisibility } from '@oi-manager/contracts'
+import { Button } from '@/components/ui/Button'
 import { Select } from '@/components/ui/FormControls'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { ProblemRelatedSources } from './ProblemRelatedSources'
 import { libraryLabel, type LibraryScope } from '../model/problemLibraries'
-import { getPublishStatusPresentation } from '../model/problemVisibilityPresentation'
+import { getPublishStatusPresentation, getVisibilityPresentation } from '../model/problemVisibilityPresentation'
 import { ProblemVisibilityControl } from './ProblemVisibilityControl'
 import styles from './ProblemForm.unified.module.css'
 
@@ -19,6 +20,7 @@ type Props = {
   visibility?: ProblemVisibility
   expectedUpdatedAt?: string
   canManageVisibility?: boolean
+  onManagePublication?: () => void
   onVisibilityChanged?: (result: { visibility: ProblemVisibility; updatedAt: string }) => void
   bindings: ProblemOjBinding[]
   bindingsError?: string
@@ -37,6 +39,7 @@ export function ProblemPublishingSettings({
   visibility = 'private',
   expectedUpdatedAt,
   canManageVisibility = false,
+  onManagePublication,
   onVisibilityChanged,
   bindings,
   bindingsError,
@@ -46,6 +49,7 @@ export function ProblemPublishingSettings({
   onRemove,
   onAdd,
 }: Props) {
+  const visibilityBadge = getVisibilityPresentation(visibility, status, libraryScope)
   const publishBadge = getPublishStatusPresentation(status, libraryScope)
 
   return (
@@ -82,16 +86,25 @@ export function ProblemPublishingSettings({
       </div>
 
       <div className={styles.publishingDivider}>
-        <ProblemVisibilityControl
-          problemId={problemId}
-          libraryScope={libraryScope}
-          status={status}
-          visibility={visibility}
-          expectedUpdatedAt={expectedUpdatedAt}
-          canManageVisibility={canManageVisibility}
-          embedded
-          onVisibilityChanged={onVisibilityChanged}
-        />
+        {libraryScope === 'platform' ? (
+          <div className={styles.metaSectionHeader}>
+            <span className={styles.summaryLabel}>可见范围 <StatusBadge variant={visibilityBadge.variant}>{visibilityBadge.text}</StatusBadge></span>
+            {problemId && canManageVisibility && onManagePublication && (
+              <Button type="button" size="sm" variant="outline" onClick={onManagePublication}>前往检查与发布</Button>
+            )}
+          </div>
+        ) : (
+          <ProblemVisibilityControl
+            problemId={problemId}
+            libraryScope={libraryScope}
+            status={status}
+            visibility={visibility}
+            expectedUpdatedAt={expectedUpdatedAt}
+            canManageVisibility={canManageVisibility}
+            embedded
+            onVisibilityChanged={onVisibilityChanged}
+          />
+        )}
       </div>
 
       <div className={styles.publishingDivider}>

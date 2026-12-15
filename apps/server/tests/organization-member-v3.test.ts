@@ -161,6 +161,41 @@ describe('组织学员详情与档案并发控制', () => {
   })
 
 
+  it('待分配链接只列出本组织正常且无在任主教练的学员，完成分配后两处同步清空', async () => {
+    const organizationId = schoolA.school.id
+    const manager = await createTestUser({ organization: { role: 'school_principal', organizationId } })
+    const coach = await createTestUser({ organization: { role: 'teacher', organizationId } })
+    const assigned = await createTestUser({ organization: { role: 'student', organizationId } })
+    const disabled = await createTestUser({ organization: { role: 'student', organizationId } })
+    await prisma.organizationMembership.update({ where: { id: disabled.organization!.membershipId }, data: { status: 'disabled' } })
+    const learnerMembershipId = studentA.organization!.membershipId
+    const coachMembershipId = coach.organization!.membershipId
+    const assignment = { organizationId, coachMembershipId, assignedByMembershipId: manager.organization!.membershipId }
+    await prisma.organizationLearnerCoachAssignment.createMany({ data: [
+      { ...assignment, learnerMembershipId: assigned.organization!.membershipId, assignmentType: 'primary' },
+      { ...assignment, learnerMembershipId, coachMembershipId: manager.organization!.membershipId, assignmentType: 'collaborator' },
+    ] })
+    const base = '/api/organizations/' + organizationId + '/members'
+    const headers = { Cookie: 'oi_session=' + tokenFor(manager), 'X-OI-Organization-ID': String(organizationId) }
+    const inbox = async () => (await request(app).get(base + '/inbox').set(headers).expect(200)).body.data
+    const first = await inbox()
+    expect(first.unassignedLearnerCount).toBe(1)
+    const task = first.tasks.find((item: { kind: string }) => item.kind === 'unassigned_learner')
+    const query = new URL(task.href, 'https://example.org').searchParams
+    expect(query.get('coach')).toBe('unassigned')
+    expect(query.get('status')).toBe('active')
+    query.delete('tab')
+    const students = async () => (await request(app).get(base + '/students?' + query).set(headers).expect(200)).body.data
+    expect((await students()).data).toEqual([expect.objectContaining({ membershipId: learnerMembershipId })])
+    await request(app).post(base + '/learners/' + learnerMembershipId + '/coaches').set(headers)
+      .send({ learnerMembershipId, coachMembershipId, assignmentType: 'primary', expectedAssignmentVersion: 0, reason: '确定主教练' })
+      .expect(200)
+    expect((await inbox()).unassignedLearnerCount).toBe(0)
+    expect((await students()).total).toBe(0)
+    query.set('status', 'disabled')
+    expect((await students()).data).toEqual([expect.objectContaining({ membershipId: disabled.organization!.membershipId })])
+  })
+
   it('创建、查询和结束教练归属时使用成员版本并保持组织隔离', async () => {
     const principalToken = tokenFor(await createTestUser({ organization: { role: 'school_principal', organizationId: schoolA.school.id } }))
     const coach = await createTestUser({ organization: { role: 'teacher', organizationId: schoolA.school.id } })

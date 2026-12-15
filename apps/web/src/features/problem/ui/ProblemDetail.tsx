@@ -526,12 +526,11 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
   const secondaryBindings = ojBindings.filter(item => item !== sourceBinding)
   const publishMeta = getPublishStatusPresentation(problem.status, problem.libraryScope)
   const visibilityMeta = getVisibilityPresentation(problem.visibility, problem.status, problem.libraryScope)
-  const showVisibilityMeta = canModify() || problem.libraryScope !== 'platform' || problem.visibility !== 'public' || problem.status !== 'published'
+  const showVisibilityMeta = canModify() || !visibilityMeta.effectivePublic
   const metadata: ActivityMetadataItem[] = [
     { label: '难度', value: formatProblemDifficulty(problem.difficulty) },
     ...(showVisibilityMeta ? [
-      { label: '发布状态', value: publishMeta.text },
-      { label: '可见范围', value: visibilityMeta.text },
+      { label: '发布状态', value: `${publishMeta.text} · ${visibilityMeta.text}` },
     ] : []),
     ...(problem.timeLimit ? [{ label: '时间限制', value: `${problem.timeLimit} ms` }] : []),
     ...(problem.memoryLimit ? [{ label: '空间限制', value: `${problem.memoryLimit} MB` }] : []),

@@ -322,3 +322,7 @@ grid、min/max、aspect-ratio 或稳定按钮尺寸，避免动态内容导致�
 ## 学生任务与课堂刷新（2026-11-17）
 
 组织学生首页作业及训练只消费组织学习任务投影，不再在旧接口失败后计算另一份待办。课堂刷新顺序守卫抽离到 training-session/model，按作用域、请求序号及修订控制响应采用；具体行为见[训练领域](../architecture/modules/TRAININGS.md#课堂异步响应顺序2026-11-17)。
+
+## 公共入口与读取
+
+新页面从 Badge、Empty、Table、Toolbar 和 Dialogs 导入公共控件。通用请求使用 useResource，业务读取按模块使用 useFeatureResource，切换账号或组织时隔离旧数据。账号资料、安全和绑定统一使用 account 路由，保留原管理员地址跳转。

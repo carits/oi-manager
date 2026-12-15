@@ -20,6 +20,8 @@ describe('题目管理导航', () => {
     expect(safeProblemReturnTo(value, '/personal')).toBeNull()
   })
   it('仅保留当前工作区的安全返回地址', () => {
+    expect(safeProblemReturnTo('/org/school-1/problem-lists/2?page=3#task', '/org/school-1')).toBe('/org/school-1/problem-lists/2?page=3#task')
+    expect(safeProblemReturnTo('/org/school-2/problem-lists/2', '/org/school-1')).toBeNull()
     expect(safeProblemReturnTo('/org/school-1/problems?status=draft#list', '/org/school-1')).toBe('/org/school-1/problems?status=draft#list')
     expect(() => problemManagementHref('/unsupported-workspace', 'p')).toThrow()
     expect(() => problemManagementHref('/personal', 'undefined')).toThrow()

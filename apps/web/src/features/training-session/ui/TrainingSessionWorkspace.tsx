@@ -13,13 +13,12 @@ import { PageHeader } from '@/components/ui/PageHeader'
 import { Section } from '@/components/ui/Section'
 import { Button } from '@/components/ui/Button'
 import { Input, Select } from '@/components/ui/FormControls'
-import { FormDialog, ConfirmDialog, DetailDialog } from '@/components/ui/Dialogs'
+import { FormDialog, ConfirmDialog } from '@/components/ui/Dialogs'
 import { StatusBadge } from '@/components/ui/Badge'
 import { useToast } from '@/components/ui/Toast'
 import { publicErrorMessage } from '@/lib/humanErrors'
-import { createClientUUID } from '@/lib/uuid'
 import { useUrlQuery } from '@/hooks/useUrlQuery'
-import { SubmissionCodeDialog, SubmissionDetailModal } from '@/features/submission'
+import { SubmissionCodeDialog } from '@/features/submission'
 import { useAuth } from '@/features/auth'
 import {
   ActivityContentTabs,
@@ -27,41 +26,27 @@ import {
   type ActivityContentTab,
 } from '@/features/activity-content'
 import {
-  createTrainingStage,
   deleteTrainingStage,
   executeTrainingFocusCommand,
   executeTrainingStageCommand,
   getTrainingDraft,
   getTrainingPeerProgress,
   getTrainingWorkspace,
-  listAllManagedTrainingTeams,
-  listTrainingParticipantCandidates,
   saveTrainingDraft,
   sendTrainingHeartbeat,
   submitTrainingSolution,
   trainingEventStreamUrl,
-  updateTrainingStage,
   updateTrainingVisibility,
 } from '../api/trainingSessionApi'
-import {
-  buildTrainingStagePayload,
-  initialTrainingGroups,
-  nextTrainingGroupKey,
-  trainingStageDraftFingerprint,
-  getTrainingGroupValidation,
-  type CreateTrainingGroup,
-  type TrainingProblemCatalog,
-  type TrainingSetupParticipant,
-  type TrainingStageVisibility,
-} from '../model/trainingSetupState'
 import { clearSavedTrainingLocalDraft, readTrainingLocalDraft, trainingDraftStorage, writeTrainingLocalDraft, type TrainingLocalDraft } from '../model/training-local-draft'
-import { TrainingStageEditor, type TrainingStageTeam } from './TrainingStageEditor'
+import { TrainingStageEditorDialog } from './TrainingStageEditorDialog'
 import {
   TrainingProblemPanel,
   TrainingSolutionPanel,
 } from './TrainingActivityContent'
 import { TrainingProblemList } from './TrainingProblemList'
 import { TrainingSubmissionPanel } from './TrainingSubmissionPanel'
+import { TrainingSubmissionDialog, type TrainingSubmissionTarget } from './TrainingSubmissionDialog'
 import { TrainingProgressMatrix } from './TrainingProgressMatrix'
 import { TrainingReportDialog } from './TrainingReportDialog'
 import styles from './TrainingEngine.module.css'
@@ -90,48 +75,6 @@ function RuntimeClock({ elapsed, runningSince, limit }: { elapsed: number; runni
   }, [runningSince])
   const live = elapsed + (runningSince ? Math.max(0, Math.floor((now - new Date(runningSince).getTime()) / 1000)) : 0)
   return <span>{formatDuration(Math.max(0, Number(limit || 0) - live))} 剩余</span>
-}
-
-function problemCatalogFromWorkspace(workspace: TrainingWorkspace) {
-  return Object.fromEntries(workspace.session.Problems.map(problem => [problem.Problem.id, {
-    problem: {
-      id: problem.Problem.id,
-      platform: problem.Problem.platform,
-      problemId: problem.Problem.problemId,
-      title: problem.Problem.title,
-      difficulty: problem.Problem.difficulty || undefined,
-    },
-  }]))
-}
-
-function stageGroupsFromWorkspace(stage: TrainingStage, candidates: TrainingSetupParticipant[], inherited: boolean): CreateTrainingGroup[] {
-  const candidateMap = new Map(candidates.map(candidate => [candidate.userId, candidate]))
-  return stage.Groups.filter(group => group.status === 'active').map(group => ({
-    ...(inherited ? {} : { id: group.id }),
-    clientKey: nextTrainingGroupKey(),
-    name: group.name,
-    format: group.format,
-    members: (group.Members || []).filter(member => ['confirmed', 'pending'].includes(member.status)).flatMap(member => {
-      const userId = member.Participant?.userId || member.invitedUserId
-      const fallbackUser = member.Participant?.User || member.InvitedUser
-      if (!userId) return []
-      const candidate = candidateMap.get(userId)
-      return [{
-        ...(candidate || {
-          userId,
-          displayName: fallbackUser?.username || '学生',
-          username: fallbackUser?.username || userId,
-          avatar: fallbackUser?.avatar || null,
-          className: null,
-          teamNames: [],
-          action: 'EXISTING' as const,
-        }),
-        action: member.status === 'pending' ? 'INVITE' as const : 'EXISTING' as const,
-      }]
-    }),
-    problemIds: stage.Assignments.filter(assignment => assignment.groupId === group.id && assignment.active).sort((a, b) => a.orderIndex - b.orderIndex).map(assignment => assignment.SessionProblem.Problem.id),
-    problemAliases: Object.fromEntries(stage.Assignments.filter(assignment => assignment.groupId === group.id && assignment.active).map(assignment => [assignment.SessionProblem.Problem.id, assignment.alias || undefined])),
-  }))
 }
 
 function trainingSubmissionStatus(status?: string | null, result?: string | null) {
@@ -203,25 +146,8 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const draftIdentityRef = useRef('')
   const draftDirtyRef = useRef(false)
   const draftMemoryRef = useRef<Record<string, TrainingLocalDraft>>({})
-  const [stageOpen, setStageOpen] = useState(false)
-  const [editingStageId, setEditingStageId] = useState('')
-  const [activeStageStructureLocked, setActiveStageStructureLocked] = useState(false)
-  const [stageName, setStageName] = useState('')
-  const [durationMinutes, setDurationMinutes] = useState(60)
-  const [stageVisibility, setStageVisibility] = useState<TrainingStageVisibility>({ problemIdVisible: null, solutionReleasePolicy: null, includeAdminInRanking: null })
   const [defaultVisibility, setDefaultVisibility] = useState<{ problemIdVisible: boolean; solutionReleasePolicy: 'NEVER' | 'AFTER_STAGE' | 'ALWAYS'; includeAdminInRanking: boolean }>({ problemIdVisible: true, solutionReleasePolicy: 'ALWAYS', includeAdminInRanking: false })
-  const [groups, setGroups] = useState<CreateTrainingGroup[]>([])
-  const [catalog, setCatalog] = useState<TrainingProblemCatalog>({})
-  const [stageTeams, setStageTeams] = useState<TrainingStageTeam[]>([])
-  const [blockedByGroup, setBlockedByGroup] = useState<Record<string, boolean>>({})
-  const [stageBaseline, setStageBaseline] = useState('')
-  const [stageBaseRevision, setStageBaseRevision] = useState<number>()
-  const [stagePersistedMemberIds, setStagePersistedMemberIds] = useState<string[]>([])
-  const [stageNotice, setStageNotice] = useState('')
-  const [stageAttempted, setStageAttempted] = useState(false)
-  const [stageReadOnly, setStageReadOnly] = useState(false)
-  const stageRequestKey = useRef(createClientUUID())
-  const stageLoadVersion = useRef(0)
+  const [stageEditor, setStageEditor] = useState<{ scope: string; stageId?: string } | null>(null)
   const [deleteStageId, setDeleteStageId] = useState('')
   const [endStageId, setEndStageId] = useState('')
   const [advanceStageId, setAdvanceStageId] = useState('')
@@ -240,23 +166,21 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const [submitOpen, setSubmitOpen] = useState(false)
   const submitOpenRef = useRef(false)
   useEffect(() => { submitOpenRef.current = submitOpen }, [submitOpen])
-  const [submissionFilter, setSubmissionFilter] = useState<{ userId?: string; sessionProblemId?: string; scopeKey?: string; key: number }>({ key: 0 })
-  const [submissionDetailId, setSubmissionDetailId] = useState<number | null>(null)
-  const [rankingSubmissionContext, setRankingSubmissionContext] = useState<{ scopeKey: string; userId: string; userName: string; problemId: string; problemTitle: string } | null>(null)
+  const [submissionTarget, setSubmissionTarget] = useState<TrainingSubmissionTarget | null>(null)
+  const submissionScopeKey = workspaceScope + ':' + viewStageId + ':' + viewGroupId
+  const setSubmissionDetailId = (id: number) => setSubmissionTarget({ kind: 'detail', scopeKey: submissionScopeKey, id })
   const [recentSubmission, setRecentSubmission] = useState<{ id: number; sessionProblemId: string }>()
 
-  const stageValidationResult = useMemo(() => getTrainingGroupValidation(groups, blockedByGroup, activeStageStructureLocked ? 'start' : 'draft'), [activeStageStructureLocked, blockedByGroup, groups])
-  const stageValidation = stageValidationResult.message
-  const stageDirty = Boolean(stageOpen && (
-    trainingStageDraftFingerprint(stageName, durationMinutes, groups, stageVisibility) !== stageBaseline
-    || Object.values(blockedByGroup).some(Boolean)
-  ))
-
   const navigateActivity = useCallback((
-    patch: Partial<{ tab: ActivityContentTab; stage: string; group: string; problem: string }>,
+    patch: Partial<{ tab: ActivityContentTab; stage: string; group: string; problem: string; trainingUser: string; trainingProblem: string }>,
     mode: 'push' | 'replace' = 'push',
   ) => {
     const next = new URLSearchParams(pendingNavigationQuery.current ?? searchParams.toString())
+    const scopeChanged = (patch.stage && patch.stage !== next.get('stage')) || (patch.group && patch.group !== next.get('group'))
+    if (scopeChanged) next.delete('rankingPage')
+    if (scopeChanged || patch.trainingUser) {
+      for (const key of ['trainingProblem', 'trainingUser', 'trainingKeyword', 'trainingResult', 'trainingLanguage', 'trainingHistory', 'trainingPage']) next.delete(key)
+    }
     for (const [key, value] of Object.entries(patch)) {
       if (!value || (key === 'tab' && value === 'problemList')) next.delete(key)
       else next.set(key, value)
@@ -345,13 +269,6 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     return () => stream.close()
   }, [organizationId, refresh, sessionId])
 
-  useEffect(() => {
-    if (!stageOpen || stageReadOnly || stageBaseRevision === undefined || !data) return
-    if (data.session.statusRevision !== stageBaseRevision) {
-      setStageNotice('训练设置已在其他页面更新。当前输入已保留，请重新打开阶段后核对。')
-    }
-  }, [data, stageBaseRevision, stageOpen, stageReadOnly])
-
   const visibleStages = useMemo(() => data?.session.Rounds.filter(stage => data.manager || stage.lifecycle !== 'PENDING') || [], [data])
   const displayedStage = useMemo(() => visibleStages.find(stage => stage.id === viewStageId), [viewStageId, visibleStages])
   const displayedGroup = useMemo(() => displayedStage?.Groups.find(group => group.id === viewGroupId) || displayedStage?.Groups[0], [displayedStage, viewGroupId])
@@ -362,14 +279,10 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     submitOpen && selected ? problemSubmissionLanguageUrl(String(selected.Problem.id), 'training', sessionId) : null,
     language, setLanguage,
   )
-  const submissionScopeKey = `${viewStageId}:${viewGroupId}`
-  const activeSubmissionFilter: typeof submissionFilter = submissionFilter.scopeKey === submissionScopeKey ? submissionFilter : { key: 0 }
-  const activeRankingSubmission = rankingSubmissionContext?.scopeKey === submissionScopeKey ? rankingSubmissionContext : null
-
   useEffect(() => {
-    setSubmissionFilter({ key: 0 })
-    setRankingSubmissionContext(null)
-  }, [viewStageId, viewGroupId])
+    setSubmissionTarget(null)
+    setSubmitOpen(false)
+  }, [submissionScopeKey])
 
   useEffect(() => {
     if (!visibleStages.length) return
@@ -403,8 +316,6 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         viewGroupIdRef.current = nextGroupId
         setViewStageId(urlStage.id)
         setViewGroupId(nextGroupId)
-        setSubmitOpen(false)
-        setSubmissionDetailId(null)
       }
       setSelectedId(current => current === nextProblemId ? current : nextProblemId)
     }
@@ -434,7 +345,6 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const nextStage = currentStage
     ? data?.session.Rounds.find(stage => stage.orderIndex > currentStage.orderIndex && stage.lifecycle === 'PENDING')
     : undefined
-  const editingStage = data?.session.Rounds.find(stage => stage.id === editingStageId)
   const selectedPermission = selected ? data?.permissions[selected.id] : undefined
   const viewingCurrentStage = Boolean(displayedStage && displayedStage.id === currentStage?.id)
   const historicalReadOnly = Boolean(data?.participant && !viewingCurrentStage)
@@ -484,7 +394,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   useEffect(() => {
     setRanking(current => current?.stageId === displayedStage?.id && current?.groupId === displayedGroup?.id ? current : undefined)
     setRankingError('')
-    if (!data || !displayedStage || !displayedGroup) return
+    if (!data || !displayedStage || !displayedGroup || (classroomTab !== 'ranking' && classroomTab !== 'problemList')) return
     let active = true
     void getTrainingPeerProgress(sessionId, displayedStage.id, displayedGroup.id, {
       keyword: rankingKeyword || undefined,
@@ -499,7 +409,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       setRankingError(publicErrorMessage(error, `${displayedGroup.name}进度暂不可用`))
     })
     return () => { active = false }
-  }, [data, displayedGroup, displayedStage, rankingKeyword, rankingPage, sessionId])
+  }, [classroomTab, data, displayedGroup, displayedStage, rankingKeyword, rankingPage, sessionId])
 
   useEffect(() => {
     const identity = !data?.manager && selectedProblemId
@@ -569,103 +479,6 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       return false
     } finally {
       setBusy('')
-    }
-  }
-
-  const openStageEditor = async (stage?: TrainingStage) => {
-    if (!data) return
-    const editorBaseRevision = data.session.statusRevision
-    const loadVersion = ++stageLoadVersion.current
-    setBusy('stage-load')
-    try {
-      const orderedStages = [...data.session.Rounds].sort((left, right) => left.orderIndex - right.orderIndex)
-      const source = stage || orderedStages.at(-1)
-      const memberUserIds = source
-        ? [...new Set(source.Groups.flatMap(group => (group.Members || []).flatMap(member => member.Participant?.userId || member.invitedUserId ? [member.Participant?.userId || member.invitedUserId as string] : [])))]
-        : []
-      const [candidateResult, teamResult] = await Promise.allSettled([
-        memberUserIds.length ? listTrainingParticipantCandidates({
-          sessionId,
-          organizationId: data.session.organizationId || undefined,
-          teamId: data.session.organizationId ? undefined : data.session.teamId || undefined,
-          selectedUserIds: memberUserIds,
-        }) : Promise.resolve(null),
-        listAllManagedTrainingTeams(data.session.organizationId || undefined),
-      ])
-      if (stageLoadVersion.current !== loadVersion) return
-      const candidateResponse = candidateResult.status === 'fulfilled' ? candidateResult.value : null
-      if (candidateResponse && !candidateResponse.ok) toast.error(candidateResponse.error.userMessage || '学生资料加载失败')
-      if (teamResult.status === 'rejected') toast.error('团队筛选暂不可用，仍可搜索学生')
-      const nextCandidates = candidateResponse?.ok ? candidateResponse.data.items as TrainingSetupParticipant[] : []
-      const nextCatalog = problemCatalogFromWorkspace(data)
-      const nextStageName = stage?.name || '第 ' + ((orderedStages.at(-1)?.orderIndex ?? -1) + 2) + ' 阶段'
-      const nextDuration = Math.max(1, Math.round(Number(source?.timeLimitSeconds || 3600) / 60))
-      const nextGroups = source ? stageGroupsFromWorkspace(source, nextCandidates, !stage) : initialTrainingGroups()
-      const resolvedGroups = nextGroups.length ? nextGroups : initialTrainingGroups()
-      const nextVisibility: TrainingStageVisibility = {
-        problemIdVisible: source?.problemIdVisible ?? null,
-        solutionReleasePolicy: source?.solutionReleasePolicy ?? null,
-        includeAdminInRanking: source?.includeAdminInRanking ?? null,
-      }
-      const managedTeams = teamResult.status === 'fulfilled' ? teamResult.value : []
-      const visibleTeams = data.session.organizationId ? managedTeams : managedTeams.filter(team => team.id === data.session.teamId)
-      setEditingStageId(stage?.id || '')
-      setActiveStageStructureLocked(Boolean(stage && stage.lifecycle !== 'PENDING'))
-      setStageReadOnly(stage?.lifecycle === 'ENDED')
-      setStageName(nextStageName)
-      setDurationMinutes(nextDuration)
-      setStageVisibility(nextVisibility)
-      setGroups(resolvedGroups)
-      setCatalog(nextCatalog)
-      setStageTeams(visibleTeams)
-      setBlockedByGroup({})
-      setStageAttempted(false)
-      setStageNotice(!stage && source ? `已沿用“${source.name}”的设置，可直接调整。` : '')
-      setStageBaseline(trainingStageDraftFingerprint(nextStageName, nextDuration, resolvedGroups, nextVisibility))
-      setStageBaseRevision(editorBaseRevision)
-      setStagePersistedMemberIds(stage ? memberUserIds : [])
-      stageRequestKey.current = createClientUUID()
-      setStageOpen(true)
-    } catch (error) {
-      toast.error(publicErrorMessage(error, '阶段设置加载失败'))
-    } finally {
-      if (stageLoadVersion.current === loadVersion) setBusy('')
-    }
-  }
-
-  const saveStage = async (startImmediately = false) => {
-    if (!data || stageReadOnly || stageBaseRevision === undefined) return
-    setStageAttempted(true)
-    const metadataError = !stageName.trim() ? '请填写阶段名称' : !Number.isFinite(durationMinutes) || durationMinutes < 1 ? '阶段时长至少为 1 分钟' : durationMinutes > 10080 ? '阶段时长不能超过 7 天' : ''
-    const error = metadataError || getTrainingGroupValidation(groups, blockedByGroup, startImmediately || activeStageStructureLocked ? 'start' : 'draft').message
-    if (error) {
-      toast.error(error)
-      return
-    }
-    if (startImmediately && !groups.some(group => group.members.some(member => member.action !== 'INVITE'))) {
-      toast.error('至少需要一名已确认学生才能开始阶段')
-      return
-    }
-    if (data.session.statusRevision !== stageBaseRevision) {
-      const message = '训练设置已在其他页面更新。当前输入已保留，请重新打开阶段后核对。'
-      setStageNotice(message)
-      toast.error(message)
-      return
-    }
-    const body = {
-      expectedRevision: stageBaseRevision,
-      stage: buildTrainingStagePayload(stageName, durationMinutes, groups, catalog, stageVisibility),
-      startImmediately: editingStageId ? false : startImmediately,
-      idempotencyKey: stageRequestKey.current,
-    }
-    const ok = await run('stage-save', () => editingStageId
-      ? updateTrainingStage(sessionId, editingStageId, body)
-      : createTrainingStage(sessionId, body), editingStageId ? '阶段设置已保存' : startImmediately ? '新阶段已保存并开始' : '新阶段已保存')
-    if (ok) {
-      setStageBaseline(trainingStageDraftFingerprint(stageName, durationMinutes, groups, stageVisibility))
-      setStageOpen(false)
-    } else {
-      setStageNotice('阶段设置未保存，当前输入仍保留在此页面，请核对提示后重试。')
     }
   }
 
@@ -754,7 +567,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const renderStageControl = (stage: TrainingStage) => <article className={styles.stageTimelineItem} key={stage.id}>
     <div><strong>{stage.name}</strong><span>{stageStatusText[stage.lifecycle]} · {Math.round(Number(stage.timeLimitSeconds || 0) / 60)} 分钟 · {stage.Groups.length} 组</span></div>
     <div className={styles.stageActions}>
-      <Button size="sm" variant="outline" icon={<Edit3 size={15} />} onClick={() => void openStageEditor(stage)}>{stage.lifecycle === 'ENDED' ? '查看' : '设置'}</Button>
+      <Button size="sm" variant="outline" icon={<Edit3 size={15} />} disabled={Boolean(busy)} onClick={() => setStageEditor({ scope: workspaceScope, stageId: stage.id })}>{stage.lifecycle === 'ENDED' ? '查看' : '设置'}</Button>
       {stage.lifecycle === 'PENDING' && <Button size="sm" icon={<Play size={15} />} disabled={Boolean(data.session.currentRoundId) || Boolean(busy)} onClick={() => void stageCommand(stage.id, 'START')}>开始</Button>}
       {stage.lifecycle === 'RUNNING' && <Button size="sm" variant="outline" icon={<Pause size={15} />} disabled={Boolean(busy)} onClick={() => void stageCommand(stage.id, 'PAUSE')}>暂停</Button>}
       {stage.lifecycle === 'PAUSED' && <Button size="sm" icon={<Play size={15} />} disabled={Boolean(busy)} onClick={() => void stageCommand(stage.id, 'RESUME')}>继续</Button>}
@@ -790,8 +603,10 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         setViewGroupId(reportRanking.groupId)
         setSelectedId(problem.sessionProblemId)
         setClassroomTab('submissions')
-        setSubmissionFilter({ sessionProblemId: problem.sessionProblemId, userId: entry.user.id, scopeKey: `${reportRanking.stageId}:${reportRanking.groupId}`, key: Date.now() })
-        navigateActivity({ stage: reportRanking.stageId, group: reportRanking.groupId, problem: problem.sessionProblemId, tab: 'submissions' })
+        navigateActivity({
+          stage: reportRanking.stageId, group: reportRanking.groupId, problem: problem.sessionProblemId, tab: 'submissions',
+          trainingProblem: problem.sessionProblemId, trainingUser: entry.user.id,
+        })
       }}
       onSelectProblem={(reportRanking, problem) => {
         setReportOpen(false)
@@ -832,7 +647,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       <div><Clock3 size={18} /><span>正在运行</span><strong>{currentStage.name}</strong><RuntimeClock elapsed={currentStage.activeElapsedSeconds} runningSince={currentStage.runningSince} limit={currentStage.timeLimitSeconds} /></div>
     </Section>}
 
-    {data.manager && <Section title="阶段控制" actions={<div className={styles.actions}>{currentStage && <Button variant="outline" icon={<Focus size={16} />} onClick={() => openFocus(selected?.id)}>聚焦题目</Button>}<Button icon={<Plus size={16} />} loading={busy === 'stage-load'} onClick={() => void openStageEditor()}>添加阶段</Button></div>}>
+    {data.manager && <Section title="阶段控制" actions={<div className={styles.actions}>{currentStage && <Button variant="outline" icon={<Focus size={16} />} onClick={() => openFocus(selected?.id)}>聚焦题目</Button>}<Button icon={<Plus size={16} />} disabled={Boolean(busy)} onClick={() => setStageEditor({ scope: workspaceScope })}>添加阶段</Button></div>}>
       {controlStage && renderStageControl(controlStage)}
       {Boolean(otherStages.length) && <details className={styles.stageManagement}>
         <summary>其他阶段（{otherStages.length}）</summary>
@@ -865,9 +680,6 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
             setViewStageId(stage.id)
             setViewGroupId(nextGroupId)
             setSelectedId(nextProblemId)
-            setRankingPage(1)
-            setSubmitOpen(false)
-            setSubmissionDetailId(null)
             navigateActivity({ stage: stage.id, group: nextGroupId, problem: nextProblemId })
           }}
         >{stage.name}</Button>)}
@@ -886,9 +698,6 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
             viewGroupIdRef.current = group.id
             setViewGroupId(group.id)
             setSelectedId(nextProblemId)
-            setRankingPage(1)
-            setSubmitOpen(false)
-            setSubmissionDetailId(null)
             navigateActivity({ stage: displayedStage.id, group: group.id, problem: nextProblemId })
           }}
         >{group.name}</Button>)}
@@ -976,9 +785,6 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
             alias: item.alias,
             title: item.SessionProblem.titleSnapshot,
           }))}
-        initialProblemId={activeSubmissionFilter.sessionProblemId}
-        initialUserId={activeSubmissionFilter.userId}
-        resetKey={activeSubmissionFilter.key}
         onOpen={setSubmissionDetailId}
       />}
 
@@ -1000,7 +806,8 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         onPageChange={setRankingPage}
         query={rankingKeyword}
         onOpenCell={(entry, problem) => {
-          setRankingSubmissionContext({
+          setSubmissionTarget({
+            kind: 'ranking',
             scopeKey: submissionScopeKey,
             userId: entry.user.id,
             userName: entry.user.displayName || entry.user.username,
@@ -1016,46 +823,14 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       /> : <p className={styles.muted}>{rankingError || '当前阶段没有组内排名。'}</p>)}
     </> : classroomTab !== 'attachments' && data.manager ? <p className={styles.muted}>当前没有可查看的阶段。</p> : null}
 
-    <FormDialog
-      isOpen={stageOpen}
-      onClose={() => setStageOpen(false)}
-      title={stageReadOnly ? '查看阶段' : editingStageId ? '设置阶段' : '添加阶段'}
-      description={stageReadOnly ? '本阶段已结束，以下为保存的历史安排。' : editingStage?.lifecycle === 'PENDING' ? '可先保存不完整安排，补齐学生和题目后才能开始。' : editingStageId ? undefined : data.session.currentRoundId ? '保存不会影响当前进行中的阶段。' : undefined}
-      size="wide"
-      dirty={!stageReadOnly && stageDirty}
-      loading={busy === 'stage-save'}
-      footer={requestClose => stageReadOnly
-        ? <Button variant="secondary" onClick={requestClose}>关闭</Button>
-        : <>
-          <Button variant="secondary" onClick={requestClose} disabled={busy === 'stage-save'}>取消</Button>
-          <Button variant="outline" onClick={() => void saveStage(false)} loading={busy === 'stage-save'}>保存</Button>
-          {!editingStageId && !data.session.currentRoundId && <Button icon={<Play size={16} />} onClick={() => void saveStage(true)} loading={busy === 'stage-save'}>保存并开始</Button>}
-        </>}
-    >
-      <TrainingStageEditor
-        stageName={stageName}
-        durationMinutes={durationMinutes}
-        visibility={stageVisibility}
-        groups={groups}
-        catalog={catalog}
-        blockedByGroup={blockedByGroup}
-        candidateScope={{ sessionId, organizationId: data.session.organizationId || undefined, fixedTeamId: data.session.teamId || undefined }}
-        teams={stageTeams}
-        activeStructureLocked={activeStageStructureLocked}
-        readOnly={stageReadOnly}
-        persisted={Boolean(editingStageId)}
-        persistedMemberIds={stagePersistedMemberIds}
-        notice={stageNotice}
-        validationMessage={stageAttempted ? stageValidation : undefined}
-        validationGroupKey={stageAttempted ? stageValidationResult.groupKey : undefined}
-        onStageNameChange={setStageName}
-        onDurationChange={setDurationMinutes}
-        onVisibilityChange={setStageVisibility}
-        onGroupsChange={setGroups}
-        onCatalogChange={setCatalog}
-        onBlockedChange={(key, blocked) => setBlockedByGroup(current => current[key] === blocked ? current : { ...current, [key]: blocked })}
-      />
-    </FormDialog>
+    {data.manager && stageEditor?.scope === workspaceScope && <TrainingStageEditorDialog
+      sessionId={sessionId}
+      workspace={data}
+      stageId={stageEditor.stageId}
+      saving={busy === 'stage-save'}
+      run={run}
+      onClose={() => setStageEditor(null)}
+    />}
 
     <FormDialog isOpen={Boolean(extendStageId)} onClose={() => setExtendStageId('')} onSubmit={() => { const id = extendStageId; setExtendStageId(''); void stageCommand(id, 'EXTEND', { seconds: extendMinutes * 60 }) }} title="延长阶段时间" submitText="确认延长">
       <label className={styles.field}>增加分钟<Input type="number" min={1} value={extendMinutes} onChange={event => setExtendMinutes(Number(event.target.value))} /></label>
@@ -1148,37 +923,14 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       onSubmit={() => void submit()}
     />}
 
-    <DetailDialog
-      isOpen={Boolean(activeRankingSubmission)}
-      onClose={() => setRankingSubmissionContext(null)}
-      title={activeRankingSubmission ? `${activeRankingSubmission.userName} 在 ${activeRankingSubmission.problemTitle} 的提交记录` : '提交记录'}
-      size="xl"
-    >
-      {activeRankingSubmission && displayedStage && displayedGroup && <TrainingSubmissionPanel
-        key={`${submissionScopeKey}:${activeRankingSubmission.userId}:${activeRankingSubmission.problemId}`}
-        sessionId={sessionId}
-        stageId={displayedStage.id}
-        groupId={displayedGroup.id}
-        problems={displayedStage.Assignments.filter(item => item.active && item.groupId === displayedGroup.id).map(item => ({
-          id: item.sessionProblemId, orderIndex: item.orderIndex, alias: item.alias, title: item.SessionProblem.titleSnapshot,
-        }))}
-        initialProblemId={activeRankingSubmission.problemId}
-        initialUserId={activeRankingSubmission.userId}
-        initialHistoryScope="through-stage"
-        lockContext
-        onOpen={id => {
-          setRankingSubmissionContext(null)
-          setSubmissionDetailId(id)
-        }}
-      />}
-    </DetailDialog>
-
-    <SubmissionDetailModal
-      isOpen={submissionDetailId != null}
-      onClose={() => setSubmissionDetailId(null)}
-      submissionId={submissionDetailId}
-      activity={{ kind: 'training', id: sessionId }}
-      onSubmissionUpdated={() => void refresh(true)}
-    />
+    {submissionTarget?.scopeKey === submissionScopeKey && displayedStage && displayedGroup && <TrainingSubmissionDialog
+      sessionId={sessionId}
+      stageId={displayedStage.id}
+      groupId={displayedGroup.id}
+      target={submissionTarget}
+      onClose={() => setSubmissionTarget(null)}
+      onOpen={setSubmissionDetailId}
+      onUpdated={() => void refresh(true)}
+    />}
   </PageFrame>
 }

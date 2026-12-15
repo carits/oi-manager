@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { ArrowRight, ClipboardList, GraduationCap, Trophy, Users, UsersRound, AlertCircle, CalendarClock } from 'lucide-react'
+import { ArrowRight, ClipboardList, GraduationCap, Trophy, AlertCircle, CalendarClock } from 'lucide-react'
 import { useAuth } from '@/features/auth'
 import { usePathname } from 'next/navigation'
 import { currentWorkspacePrefix } from '@/lib/workspacePath'
@@ -24,15 +24,10 @@ type InboxTask = {
 }
 type InboxTeam = { id: string; name: string; description: string | null; memberCount: number }
 type OrganizationInboxPayload = {
-  pendingJoinCount: number
-  unassignedLearnerCount: number
   pendingTeamRequestCount: number
   pendingInvitationCount: number
   teamCount: number
   teamMemberCount: number
-  assignmentCount: number
-  trainingCount: number
-  contestCount: number
   taskHasMore: boolean
   teamHasMore: boolean
   teams: InboxTeam[]
@@ -51,6 +46,12 @@ function taskLevel(task: InboxTask) {
     task.status === 'REVIEWING' || task.status === 'running' ? 'urgent' : 'normal'
 }
 
+const quickActions = [
+  { capability: 'assignment.create', path: '/homeworks', label: '布置作业', Icon: ClipboardList },
+  { capability: 'contest.manage', path: '/training-sessions', label: '开始训练', Icon: GraduationCap },
+  { capability: 'contest.manage', path: '/contests', label: '创建比赛', Icon: Trophy },
+]
+
 export default function TeacherPage() {
   const { user, sessionKey } = useAuth()
   const pathname = usePathname()
@@ -58,51 +59,44 @@ export default function TeacherPage() {
   const organizationId = pathname.match(/^\/org\/([^/]+)/)?.[1] || ''
   const inboxResource = useResource<OrganizationInboxPayload>(
     '/api/organizations/' + encodeURIComponent(organizationId) + '/members/inbox',
-    { sessionKey, dedupingInterval: 30000 },
+    { sessionKey, keepPreviousData: false, dedupingInterval: 1000 },
   )
   const data = inboxResource.data
   const principal = user?.organizationRole === 'school_principal' || user?.organizationRole === 'organization_admin'
   const terms = getOrganizationTerms(user?.organizationType)
+  const actions = quickActions.filter(action => user?.organizationCapabilities?.includes(action.capability))
 
   return (
     <PageFrame>
-      <PageHeader title={principal ? terms.organization + '工作概览' : '教学工作概览'} description={'你好，' + (user?.username || '老师')} />
+      <PageHeader title={principal ? terms.organization + '工作概览' : '教学工作概览'} description={'你好，' + (user?.username || '老师')}
+        actions={actions.length > 0 && actions.map(({ path, label, Icon }) => (
+          <Link key={path} prefetch={false} className={styles.createLink} href={prefix + path + '?create=1&from=overview'}>
+            <Icon size={16} aria-hidden="true" />{label}
+          </Link>
+        ))}
+      />
       <AsyncRegion state={inboxResource.state} onRetry={inboxResource.retry} emptyText="当前没有可展示的组织工作台数据" skeletonRows={5}>
         {() => data ? <>
           <section className={styles.section}>
-            <div className={styles.sectionHeader}><h2 className={styles.sectionTitle}>待处理事项</h2><span className={styles.sectionHint}>共 {data.assignmentCount + data.trainingCount + data.contestCount} 项{data.taskHasMore ? '（仅展示最近事项）' : ''}</span></div>
+            <div className={styles.sectionHeader}><h2 className={styles.sectionTitle}>待处理事项</h2>{data.taskHasMore && <span className={styles.sectionHint}>仅显示部分事项，更多请查看对应列表</span>}</div>
             <div className={styles.taskInbox}>
               {data.tasks.map(item => <Link prefetch={false} className={styles.taskItem} href={item.href} key={item.id}>
                 <span className={styles.taskUrgency} data-level={taskLevel(item)}>{taskIcon(item.kind)}{item.actionLabel}</span>
                 <span><strong>{item.title}</strong><small><CalendarClock size={13} /> {item.detail}</small></span>
                 <ArrowRight size={16} />
               </Link>)}
-              {!data.tasks.length && <p className={styles.inboxEmpty}>当前没有必须处理的事项，可以查看教学数据或准备下一项任务。</p>}
+              {!data.tasks.length && <p className={styles.inboxEmpty}>当前没有待处理事项</p>}
             </div>
           </section>
-          <div className={styles.metricGrid}>
+          {(data.teamCount > 0 || data.pendingInvitationCount + data.pendingTeamRequestCount > 0) && <div className={styles.metricGrid}>
             <div className={styles.metric}><p className={styles.metricLabel}>负责团队</p><p className={styles.metricValue}>{data.teamCount}</p></div>
             <div className={styles.metric}><p className={styles.metricLabel}>团队成员</p><p className={styles.metricValue}>{data.teamMemberCount}</p></div>
             <div className={styles.metric}><p className={styles.metricLabel}>待处理邀请</p><p className={styles.metricValue}>{data.pendingInvitationCount + data.pendingTeamRequestCount}</p><p className={styles.metricHint}>组织邀请与团队申请</p></div>
-          </div>
-          <div className={styles.dashboardGrid}>
-            <section className={styles.section}>
-              <div className={styles.sectionHeader}><h2 className={styles.sectionTitle}>我的团队</h2>{data.teamHasMore && <span className={styles.sectionHint}>仅展示最近团队</span>}<Link prefetch={false} className={styles.sectionLink} href={prefix + '/teams'}>团队列表<ArrowRight size={14} /></Link></div>
-              <div className={styles.list}>{data.teams.map(team => <Link prefetch={false} className={styles.listItem} key={team.id} href={prefix + '/teams/' + team.id}><span className={styles.listMain}><span className={styles.listTitle}>{team.name}</span><span className={styles.listMeta}><span>{team.memberCount} 名成员</span><span>{team.description || '暂无团队说明'}</span></span></span><ArrowRight size={16} /></Link>)}</div>
-              {!data.teams.length && <p className={styles.inboxEmpty}>还没有负责的团队</p>}
-            </section>
-            <section className={styles.section}>
-              <div className={styles.sectionHeader}><h2 className={styles.sectionTitle}>开始处理</h2></div>
-              <div className={styles.actionList}>
-                <Link prefetch={false} className={styles.actionLink} href={prefix + '/management?tab=students'}><span className={styles.actionIcon}><Users size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>学员</span></span><ArrowRight size={16} /></Link>
-                <Link prefetch={false} className={styles.actionLink} href={prefix + '/homeworks'}><span className={styles.actionIcon}><ClipboardList size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>课后独立完成</span><span className={styles.actionHint}>布置作业，查看完成情况并安排订正</span></span><ArrowRight size={16} /></Link>
-                <Link prefetch={false} className={styles.actionLink} href={prefix + '/training-sessions'}><span className={styles.actionIcon}><GraduationCap size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>课堂分阶段训练</span><span className={styles.actionHint}>按阶段、分组和现场推进组织课堂训练</span></span><ArrowRight size={16} /></Link>
-                <Link prefetch={false} className={styles.actionLink} href={prefix + '/contests'}><span className={styles.actionIcon}><Trophy size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>定时竞赛</span><span className={styles.actionHint}>安排固定起止时间、榜单和规则</span></span><ArrowRight size={16} /></Link>
-                <Link prefetch={false} className={styles.actionLink} href={prefix + '/teams'}><span className={styles.actionIcon}><UsersRound size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>团队</span></span><ArrowRight size={16} /></Link>
-                {principal && <Link prefetch={false} className={styles.actionLink} href={prefix + '/management?tab=teachers'}><span className={styles.actionIcon}><GraduationCap size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>{terms.coach}</span></span><ArrowRight size={16} /></Link>}
-              </div>
-            </section>
-          </div>
+          </div>}
+          {data.teams.length > 0 && <section className={styles.section}>
+            <div className={styles.sectionHeader}><h2 className={styles.sectionTitle}>我的团队</h2>{data.teamHasMore && <span className={styles.sectionHint}>仅展示最近团队</span>}<Link prefetch={false} className={styles.sectionLink} href={prefix + '/teams'}>团队列表<ArrowRight size={14} /></Link></div>
+            <div className={styles.list}>{data.teams.map(team => <Link prefetch={false} className={styles.listItem} key={team.id} href={prefix + '/teams/' + team.id}><span className={styles.listMain}><span className={styles.listTitle}>{team.name}</span><span className={styles.listMeta}><span>{team.memberCount} 名成员</span><span>{team.description || '暂无团队说明'}</span></span></span><ArrowRight size={16} /></Link>)}</div>
+          </section>}
         </> : null}
       </AsyncRegion>
     </PageFrame>

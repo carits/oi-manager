@@ -17,6 +17,8 @@ import { Button } from "@/components/ui/Button";
 import { FormDialog } from "@/components/ui/Dialogs";
 import { Select } from "@/components/ui/FormControls";
 import { useToast } from "@/components/ui/Toast";
+import { getOrganizationTerms } from "@/lib/organizationTerms";
+import { useAuth } from "@/features/auth";
 import { createClientUUID } from "@/lib/uuid";
 import type { CaritsAccount, EvaluationCreditOverview } from "@oi-manager/contracts";
 import { getOrganizationCaritsTransactions, getPersonalCaritsTransactions } from "@/features/carits";
@@ -30,15 +32,22 @@ import {
   walletTransactionTypeLabel,
 } from "./wallet-display";
 
-export function WalletPage({
-  scope,
-  organizationId,
-  embedded = false,
-}: {
+interface WalletPageProps {
   scope: "personal" | "organization";
   organizationId?: string;
   embedded?: boolean;
-}) {
+}
+
+export function WalletPage(props: WalletPageProps) {
+  const { user } = useAuth();
+  const organization = getOrganizationTerms(user?.organizationType).organization;
+  const key = JSON.stringify([user?.userId, props.scope, props.organizationId]);
+  return <WalletContent key={key} {...props} organization={organization} />;
+}
+
+function WalletContent({
+  scope, organizationId, embedded = false, organization,
+}: WalletPageProps & { organization: string }) {
   const toast = useToast();
   const [data, setData] = useState<CaritsAccount | null>(null),
     [evaluation, setEvaluation] = useState<EvaluationCreditOverview | null>(null);
@@ -282,7 +291,7 @@ export function WalletPage({
       )}
       {scope === "organization" && (
         <p className={styles.note}>
-          学校贡献归属已记录；学校配套奖励暂未启用。
+          {organization}贡献归属已记录，配套奖励暂未启用。
         </p>
       )}
       <FormDialog
@@ -325,7 +334,7 @@ export function WalletPage({
   return (
     <PageFrame width="reading">
       <PageHeader
-        title={scope === "personal" ? "我的钱包与评测额度" : "学校资产"}
+        title={scope === "personal" ? "我的钱包与评测额度" : `${organization}资产`}
       />
       {content}
     </PageFrame>

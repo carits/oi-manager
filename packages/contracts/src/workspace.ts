@@ -1,6 +1,16 @@
 import { z } from 'zod'
 import { defineApiEndpoint } from './http'
 
+// 工作区目录与切换路由共用模块名，具体资源和操作仍由服务端逐项授权。
+export const personalWorkspaceSections = ['teams', 'problems', 'contests', 'training-sessions', 'problem-lists', 'rankings', 'submissions', 'knowledge'] as const
+export const organizationWorkspaceSections = ['overview', 'campus', 'management', 'teams', 'homeworks', 'contests', 'training-sessions', 'problems', 'problem-lists', 'rankings', 'submissions', 'knowledge'] as const
+const studentSections = organizationWorkspaceSections.filter(section => section !== 'management' && section !== 'problems')
+
+export function organizationModulesForRole(role?: string | null): readonly string[] {
+  if (role === 'school_principal' || role === 'organization_admin' || role === 'teacher') return organizationWorkspaceSections
+  return role === 'student' ? studentSections : []
+}
+
 const WorkspaceBaseSchema = z.object({
   availableModules: z.array(z.string().min(1)),
 })

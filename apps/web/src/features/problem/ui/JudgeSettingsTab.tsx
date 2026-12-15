@@ -12,7 +12,6 @@ import { Input, Select, Textarea } from '@/components/ui/FormControls'
 import { filenameFromContentDisposition, saveBlobDownload } from '@/lib/download'
 import { useToast } from '@/components/ui/Toast'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
-import { ProblemHackConfigPanel } from './ProblemHackConfigPanel'
 import { ProblemTestGraphPanel } from './ProblemTestGraphPanel'
 import { getLanguageLabel } from '@/lib/judge-constants'
 import { LOCAL_JUDGE_LANGUAGES } from '@oi-manager/shared'
@@ -24,6 +23,7 @@ import { ProblemContributionAdminPanel } from './ProblemContributionAdminPanel'
 import { JudgeTestdataPanel } from './JudgeTestdataPanel'
 import {
   getProblemJudgeSettings,
+  getProblemTestSetWriter,
   getProblemTestSetWriterByRequest,
   deleteProblemChecker,
   listProblemCheckers,
@@ -110,6 +110,15 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
   const [testdataVisited, setTestdataVisited] = useState(false)
   const [hackVisited, setHackVisited] = useState(false)
   const [saving, setSaving] = useState(false)
+  const configLock = useRef(false)
+  const [pendingConfig, setPendingConfig] = useState<{
+    requestId: string
+    operationId?: string | null
+    fingerprint: string
+    expectedFence: number
+  } | null>(null)
+  const [checkingConfig, setCheckingConfig] = useState(false)
+  const [configNotice, setConfigNotice] = useState('')
   const [legacyTab, setActiveTab] = useState<'basic' | 'data' | 'testdata' | 'assets' | 'hack'>('basic')
   const [testGraphDirty, setTestGraphDirty] = useState(false)
 
@@ -121,8 +130,8 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
   useEffect(() => {
     if (managementSection === 'testdata' && dataView === 'files' && judgeMode === 'oi') setGraphVisited(true)
     if (managementSection === 'testdata' && dataView === 'files' && judgeMode === 'acm') setTestdataVisited(true)
-    if (managementSection === 'contributions') setHackVisited(true)
-  }, [managementSection, judgeMode, dataView])
+    if (activeTab === 'hack') setHackVisited(true)
+  }, [managementSection, judgeMode, dataView, activeTab])
   const lastScrolledFocusRef = useRef<string | null>(null)
   useEffect(() => {
     const root = managementRoot.current
@@ -515,14 +524,16 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
       toast.error(outcome.message)
       return outcome
     }
-    if (!baseRef.current || saving || transitioningMode || ['queued', 'unknown'].includes(modeOutcome?.status || '')) {
+    if (!baseRef.current || configLock.current || pendingConfig || saving || transitioningMode || ['queued', 'unknown'].includes(modeOutcome?.status || '')) {
       return { status: 'rejected', message: '请先核对当前加载或更新状态' } as JudgeSaveOutcome
     }
     const submittedFingerprint = JSON.stringify(buildConfig(subtasksOverride))
     const base = { ...baseRef.current }
     const requestId = createClientUUID()
+    configLock.current = true
     try {
       setSaving(true)
+      setConfigNotice('')
       const config: JudgeConfig = buildConfig(subtasksOverride)
 
       const timeVal = timeLimit ? parseInt(timeLimit) : 1000
@@ -557,7 +568,11 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
         onApplied?.(result.data.updatedAt)
         toast.success(outcome.message)
       } else if (outcome.status === 'queued') {
-        toast.success('评测配置更新已排队，尚未生效')
+        setPendingConfig({
+          requestId, operationId: outcome.operationId, fingerprint: submittedFingerprint,
+          expectedFence: (base.fencingToken ?? 0) + 1,
+        })
+        setConfigNotice('评测配置更新已排队，尚未生效。')
       } else toast.error(outcome.message)
       return outcome
     } catch (error) {
@@ -565,7 +580,50 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
       const outcome: JudgeSaveOutcome = { status: 'unknown', message: '保存失败，请稍后重试' }
       toast.error(outcome.message); return outcome
     } finally {
+      configLock.current = false
       setSaving(false)
+    }
+  }
+
+  const checkConfigUpdate = async () => {
+    if (!pendingConfig || configLock.current) return
+    configLock.current = true
+    setCheckingConfig(true)
+    try {
+      const writer = pendingConfig.operationId
+        ? await getProblemTestSetWriter(problemId, pendingConfig.operationId)
+        : await getProblemTestSetWriterByRequest(problemId, pendingConfig.requestId)
+      if (!writer) {
+        setConfigNotice('暂未找到原任务，请稍后再查看。')
+        return
+      }
+      if (writer.status === 'FAILED' || writer.status === 'CANCELLED') {
+        setPendingConfig(null)
+        setConfigNotice('评测配置未生效，修改已保留。请核对后再保存。')
+        return
+      }
+      if (writer.status !== 'SUCCEEDED') {
+        setConfigNotice('评测配置仍在更新，尚未生效。')
+        return
+      }
+      const latest = await getProblemJudgeSettings(problemId)
+      setPendingConfig(null)
+      if (latest.expectedFencingToken !== pendingConfig.expectedFence) {
+        setConfigNotice('评测配置已生效，但数据随后又有变化。当前输入已保留，请重新核对配置。')
+        return
+      }
+      // 核对时只更新已提交的基线，保留排队期间继续编辑的内容。
+      initialConfigRef.current = pendingConfig.fingerprint
+      baseRef.current = { updatedAt: latest.updatedAt, fencingToken: latest.expectedFencingToken }
+      setConfigRevision(value => value + 1)
+      setConfigNotice(configFingerprintRef.current === pendingConfig.fingerprint
+        ? '评测配置已生效。' : '评测配置已生效，后续修改尚未保存。')
+      onApplied?.(latest.updatedAt)
+    } catch {
+      setConfigNotice('暂时无法核对原任务，修改已保留，请稍后再查看。')
+    } finally {
+      configLock.current = false
+      setCheckingConfig(false)
     }
   }
 
@@ -580,7 +638,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
     await fetchJudgeConfig(original.fingerprint)
   }
   const confirmModeTransition = async () => {
-    if (!pendingJudgeMode || transitioningMode || modeLock.current || ['queued', 'unknown'].includes(modeOutcome?.status || '')) return
+    if (!pendingJudgeMode || pendingConfig || configLock.current || transitioningMode || modeLock.current || ['queued', 'unknown'].includes(modeOutcome?.status || '')) return
     if (pendingJudgeMode === loadedJudgeMode) { setPendingJudgeMode(null); return }
     const targetMode = pendingJudgeMode
     modeLock.current = true; setTransitioningMode(true)
@@ -626,13 +684,13 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
   const configFingerprint = JSON.stringify(configForYaml)
   configFingerprintRef.current = configFingerprint
   useUnsavedChanges(`problem-judge:${problemId}`,
-    Boolean(initialConfigRef.current && initialConfigRef.current !== configFingerprint) || testGraphDirty || saving || uploading || Boolean(uploadAttempt) || Boolean(pendingImport),
+    Boolean(initialConfigRef.current && initialConfigRef.current !== configFingerprint) || testGraphDirty || Boolean(pendingConfig) || saving || uploading || Boolean(uploadAttempt) || Boolean(pendingImport),
     `${configFingerprint}:${testGraphDirty}:${configRevision}:${saving}:${uploading}:${uploadAttempt?.status || ''}:${pendingImport ? `${pendingImport.kind}:${pendingImport.files.length}` : ''}`)
 
   // 脏检测：对比当前配置与初始配置
   const checkIsDirty = (): boolean => {
     if (!initialConfigRef.current) return false
-    return testGraphDirty || JSON.stringify(buildConfig()) !== initialConfigRef.current
+    return testGraphDirty || Boolean(pendingConfig) || JSON.stringify(buildConfig()) !== initialConfigRef.current
   }
 
   // 暴露 saveConfig / isDirty / getStagedFiles 方法给父组件（ProblemForm 的主保存按钮调用）
@@ -812,12 +870,18 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
           <span className={unifiedStyles.u5}>MB</span>
         </div>
         <div className={unifiedStyles.u6}>
-          <Button variant="primary" type="button" onClick={() => void handleSaveConfig()} disabled={saving || loading || transitioningMode || ['queued', 'unknown'].includes(modeOutcome?.status || '')}>
+          <Button variant="primary" type="button" onClick={() => void handleSaveConfig()} disabled={saving || Boolean(pendingConfig) || loading || transitioningMode || ['queued', 'unknown'].includes(modeOutcome?.status || '')}>
             {saving ? '保存中...' : '保存评测配置'}
           </Button>
         </div>
       </div>
 
+        {configNotice && (
+          <div role="status">
+            {configNotice}
+            {pendingConfig && <Button type="button" size="sm" variant="outline" loading={checkingConfig} onClick={checkConfigUpdate}>查看更新状态</Button>}
+          </div>
+        )}
       </div>
       {managementSection === 'testdata' && <nav aria-label="测试数据分区" className={unifiedStyles.dataViews}>
         {([['files', '数据与样例', undefined], ['generation', '生成与检查', 'programs']] as const).map(([view, title, target]) =>
@@ -826,7 +890,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
       </nav>}
       {/* ===== Tab 切换 ===== */}
       {!managementSection && <div className={unifiedStyles.u9}>
-        {([['basic', '基础配置'], ...(judgeMode === 'oi' && problemId ? [['data', '数据与分组'] as const] : []), ...(judgeMode === 'acm' ? [['testdata', '测试数据'] as const] : []), ...(problemId ? [['assets', '评测资产与生成'] as const, ['hack', 'Hack'] as const] : [])] as const).map(([key, label]) => (
+        {([['basic', '基础配置'], ...(judgeMode === 'oi' && problemId ? [['data', '数据与分组'] as const] : []), ...(judgeMode === 'acm' ? [['testdata', '测试数据'] as const] : []), ...(problemId ? [['assets', '评测资产与生成'] as const, ['hack', '数据贡献'] as const] : [])] as const).map(([key, label]) => (
           <Button variant="ghost" type="button" key={key} onClick={() => {
             if (key === 'data') setGraphVisited(true)
             setActiveTab(key)
@@ -855,7 +919,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
             <div className={unifiedStyles.sectionHeading}>评测赛制</div>
             <div className={unifiedStyles.u11}>
               {([['acm', 'ACM 赛制'], ['oi', 'OI 赛制']] as const).map(([mode, label]) => (
-                <Button variant="ghost" type="button" key={mode} onClick={() => {
+                <Button variant="ghost" type="button" key={mode} disabled={saving || Boolean(pendingConfig)} onClick={() => {
                   if (mode !== loadedJudgeMode) { setPendingJudgeMode(mode); return }
                   setJudgeMode(mode)
                   // Lemon supports partial scores and is intentionally OI-only.
@@ -1103,22 +1167,20 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
         /></div>
       )}
 
-      {managementSection === 'contributions' && problemId && (
-        <ProblemContributionAdminPanel
-          problemId={problemId}
-          judgeMode={judgeMode}
-          problemType={problemType}
-          active={active}
-          onTechnicalRows={onTechnicalRows}
-        />
+      {(activeTab === 'hack' || hackVisited) && problemId && (
+        <div hidden={activeTab !== 'hack'}>
+          <ProblemContributionAdminPanel
+            key={problemId}
+            problemId={problemId}
+            judgeMode={judgeMode}
+            problemType={problemType}
+            active={active && activeTab === 'hack'}
+            onTechnicalRows={onTechnicalRows}
+          />
+        </div>
       )}
       {(activeTab === 'assets' || managementSection) && problemId && <ProblemJudgeAssetsPanel problemId={problemId} judgeMode={judgeMode}
         managementSection={managementSection} active={active} dataView={dataView} focus={focus} libraryScope={libraryScope} onTechnicalRows={onTechnicalRows} />}
-      {(activeTab === 'hack' || hackVisited) && problemId && (
-        <div hidden={activeTab !== 'hack'}>
-          <details><summary>反例贡献设置</summary><ProblemHackConfigPanel problemId={problemId} judgeMode={judgeMode} problemType={problemType} active={active && activeTab === 'hack'} /></details>
-        </div>
-      )}
 
       {/* ===== 确认弹窗 ===== */}
       <ConfirmModal

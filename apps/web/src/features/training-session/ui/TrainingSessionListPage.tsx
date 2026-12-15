@@ -60,6 +60,9 @@ export function TrainingSessionListPage({ organizationId, teamId }: { organizati
   })
   const teams = teamsResource.data || []
   const canCreateTraining = canViewTrainingManagement || Boolean(!organizationId && (teamId || teams.length))
+  const fromOverview = Boolean(organizationId && !teamId && canViewTrainingManagement &&
+    user?.organizationCapabilities?.includes('contest.manage') &&
+    searchParams.get('create') === '1' && searchParams.get('from') === 'overview')
   const managerView = canCreateTraining
   const listFilter = location.status
   const query = buildTrainingListQuery({ organizationId, fixedTeamId: teamId, selectedTeamId: listTeamId, state: listFilter, page: location.page, pageSize: 20, keyword: location.keyword })
@@ -187,6 +190,15 @@ export function TrainingSessionListPage({ organizationId, teamId }: { organizati
         </div></div>}
       </div>}</AsyncRegion>
     </Section>
-    <TrainingSetupDialog isOpen={setupOpen} organizationId={organizationId} fixedTeamId={teamId} teams={teams} onClose={() => setSetupOpen(false)} onPublished={resource.retry} />
+    <TrainingSetupDialog
+      key={organizationId || teamId || 'personal'}
+      isOpen={setupOpen || fromOverview} organizationId={organizationId} fixedTeamId={teamId}
+      teams={teams} fromOverview={fromOverview}
+      onClose={() => {
+        setSetupOpen(false)
+        if (fromOverview) router.replace(`/org/${organizationId}/overview`)
+      }}
+      onPublished={() => { setSetupOpen(false); return resource.retry() }}
+    />
   </PageFrame>
 }

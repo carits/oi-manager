@@ -2,11 +2,12 @@
 
 import { publicErrorMessage } from '@/lib/humanErrors'
 import { useCallback, useEffect, useState } from 'react'
-import { Input, Select, Textarea } from '@/components/ui/FormControls'
+import { Input, Select } from '@/components/ui/FormControls'
 import { Search, UsersRound } from 'lucide-react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { Pagination } from '@/components/ui/Pagination'
 import { Table } from '@/components/ui/Table'
+import { getOrganizationTerms } from '@/lib/organizationTerms'
 import { useAuth } from '@/features/auth'
 import { UserIdentityLink } from '@/features/user-profile'
 import { getMetricRanking, type RankingMetric, type RankingScope } from '../api/rankingApi'
@@ -35,6 +36,7 @@ function rankClass(index: number) {
 
 export function MetricRankingWorkspace({ scope, metric }: MetricRankingWorkspaceProps) {
   const { user } = useAuth()
+  const terms = getOrganizationTerms(user?.organizationType)
   const pathname = usePathname()
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -50,6 +52,7 @@ export function MetricRankingWorkspace({ scope, metric }: MetricRankingWorkspace
   const [total, setTotal] = useState(0)
   const [totalPages, setTotalPages] = useState(1)
   const [grades, setGrades] = useState<string[]>([])
+  const [retry, setRetry] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -71,7 +74,7 @@ export function MetricRankingWorkspace({ scope, metric }: MetricRankingWorkspace
     return () => window.clearTimeout(timer)
   }, [query, searchValue, updateQuery])
 
-  const fetchRankings = useCallback(async (signal?: AbortSignal) => {
+  const fetchRankings = useCallback(async (signal: AbortSignal) => {
     const organizationId = pathname.match(/^\/org\/([^/]+)/)?.[1]
     if (scope === 'campus' && !organizationId) return
     setLoading(true)
@@ -85,16 +88,19 @@ export function MetricRankingWorkspace({ scope, metric }: MetricRankingWorkspace
           includeGraduated: scope === 'campus' && !isContribution && includeGraduated ? '1' : undefined,
         },
       })
+      if (signal.aborted) return
       setRows(result.items)
       setTotal(result.total)
       setTotalPages(result.totalPages)
       setGrades(result.filters?.grades || [])
     } catch (requestError) {
-      if (signal?.aborted) return
+      if (signal.aborted) return
       setRows([])
+      setTotal(0)
+      setTotalPages(1)
       setError(publicErrorMessage(requestError, '排名获取失败'))
     } finally {
-      if (!signal?.aborted) setLoading(false)
+      if (!signal.aborted) setLoading(false)
     }
   }, [grade, includeGraduated, isContribution, metric, page, pageSize, query, pathname, ratingTrack, scope])
 
@@ -102,14 +108,14 @@ export function MetricRankingWorkspace({ scope, metric }: MetricRankingWorkspace
     const controller = new AbortController()
     void fetchRankings(controller.signal)
     return () => controller.abort()
-  }, [fetchRankings])
+  }, [fetchRankings, retry])
 
   const startIndex = (page - 1) * pageSize
   const currentUserId = user?.userId
   const valueLabel = metricLabel(metric)
 
   return (
-    <section className={styles.workspace} aria-label={`${scope === 'campus' ? '校内' : '个人'}${valueLabel}排行榜`}>
+    <section className={styles.workspace} aria-label={`${scope === 'campus' ? terms.organization : '个人'}${valueLabel}排行榜`}>
       <div className={styles.toolbar}>
         <div className={styles.filters}>
           <label className={styles.searchField}>
@@ -139,11 +145,11 @@ export function MetricRankingWorkspace({ scope, metric }: MetricRankingWorkspace
           {scope === 'campus' && !isContribution && (
             <label className={styles.checkboxField}>
               <Input type="checkbox" checked={includeGraduated} onChange={event => updateQuery({ includeGraduated: event.target.checked ? '1' : null })} />
-              <span>包含已毕业学生</span>
+              <span>包含已毕业{terms.learner}</span>
             </label>
           )}
         </div>
-        <span className={styles.total} aria-live="polite"><UsersRound size={16} aria-hidden="true" />共 <strong>{total}</strong> 人</span>
+        <span className={styles.total} aria-live="polite"><UsersRound size={16} aria-hidden="true" />共 <strong>{loading || error ? '—' : total}</strong> 人</span>
       </div>
 
       <Table
@@ -151,9 +157,9 @@ export function MetricRankingWorkspace({ scope, metric }: MetricRankingWorkspace
         data={rows}
         loading={loading}
         error={error}
-        onRetry={() => void fetchRankings()}
+        onRetry={() => setRetry(count => count + 1)}
         emptyText={query || grade ? '没有符合筛选条件的排名数据' : isContribution ? '暂无贡献记录' : `暂无${valueLabel}排名数据`}
-        caption={`${scope === 'campus' ? '校内' : '个人'}${valueLabel}排行榜`}
+        caption={`${scope === 'campus' ? terms.organization : '个人'}${valueLabel}排行榜`}
         isCurrentRow={row => String(row.userId) === String(currentUserId) || String(row.id) === String(currentUserId)}
         columns={[
           {
@@ -168,7 +174,7 @@ export function MetricRankingWorkspace({ scope, metric }: MetricRankingWorkspace
           },
           {
             key: 'identity',
-            label: scope === 'campus' ? (isContribution ? '成员' : '学生') : '用户名',
+            label: scope === 'campus' ? (isContribution ? '成员' : terms.learner) : '用户名',
             width: '220px',
             render: row => (
               <span className={styles.identity}>

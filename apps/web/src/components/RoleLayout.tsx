@@ -3,7 +3,7 @@ import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { SessionUnavailable } from './SessionUnavailable'
 import { getServerSession } from '@/lib/serverSession'
-import { getRoleHome } from '@/lib/roleAccess'
+import { getRoleHome, roleHasAccess } from '@/lib/roleAccess'
 import { isGlobalAdministrator } from '@/lib/capabilities'
 import { resolveNavigationContext } from '@/lib/navigationContext'
 import { authorizationRoleForContext } from '@/lib/serverRequestContext'
@@ -41,7 +41,7 @@ export async function RoleLayout({ children, allowedRoles, homePath, contentClas
     .find(rule => pathname === rule.prefix || pathname.startsWith(`${rule.prefix}/`))
   const effectiveAllowedRoles = matchingOverride?.allowedRoles || allowedRoles
   const authorizationRole = authorizationRoleForContext(session.user, requiredContext)
-  if (!authorizationRole || !effectiveAllowedRoles.includes(authorizationRole)) {
+  if (!roleHasAccess(authorizationRole, effectiveAllowedRoles)) {
     if (isGlobalAdministrator(session.user.accountRole)) redirect(getRoleHome(session.user.accountRole, 'organization'))
     redirect('/identity')
   }

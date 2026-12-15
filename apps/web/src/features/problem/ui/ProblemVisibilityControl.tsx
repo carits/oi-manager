@@ -80,6 +80,7 @@ export function ProblemVisibilityControl({
   const [grantBusy, setGrantBusy] = useState(false)
 
   const canSwitchNow = Boolean(canManageVisibility && problemId)
+  const publicBlocked = isPlatform && effectiveVisibility === 'private' && publicSwitchBlocked
   const showGrants = Boolean(isPlatform && canSwitchNow && effectiveVisibility === 'private')
 
   const loadGrants = useCallback(async () => {
@@ -100,6 +101,10 @@ export function ProblemVisibilityControl({
 
   const confirmVisibilitySwitch = async () => {
     if (!pendingTarget || !problemId || visibilitySaving) return
+    if (pendingTarget === 'public' && publicBlocked) {
+      setPendingTarget(null)
+      return
+    }
     if (!expectedUpdatedAt) {
       toast.error('请先刷新页面获取最新题目版本后再修改可见范围')
       return
@@ -179,7 +184,7 @@ export function ProblemVisibilityControl({
               variant={effectiveVisibility === 'public' ? 'primary' : 'ghost'}
               aria-pressed={effectiveVisibility === 'public'}
               loading={visibilitySaving && pendingTarget === 'public'}
-              disabled={visibilitySaving || (isPlatform && effectiveVisibility === 'private' && publicSwitchBlocked)}
+              disabled={visibilitySaving || publicBlocked}
               onClick={() => { if (effectiveVisibility !== 'public') setPendingTarget('public') }}
             >
               {visibilityLabels.public}
@@ -204,6 +209,10 @@ export function ProblemVisibilityControl({
       <p className={styles.detail}>
         {problemId ? visibilityInfo.detail : '新建题目默认设为私有，保存后可按需切换为公开。'}
       </p>
+
+      {canSwitchNow && publicBlocked && (
+        <p className={styles.detail} role="status">请先通过发布前质量检查，再将题目设为公开。</p>
+      )}
 
       {showGrants && (
         <div className={styles.grantsSection}>

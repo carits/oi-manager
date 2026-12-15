@@ -23,7 +23,7 @@ describe('navigation route reachability', () => {
     const detail = fs.readFileSync(new URL('../features/problem/ui/ProblemDetail.tsx', import.meta.url), 'utf8')
     const list = fs.readFileSync(new URL('../features/problem/ui/ProblemListPage.tsx', import.meta.url), 'utf8')
     expect(list).toContain('returnTo=')
-    expect(detail).toContain("requestedReturn?.startsWith")
+    expect(detail).toContain('safeProblemReturnTo(requestedReturn, pathPrefix)')
     expect(detail).toContain("new URLSearchParams(searchParams.toString())")
     expect(detail).toContain("router.replace")
   })

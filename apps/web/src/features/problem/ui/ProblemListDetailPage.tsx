@@ -1,23 +1,19 @@
 'use client'
-import { formatProblemDifficulty, type TeamSummary } from '@oi-manager/contracts'
+import { formatProblemDifficulty } from '@oi-manager/contracts'
 import { difficultyColorStyle } from '../model/problemDifficultyColors'
-import { listTeams } from '@/features/team/api/teamApi'
-import { LoadError } from '@/components/ui/LoadError'
 
 import { publicErrorMessage } from '@/lib/humanErrors'
 import { ContextualLearningTags } from './ContextualLearningTags'
 import React, { useState, useEffect, useCallback, useRef } from 'react'
 import { TableRoot, TableHead, TableBody, TableRow, TableHeaderCell, TableCell } from '@/components/ui/TablePrimitives'
 import unifiedStyles from './ProblemListDetailPage.unified.module.css'
-import { Checkbox, Input, Select, Textarea } from '@/components/ui/FormControls'
-import { FormField } from '@/components/ui/FormField'
+import { Input, Select, Textarea } from '@/components/ui/FormControls'
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
 import { usePathname, useRouter, useParams, useSearchParams } from 'next/navigation'
 import { useAuth } from '@/features/auth'
 import { currentWorkspacePrefix, isPersonalPath } from '@/lib/workspacePath'
-import { DetailDialog, FormDialog } from '@/components/ui/Dialogs'
-import { ConfirmModal } from '@/components/ui/ConfirmModal'
+import { ConfirmDialog, DetailDialog, FormDialog } from '@/components/ui/Dialogs'
 import apiClient from '@/lib/apiClient'
 import { useToast } from '@/components/ui/Toast'
 import { OJ_PLATFORMS_NO_ALL, ojPlatformDisplayName } from '@/lib/oj-platforms'
@@ -25,9 +21,9 @@ import { getAssetUrl } from '@/lib/assets'
 import { Edit3, Send, Share2 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Empty } from '@/components/ui/Empty'
-import { ProblemListEditor, ProblemReferenceLink, ProblemReferenceSelector, type SelectedCanonicalProblem, type SelectedProblemReference } from '@/features/problem-selection'
+import { ProblemListEditor, type SelectedProblemReference } from '@/features/problem-selection'
 import { getProblemReadiness } from '@/features/problem-selection/api/problemSelectionApi'
-import { createProblemListAssignment, getProblemListDetail, getProblemListEntryProblem, preflightProblemListAssignment } from '@/features/problem-selection/api/problemListApi'
+import { getProblemListDetail, getProblemListEntryProblem } from '@/features/problem-selection/api/problemListApi'
 import type { ProblemReadinessSummary } from '@/features/problem-selection'
 
 const avatarStyle = (avatar?: string | null): React.CSSProperties => ({
@@ -38,6 +34,8 @@ import { PageHeader } from '@/components/ui/PageHeader'
 import { SkeletonRegion } from '@/components/ui/AsyncRegion'
 import { Toolbar, ToolbarGroup } from '@/components/ui/Toolbar'
 import styles from './ProblemListDetail.module.css'
+
+const ProblemListAssignmentDialog = dynamic(() => import('./ProblemListAssignmentDialog'))
 
 const MarkdownRenderer = dynamic(
   () => import('@/components/ui/MarkdownRenderer').then(module => module.MarkdownRenderer),
@@ -138,17 +136,6 @@ function getOjPlatformLabel(ojBindings: string | null, ojName?: string | null): 
   return '-'
 }
 
-// ==================== 新行类型 ====================
-
-interface NewRow {
-  id: string
-  sectionId: string
-  problem: SelectedCanonicalProblem
-  alias: string
-  notes: string
-  saving: boolean
-}
-
 function problemReferencesForSection(section: SectionInfo): SelectedProblemReference[] {
   return section.Entries.map(entry => ({
     problem: {
@@ -161,8 +148,6 @@ function problemReferencesForSection(section: SectionInfo): SelectedProblemRefer
     alias: entry.alias || undefined,
   }))
 }
-
-let tempIdCounter = 0
 
 // ==================== 主组件 ====================
 
@@ -186,11 +171,11 @@ export default function ProblemListDetailPage({ listIdOverride }: ProblemListDet
   const [loading, setLoading] = useState(true)
   const toast = useToast()
   const [showSharePanel, setShowSharePanel] = useState(false)
-  const [sectionProblemDrafts, setSectionProblemDrafts] = useState<Record<string, SelectedProblemReference[]>>({})
-  const [savingSectionProblems, setSavingSectionProblems] = useState<string | null>(null)
-
-  const [newRows, setNewRows] = useState<NewRow[]>([])
-  const [deleteEntryConfirm, setDeleteEntryConfirm] = useState<string | null>(null)
+  const [editingProblems, setEditingProblems] = useState<SectionInfo | null>(null)
+  const [references, setReferences] = useState<SelectedProblemReference[]>([])
+  const [blocked, setBlocked] = useState(false)
+  const [savingProblems, setSavingProblems] = useState(false)
+  const savingRef = useRef(false)
   const [deleteSectionConfirm, setDeleteSectionConfirm] = useState<string | null>(null)
 
   const [editingEntry, setEditingEntry] = useState<string | null>(null)
@@ -232,7 +217,6 @@ export default function ProblemListDetailPage({ listIdOverride }: ProblemListDet
           Sections: normalizedSections,
           Shares: data.Shares || data.shares || data.ProblemListShare || [],
         })
-        setSectionProblemDrafts(Object.fromEntries(normalizedSections.map(section => [section.id, problemReferencesForSection(section)])))
         const ids = normalizedSections.flatMap(section => section.Entries).map(entry => Number(entry.problemId)).filter(Number.isSafeInteger)
         if (ids.length) {
           const readiness = await getProblemReadiness({ problemIds: [...new Set(ids)], purpose: 'teaching' })
@@ -248,17 +232,18 @@ export default function ProblemListDetailPage({ listIdOverride }: ProblemListDet
 
   useEffect(() => { void fetchDetail() }, [fetchDetail])
 
-  const replaceSectionProblems = (sectionId: string, references: SelectedProblemReference[]) => {
-    setSectionProblemDrafts(current => ({ ...current, [sectionId]: references }))
-    return { acceptedIds: references.map(reference => reference.problem.id) }
+  const editProblems = (section: SectionInfo) => {
+    setEditingProblems(section)
+    setBlocked(false)
+    setReferences(problemReferencesForSection(section))
   }
 
-  const saveSectionProblems = async (sectionId: string) => {
-    if (!detail || savingSectionProblems) return
-    const section = detail.Sections.find(item => item.id === sectionId)
-    const references = sectionProblemDrafts[sectionId] || []
-    if (!section) return
-    setSavingSectionProblems(sectionId)
+  const saveSectionProblems = async () => {
+    if (!editingProblems || !canEdit || isStudentView || blocked || savingRef.current) return
+    const section = editingProblems
+    const sectionId = section.id
+    savingRef.current = true
+    setSavingProblems(true)
     try {
       const existingByProblem = new Map(section.Entries.map(entry => [String(entry.Problem.id || entry.problemId), entry]))
       const nextIds = new Set(references.map(reference => reference.problem.id))
@@ -299,77 +284,15 @@ export default function ProblemListDetailPage({ listIdOverride }: ProblemListDet
         const response = await apiClient.put(`/api/problem-lists/sections/${sectionId}/entries/reorder`, { entryIds: orderedEntryIds })
         if (!response.success) throw new Error('题目顺序保存失败')
       }
+      setEditingProblems(null)
       await fetchDetail()
       toast.success('题目列表已保存')
     } catch (error) {
       toast.error(errorMessage(error, '题目列表保存失败'))
     } finally {
-      setSavingSectionProblems(null)
+      savingRef.current = false
+      setSavingProblems(false)
     }
-  }
-
-  // ---------- 新行操作 ----------
-
-  const addResolvedRows = (sectionId: string, references: SelectedProblemReference[]) => {
-    setNewRows(current => [...current, ...references.map(({ problem, alias }) => ({
-      id: `temp-${++tempIdCounter}`,
-      sectionId,
-      problem,
-      alias: alias || '',
-      notes: '',
-      saving: false,
-    }))])
-  }
-
-  const updateNewRow = (rowId: string, updates: Partial<NewRow>) => {
-    setNewRows(prev => prev.map(r => r.id === rowId ? { ...r, ...updates } : r))
-  }
-
-  const removeNewRow = (rowId: string) => {
-    setNewRows(prev => prev.filter(r => r.id !== rowId))
-  }
-
-  /** 批量保存某章节所有已解析的新行 */
-  const saveAllSectionRows = async (sectionId: string) => {
-    const rowsToSave = newRows.filter(r => r.sectionId === sectionId && !r.saving)
-    if (rowsToSave.length === 0) return
-
-    // 标记所有行为 saving
-    for (const row of rowsToSave) {
-      updateNewRow(row.id, { saving: true })
-    }
-
-    let saved = 0
-    for (const row of rowsToSave) {
-      try {
-        const body: { platform: string; problemId: string; alias: string | null; notes: string | null; canonicalProblemId: string } = {
-          platform: row.problem.platform,
-          problemId: row.problem.problemId,
-          alias: row.alias.trim() || null,
-          notes: row.notes.trim() || null,
-          canonicalProblemId: row.problem.id,
-        }
-        const res = await apiClient.post(`/api/problem-lists/sections/${row.sectionId}/entries/single`, body)
-        if (res.success || res.status === 409) {
-          removeNewRow(row.id)
-          saved++
-        } else {
-          updateNewRow(row.id, { saving: false })
-        }
-      } catch {
-        updateNewRow(row.id, { saving: false })
-      }
-    }
-
-    if (saved > 0) fetchDetail()
-  }
-
-  // ---------- 已有条目操作 ----------
-
-  const handleDeleteEntry = async (entryId: string) => {
-    await apiClient.delete(`/api/problem-lists/entries/${entryId}`)
-    setDeleteEntryConfirm(null)
-    fetchDetail()
   }
 
   const handleUpdateEntry = async (entryId: string, data: { alias?: string | null; notes?: string | null }) => {
@@ -383,22 +306,6 @@ export default function ProblemListDetailPage({ listIdOverride }: ProblemListDet
       return
     }
     setEditingEntry(null)
-    fetchDetail()
-  }
-
-  const handleMoveEntry = async (sectionId: string, entryId: string, direction: 'up' | 'down') => {
-    if (!detail) return
-    const section = detail.Sections.find(s => s.id === sectionId)
-    if (!section) return
-    const entries = section.Entries
-    const idx = entries.findIndex(e => e.id === entryId)
-    if (idx < 0) return
-    if (direction === 'up' && idx === 0) return
-    if (direction === 'down' && idx === entries.length - 1) return
-    const newOrder = [...entries]
-    const swapIdx = direction === 'up' ? idx - 1 : idx + 1
-    ;[newOrder[idx], newOrder[swapIdx]] = [newOrder[swapIdx], newOrder[idx]]
-    await apiClient.put(`/api/problem-lists/sections/${sectionId}/entries/reorder`, { entryIds: newOrder.map(e => e.id) })
     fetchDetail()
   }
 
@@ -503,8 +410,6 @@ export default function ProblemListDetailPage({ listIdOverride }: ProblemListDet
 
           {/* 章节列表 */}
           {detail.Sections.map((section) => {
-            const sectionNewRows = newRows.filter(r => r.sectionId === section.id)
-            const sectionProblemCount = (sectionProblemDrafts[section.id] || problemReferencesForSection(section)).length
             return (
               <div key={section.id} className={unifiedStyles.u3}>
                 {/* 章节标题 */}
@@ -523,11 +428,12 @@ export default function ProblemListDetailPage({ listIdOverride }: ProblemListDet
                         className={unifiedStyles.sectionTitle} data-editable={canEdit && !isStudentView}>
                         {section.title}
                       </h2>
-                      <span className={unifiedStyles.u9}>({sectionProblemCount} 题)</span>
+                      <span className={unifiedStyles.u9}>({section.Entries.length} 题)</span>
                     </>
                   )}
                   {canEdit && !isStudentView && editingSection !== section.id && (
                     <div className={unifiedStyles.u10}>
+                      <Button variant="secondary" size="sm" onClick={() => editProblems(section)}>编辑题目</Button>
                       {detail.Sections.length > 1 && (
                         <Button variant="ghost" onClick={() => setDeleteSectionConfirm(section.id)} className={unifiedStyles.u11} title="删除章节">✕</Button>
                       )}
@@ -535,23 +441,8 @@ export default function ProblemListDetailPage({ listIdOverride }: ProblemListDet
                   )}
                 </div>
 
-                {canEdit && !isStudentView ? <div className={unifiedStyles.u12}>
-                  <ProblemListEditor
-                    references={sectionProblemDrafts[section.id] || problemReferencesForSection(section)}
-                    onReplace={references => replaceSectionProblems(section.id, references)}
-                    contextKey={`problem-list-section:${section.id}`}
-                    dataRequirement="none"
-                    aliasLabel="别名"
-                    emptyText="本章节还没有题目"
-                  />
-                  <div className={unifiedStyles.u49}>
-                    <Button variant="primary" loading={savingSectionProblems === section.id} disabled={savingSectionProblems !== null} onClick={() => void saveSectionProblems(section.id)}>
-                      保存题目列表
-                    </Button>
-                  </div>
-                </div> : <>
                 {/* 题目表格 */}
-                {(section.Entries.length > 0 || sectionNewRows.length > 0) ? (
+                {section.Entries.length > 0 ? (
                   <div className={unifiedStyles.u12}>
                     <TableRoot className={unifiedStyles.u13}>
                       <colgroup>
@@ -560,7 +451,6 @@ export default function ProblemListDetailPage({ listIdOverride }: ProblemListDet
                         {!isStudentView && <col className={unifiedStyles.u16} />}
                         <col />
                         {!isStudentView && <col className={unifiedStyles.u17} />}
-                        {canEdit && !isStudentView && <col className={unifiedStyles.u18} />}
                       </colgroup>
                       <TableHead>
                         <TableRow className={unifiedStyles.u19}>
@@ -569,7 +459,6 @@ export default function ProblemListDetailPage({ listIdOverride }: ProblemListDet
                           {!isStudentView && <TableHeaderCell className={unifiedStyles.u21}>题号</TableHeaderCell>}
                           <TableHeaderCell className={unifiedStyles.u21}>标题</TableHeaderCell>
                           {!isStudentView && <TableHeaderCell className={unifiedStyles.u21}>备注</TableHeaderCell>}
-                          {canEdit && !isStudentView && <TableHeaderCell className={unifiedStyles.u20}>操作</TableHeaderCell>}
                         </TableRow>
                       </TableHead>
                       <TableBody>
@@ -583,10 +472,9 @@ export default function ProblemListDetailPage({ listIdOverride }: ProblemListDet
                               </Link>
                             </TableCell>}
                             <TableCell className={unifiedStyles.u27}>
-                              <span className={unifiedStyles.u28}>✓</span>
                               {!isStudentView ? (
                                 <Link prefetch={false} href={problemHref(entry.problemId)} className={unifiedStyles.u29} title={entry.Problem.title}>
-                                  {entry.Problem.title}
+                                  {entry.alias || entry.Problem.title}
                                 </Link>
                               ) : (
                                 <Button variant="ghost"
@@ -625,49 +513,9 @@ export default function ProblemListDetailPage({ listIdOverride }: ProblemListDet
                                 </Button>
                               )}
                             </TableCell>}
-                            {canEdit && !isStudentView && (
-                              <TableCell className={unifiedStyles.u35}>
-                                <div className={unifiedStyles.u36}>
-                                  <Button variant="ghost" onClick={() => handleMoveEntry(section.id, entry.id, 'up')} disabled={idx === 0}
-                                    className={unifiedStyles.moveEntryButton}>↑</Button>
-                                  <Button variant="ghost" onClick={() => handleMoveEntry(section.id, entry.id, 'down')} disabled={idx === section.Entries.length - 1}
-                                    className={unifiedStyles.moveEntryButton}>↓</Button>
-                                  <Button variant="ghost" onClick={() => setDeleteEntryConfirm(entry.id)}
-                                    className={unifiedStyles.u37}>✕</Button>
-                                </div>
-                              </TableCell>
-                            )}
                           </TableRow>
                         ))}
 
-                        {/* 新行 */}
-                        {canEdit && !isStudentView && sectionNewRows.map((row) => (
-                          <TableRow key={row.id} className={unifiedStyles.u38}>
-                            <TableCell className={unifiedStyles.u23}>{section.Entries.length + sectionNewRows.indexOf(row) + 1}</TableCell>
-                            <TableCell className={unifiedStyles.u25}>
-                              {getOjPlatformLabel(null, row.problem.platform)}
-                            </TableCell>
-                            <TableCell className={unifiedStyles.u25}>
-                              {row.problem.problemId}
-                            </TableCell>
-                            <TableCell className={unifiedStyles.u27}>
-                              {row.saving
-                                ? <span className={unifiedStyles.u41}>保存中...</span>
-                                : <span><span className={unifiedStyles.u28}>✓</span><span className={unifiedStyles.u29}><ProblemReferenceLink problem={row.problem} showIdentity={false} /></span></span>}
-                            </TableCell>
-                            <TableCell className={unifiedStyles.u25}>
-                              <Textarea value={row.notes} onChange={e => updateNewRow(row.id, { notes: e.target.value })}
-                                placeholder="备注" disabled={row.saving} rows={2} wrap="soft"
-                                className={unifiedStyles.u44} />
-                            </TableCell>
-                            <TableCell className={unifiedStyles.u35}>
-                              <div className={unifiedStyles.u36}>
-                                {row.saving ? <span className={unifiedStyles.u45}>保存中...</span> : <span className={unifiedStyles.u46}>待保存</span>}
-                                {!row.saving && <Button variant="ghost" onClick={() => removeNewRow(row.id)} className={unifiedStyles.u37}>✕</Button>}
-                              </div>
-                            </TableCell>
-                          </TableRow>
-                        ))}
                       </TableBody>
                     </TableRoot>
                   </div>
@@ -675,33 +523,12 @@ export default function ProblemListDetailPage({ listIdOverride }: ProblemListDet
                   <div className={unifiedStyles.u48}>暂无题目</div>
                 )}
 
-                {/* 添加题目 + 保存按钮 */}
-                {canEdit && !isStudentView && (
-                  <div className={unifiedStyles.u49}>
-                    <ProblemReferenceSelector
-                      existingProblemIds={[...section.Entries.map(entry => entry.problemId), ...sectionNewRows.map(row => row.problem.id)]}
-                      onAdd={(references) => addResolvedRows(section.id, references)}
-                      autoFocus={false}
-                      dataRequirement="none"
-                    />
-                    {sectionNewRows.length > 0 && (
-                      <Button variant="primary"
-                        onClick={() => saveAllSectionRows(section.id)}
-                        disabled={!sectionNewRows.some(r => !r.saving)}
-                        className={unifiedStyles.saveRowsButton}
-                      >
-                        保存 ({sectionNewRows.filter(r => !r.saving).length} 题)
-                      </Button>
-                    )}
-                  </div>
-                )}
-                </>}
               </div>
             )
           })}
 
           {/* 添加章节 */}
-          {canEdit && (
+          {canEdit && !isStudentView && (
             <div className={unifiedStyles.u51}>
               {showNewSection ? (
                 <div className={unifiedStyles.u52}>
@@ -727,7 +554,7 @@ export default function ProblemListDetailPage({ listIdOverride }: ProblemListDet
       </PageFrame>
 
       {showPublishModal && detail && (
-        <PublishHomeworkModal
+        <ProblemListAssignmentDialog
           listId={listId}
           sections={detail.Sections}
           onClose={() => setShowPublishModal(false)}
@@ -783,139 +610,34 @@ export default function ProblemListDetailPage({ listIdOverride }: ProblemListDet
         ) : null}
       </DetailDialog>
 
-      <ConfirmModal isOpen={!!deleteEntryConfirm} onClose={() => setDeleteEntryConfirm(null)}
-        onConfirm={() => { if (deleteEntryConfirm) handleDeleteEntry(deleteEntryConfirm) }}
-        title="确认删除" message="确认删除此题目？" confirmText="删除" danger />
+      {editingProblems && canEdit && !isStudentView && (
+        <FormDialog isOpen title={`编辑题目 · ${editingProblems.title}`} size="xl"
+          onClose={() => setEditingProblems(null)} loading={savingProblems}
+          dirty={blocked || JSON.stringify(references) !== JSON.stringify(problemReferencesForSection(editingProblems))}
+          footer={close => <>
+            <Button variant="secondary" disabled={savingProblems} onClick={close}>取消</Button>
+            <Button loading={savingProblems} disabled={blocked} onClick={() => void saveSectionProblems()}>保存题目列表</Button>
+          </>}>
+          <ProblemListEditor
+            references={references}
+            onReplace={items => {
+              setReferences(items)
+              return { acceptedIds: items.map(item => item.problem.id) }
+            }}
+            contextKey={`problem-list-section:${editingProblems.id}`}
+            disabled={savingProblems}
+            onBlockingChange={setBlocked}
+            dataRequirement="none"
+            aliasLabel="别名"
+            emptyText="本章节还没有题目"
+          />
+        </FormDialog>
+      )}
 
-      <ConfirmModal isOpen={!!deleteSectionConfirm} onClose={() => setDeleteSectionConfirm(null)}
+      <ConfirmDialog isOpen={!!deleteSectionConfirm} onClose={() => setDeleteSectionConfirm(null)}
         onConfirm={() => { if (deleteSectionConfirm) handleDeleteSection(deleteSectionConfirm) }}
         title="确认删除章节" message="删除章节将同时删除其下所有题目，确认继续？" confirmText="删除" danger />
     </>
-  )
-}
-
-// ==================== 发布为作业弹窗 ====================
-
-function PublishHomeworkModal({ listId, sections, onClose, onCreated }: {
-  listId: string
-  sections: SectionInfo[]
-  onClose: () => void
-  onCreated: (assignmentId: string) => void
-}) {
-  const [teams, setTeams] = useState<TeamSummary[]>([])
-  const [teamsLoading, setTeamsLoading] = useState(true)
-  const [teamsError, setTeamsError] = useState<string | null>(null)
-  const [teamsReload, setTeamsReload] = useState(0)
-  const [selectedTeamId, setSelectedTeamId] = useState('')
-  const [title, setTitle] = useState('')
-  const [startTime, setStartTime] = useState('')
-  const [endTime, setEndTime] = useState('')
-  const [selectedSections, setSelectedSections] = useState(() => sections.map(section => Number(section.id)))
-  const [entryCategories, setEntryCategories] = useState<Record<string, 'REQUIRED' | 'OPTIONAL' | 'CHALLENGE'>>({})
-  const selectedEntries = sections.filter(section => selectedSections.includes(Number(section.id))).flatMap(section => section.Entries)
-  const [submitting, setSubmitting] = useState(false)
-  const [preflightIssues, setPreflightIssues] = useState<string[]>([])
-  const toast = useToast()
-
-  useEffect(() => {
-    let active = true
-    setTeamsLoading(true)
-    setTeamsError(null)
-    void listTeams({ view: 'managed', pageSize: 100 }).then(result => {
-      if (!active) return
-      setTeams(result.data)
-      setSelectedTeamId(current => result.data.some(team => String(team.id) === current) ? current : String(result.data[0]?.id || ''))
-    }).catch(error => {
-      if (!active) return
-      setTeamsError(errorMessage(error, '团队加载失败，请重试'))
-      setTeams([])
-      setSelectedTeamId('')
-    }).finally(() => { if (active) setTeamsLoading(false) })
-    return () => { active = false }
-  }, [teamsReload])
-
-  const handleSubmit = async () => {
-    if (!selectedTeamId || !startTime || !endTime || !selectedEntries.length) {
-      toast.warning('请填写完整信息')
-      return
-    }
-    setSubmitting(true)
-    setPreflightIssues([])
-    try {
-      const selection = { sectionIds: selectedSections, entryCategories: selectedEntries.map(entry => ({ entryId: entry.id, category: entryCategories[entry.id] || 'REQUIRED' as const })) }
-      const preflight = await preflightProblemListAssignment(listId, selection)
-      if (!preflight.ok) {
-        setPreflightIssues([preflight.error.userMessage])
-        return
-      }
-      if (!preflight.data.valid) {
-        const issues = (preflight.data?.items || []).filter(item => item.status !== 'ready').map(item => `${item.problemCode} ${item.title}：${item.message}`)
-        setPreflightIssues(issues.length ? issues : ['题单中没有可用于创建作业的题目'])
-        return
-      }
-      const res = await createProblemListAssignment(listId, {
-        ...selection,
-        teamId: Number(selectedTeamId),
-        title: title.trim() || undefined,
-        startTime,
-        endTime,
-      })
-      if (res.ok) {
-        onCreated(String(res.data.assignmentId))
-      } else {
-        setPreflightIssues([res.error.userMessage])
-      }
-    } catch (error: unknown) {
-      toast.error(errorMessage(error, '创建失败'))
-    } finally {
-      setSubmitting(false)
-    }
-  }
-
-  return (
-    <FormDialog isOpen={true} onClose={onClose} title="从题单创建作业草稿"
-      description="创建后请在作业工作台确认名单、评分与发布规则。"
-      size="lg" loading={submitting} onSubmit={() => void handleSubmit()} submitText="创建并配置"
-      submitDisabled={!selectedEntries.length || !selectedTeamId || !startTime || !endTime}
-      dirty={Boolean(title || startTime || endTime || Object.keys(entryCategories).length || selectedSections.length !== sections.length)}>
-      <fieldset className={unifiedStyles.assignmentSelection} disabled={submitting}>
-        {preflightIssues.length > 0 && <div role="alert" className={unifiedStyles.assignmentIssues}>发布前检查未通过：{preflightIssues.map(issue => <div key={issue}>{issue}</div>)}</div>}
-        <h3>章节与完成要求</h3>
-        <p>完成要求仅对本次作业生效，不影响原题单。</p>
-        {sections.map(section => <div key={section.id} className={unifiedStyles.assignmentSection}>
-          <Checkbox label={section.title} description={`${section.Entries.length} 道题`} checked={selectedSections.includes(Number(section.id))} onChange={event => {
-            setPreflightIssues([])
-            setSelectedSections(current => event.target.checked ? [...current, Number(section.id)] : current.filter(id => id !== Number(section.id)))
-          }} />
-          {selectedSections.includes(Number(section.id)) && section.Entries.map(entry => <div className={unifiedStyles.assignmentEntry} key={entry.id}>
-            <span>{entry.alias || entry.Problem.problemId} · {entry.Problem.title}</span>
-            <FormField label={`${entry.alias || entry.Problem.problemId} 的完成要求`}><Select value={entryCategories[entry.id] || 'REQUIRED'} onChange={event => {
-              const category = event.target.value as 'REQUIRED' | 'OPTIONAL' | 'CHALLENGE'
-              setEntryCategories(current => ({ ...current, [entry.id]: category })); setPreflightIssues([])
-            }}><option value="REQUIRED">必做</option><option value="OPTIONAL">选做</option><option value="CHALLENGE">挑战</option></Select></FormField>
-          </div>)}
-        </div>)}
-        <p role="status">已选 {selectedSections.length} 个章节、{selectedEntries.length} 道题</p>
-        {teamsError && <LoadError compact title="团队暂时无法加载" message={teamsError} onRetry={() => setTeamsReload(current => current + 1)} />}
-        <FormField label="目标团队" required hint={!teamsLoading && !teamsError && teams.length === 0 ? '暂无可管理的团队，请先创建团队或取得团队管理权限。' : undefined}>
-          <Select value={selectedTeamId} disabled={teamsLoading || Boolean(teamsError)} aria-busy={teamsLoading} onChange={e => setSelectedTeamId(e.target.value)} className={unifiedStyles.u64}>
-            <option value="">{teamsLoading ? '正在加载团队…' : '请选择团队'}</option>
-            {teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </Select>
-        </FormField>
-        <FormField label="作业标题" hint="留空则使用题单标题">
-          <Input type="text" value={title} onChange={e => setTitle(e.target.value)} />
-        </FormField>
-        <div className={unifiedStyles.u66}>
-          <FormField label="开始时间" required>
-            <Input type="datetime-local" value={startTime} onChange={e => setStartTime(e.target.value)} />
-          </FormField>
-          <FormField label="结束时间" required>
-            <Input type="datetime-local" value={endTime} onChange={e => setEndTime(e.target.value)} />
-          </FormField>
-        </div>
-      </fieldset>
-    </FormDialog>
   )
 }
 

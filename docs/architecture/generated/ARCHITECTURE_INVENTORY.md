@@ -13,12 +13,12 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 
 | 项目 | 数量 |
 |---|---:|
-| Prisma 模型 | 249 |
+| Prisma 模型 | 250 |
 | Prisma 枚举 | 88 |
 | Legacy route adapters | 19 |
 | Module route adapters | 67 |
-| systemd 单元 | 9 |
-| Referenced environment keys | 596 |
+| systemd 单元 | 10 |
+| Referenced environment keys | 622 |
 
 ## HTTP 适配器归属
 
@@ -235,6 +235,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `PersonalProfile`
 - `PlatformAdmissionCandidate`
 - `PlatformAuditLog`
+- `PlatformProblemAccessGrant`
 - `PlatformProblemAdmission`
 - `PlatformProblemQualification`
 - `PlatformProblemQualificationRecord`
@@ -467,17 +468,21 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `oi-manager-server.service`
 - `oi-manager-server@.service`
 - `oi-manager-web.service`
+- `oi-manager-web@.service`
 - `oi-manager-worker.service`
 
 ## 环境变量键清单（不含值）
 
 - `ACCOUNT_ENCRYPT_KEY`
 - `ACME_ROOT`
+- `ACTION`
 - `ACTIVE`
 - `ACTIVE_FILE`
+- `ACTIVE_RELEASE`
 - `ADMIN_DATABASE_URL`
 - `ADMIN_DIRECT_STANDARD_ACTIVATION`
 - `ADMIN_DIRECT_VALIDATOR_ACTIVATION`
+- `ADMISSION_STATUS_LABELS`
 - `AI_MAX_ACTIVE_PER_USER`
 - `AI_MAX_HOURLY_PER_USER`
 - `AI_TOKEN_INITIAL_BALANCE`
@@ -488,7 +493,6 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `ALLOW_HTTP`
 - `ALLOW_ISOLATED`
 - `ALLOW_UNAUTHENTICATED_JUDGE`
-- `API_ACTIVE_FILE`
 - `API_ACTIVE_UPSTREAM_FILE`
 - `API_ALLOWED_UPSTREAMS`
 - `API_AUDIT_BASE_URL`
@@ -498,7 +502,6 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `API_PROMOTION_LOCK`
 - `API_ROUTER_HOST`
 - `API_ROUTER_PORT`
-- `API_SLOT`
 - `API_STARTUP_READY_FILE`
 - `API_URL`
 - `APPLY`
@@ -538,6 +541,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `ASSIGNMENT_TEST_SCOPE`
 - `AUDIT_DIR`
 - `AUDIT_FILE`
+- `AUTO_YES`
 - `BACKEND_URL`
 - `BACKGROUND_WORKER_LOCK_NAME`
 - `BACKUP_DIR`
@@ -578,7 +582,6 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `C`
 - `CANARY_LOG_FILE`
 - `CANARY_PID_FILE`
-- `CANARY_UNIT`
 - `CANDIDATE`
 - `CANDIDATE_DIR`
 - `CAPTURE_FILE`
@@ -592,7 +595,6 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `COMMIT`
 - `COMPONENT`
 - `CONCURRENCY`
-- `CONFIG_BACKUP`
 - `CONFIRM_DATABASE`
 - `CONFIRM_ROOT`
 - `CONTAINER`
@@ -607,6 +609,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `CSRF_REQUIRE_ORIGIN`
 - `CSRF_TRUSTED_ORIGINS`
 - `CURRENT`
+- `CURRENT_BRANCH`
 - `CURRENT_DIR`
 - `DATABASE_URL`
 - `DATABASE_URL_VALUE`
@@ -631,9 +634,18 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `DEMO_TEACHER_PASSWORD`
 - `DEMO_TEACHER_USERNAME`
 - `DEMO_V2_STUDENT_USERNAME`
+- `DEPLOYMENTS_DIR`
+- `DEPLOY_ACTIVATED_API_PORT`
+- `DEPLOY_ACTIVATED_WEB_PORT`
 - `DEPLOY_BACKUP_FILE`
+- `DEPLOY_BRANCH`
 - `DEPLOY_DRY_RUN`
+- `DEPLOY_FAST`
+- `DEPLOY_GENERATE_MANIFESTS`
+- `DEPLOY_PNPM_INSTALLED`
+- `DEPLOY_RESTART_JUDGE`
 - `DEPLOY_ROOT`
+- `DEPLOY_WEB_MODE`
 - `DEV_LOG_FILE`
 - `DISABLE_LINK_DEST`
 - `DISK_MAX_PERCENT`
@@ -657,6 +669,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `EXPECTED_DATABASE_SHA256`
 - `EXPECTED_SHA256`
 - `FAILED_DIR`
+- `FAST_DEPLOY`
 - `FAULT_PROXY_PORT`
 - `FAULT_PROXY_UPSTREAM_PORT`
 - `FAULT_TCP_CONTROL_PORT`
@@ -845,13 +858,21 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `OI_DEPENDENCY_WAIT_SECONDS`
 - `OI_MANAGER_BACKUP_DIR`
 - `OI_MANAGER_DB_CONTAINER`
+- `OI_MANAGER_DEPLOYMENTS_DIR`
+- `OI_MANAGER_DEPLOY_BRANCH`
+- `OI_MANAGER_FAST_DEPLOY`
+- `OI_MANAGER_KEEP_RELEASES`
+- `OI_MANAGER_NGINX_WEB_UPSTREAM`
 - `OI_MANAGER_NODE_BIN`
 - `OI_MANAGER_NODE_DIR`
 - `OI_MANAGER_RELEASE_ROOT`
+- `OI_MANAGER_RESTART_JUDGE`
 - `OI_MANAGER_ROOT`
 - `OI_MANAGER_SERVER_ENV`
 - `OI_MANAGER_SERVICE_GROUP`
 - `OI_MANAGER_SERVICE_USER`
+- `OI_MANAGER_SLOTS_DIR`
+- `OI_MANAGER_SYSTEMD_DIR`
 - `OI_ORG`
 - `OI_PERSONAL_LIBRARY_ENABLED`
 - `OI_PLATFORM_INBOUND_MOVES_ENABLED`
@@ -865,8 +886,6 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `OJ_FETCH_CONCURRENCY`
 - `OJ_FETCH_MAX_ACTIVE_PLATFORMS`
 - `OJ_FETCH_MAX_BATCH_PROBLEM_IDS`
-- `OLD_API_TARGET`
-- `OLD_WEB_TARGET`
 - `OPERATIONAL_STATE_CHECK`
 - `OPERATIONS_ENABLE_LOG_ARCHIVE_TIMER`
 - `OPERATIONS_ENV_FILE`
@@ -879,7 +898,6 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `OPS_REPORTING_ENCRYPTION_KEY`
 - `OPS_REPORTING_SYNC_TOKEN`
 - `OPS_RUNTIME_INSTANCE`
-- `OPS_SYNC_DROPIN`
 - `ORGANIZATION_V3_ROLLOUT`
 - `OTHER_KEY`
 - `OUTPUT`
@@ -916,6 +934,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `REASON`
 - `REGISTER_IP_MAX`
 - `RELEASE`
+- `RELEASE_BASE`
 - `RELEASE_COMMIT`
 - `RELEASE_ID`
 - `RELEASE_ROOT`
@@ -923,10 +942,13 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `REMOTE_ARCHIVE_DB_USER`
 - `REMOVE_CRON`
 - `REPORT_DIR`
+- `REPO_DIR`
 - `REQUESTS`
 - `REQUIRED_NODE_ENV`
 - `REQUIRED_OPERATION_TIMERS`
+- `REQUIRE_CONFIRM`
 - `RESET`
+- `RESTART_JUDGE`
 - `RESTART_STATE_FILE`
 - `RESTORE_ALLOW_ISOLATED`
 - `RESTORE_AUDIT_DIR`
@@ -986,7 +1008,6 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `SECURITY_DEPENDENCY_AUDIT_ATTEMPTS`
 - `SECURITY_DEPENDENCY_AUDIT_ATTEMPT_TIMEOUT_SECONDS`
 - `SECURITY_DIR`
-- `SERVER_INPUTS`
 - `SERVER_PID`
 - `SERVER_ROOT`
 - `SERVICE_GROUP`
@@ -1003,7 +1024,6 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `SKIP_SERVICE_CONTROL`
 - `SNAPSHOT`
 - `SNAPSHOT_DIR`
-- `SNAPSHOT_DROPIN`
 - `SNAPSHOT_ROOT`
 - `SOURCE_FILE`
 - `SPOOL_DIR`
@@ -1025,9 +1045,14 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `STRESS_RESULTS_DIR`
 - `STRESS_SANDBOX_PROXY_PORT`
 - `SUDO_USER`
+- `SYNC_COMMIT`
 - `SYSTEMD_CHECK`
 - `SYSTEMD_DIR`
+- `TARGET_COMMIT`
 - `TARGET_FILE`
+- `TARGET_RELEASE`
+- `TARGET_SHA`
+- `TARGET_SPEC`
 - `TARGET_URL`
 - `TEMPLATE`
 - `TEMP_FILE_CLEANUP_HOURS`
@@ -1046,6 +1071,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `TEST_SCHEMA`
 - `TEST_SCOPE`
 - `TIMEOUT_SECONDS`
+- `TMP`
 - `TMP_DIR`
 - `TRANSLATION_ENABLE_CACHE`
 - `TRASH_RETENTION_DAYS`
@@ -1058,8 +1084,10 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `VERIFY_COMMAND`
 - `VERIFY_LOG_FILE`
 - `WEBHOOK_FILE`
+- `WEB_ACTIVE_UPSTREAM_FILE`
 - `WEB_DIR`
 - `WEB_ORIGIN`
+- `WEB_PORT`
 - `WEB_UNIT`
 - `WEB_URL`
 - `WORKER_PID`

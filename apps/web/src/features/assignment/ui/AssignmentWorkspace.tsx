@@ -20,10 +20,9 @@ import { SubmissionCodeDialog, SubmissionDetailModal } from '@/features/submissi
 import { ActivityContentTabs, ActivityMaterialsPanel, ActivitySolutionPanel, ActivityProblemStatus, formatActivityAverageScore, formatActivityScore, activityProblemLabel, type ActivityContentTab, type ActivitySolution } from '@/features/activity-content'
 import { UserAvatar } from '@/components/user/UserAvatar'
 import { assignmentLearningStatusLabel, assignmentProgressLabel, assignmentProgressNotes, assignmentProblemScore, assignmentProblemVerdict } from '../model/progressPresentation'
-import { ProblemListEditor, type SelectedProblemReference } from '@/features/problem-selection'
 import { Pagination } from '@/components/ui/Pagination'
 import { Section } from '@/components/ui/Section'
-import { StatusBadge } from '@/components/ui/StatusBadge'
+import { Badge } from '@/components/ui/Badge'
 import { Tabs } from '@/components/ui/Tabs'
 import { useToast } from '@/components/ui/Toast'
 import { TableRoot, TableHead, TableBody, TableRow, TableHeaderCell, TableCell, TableCaption } from '@/components/ui/TablePrimitives'
@@ -32,12 +31,11 @@ import { readPreferredSubmissionLanguage } from '@/features/problem/api/useSubmi
 import { useAssignmentLanguages } from '../model/useAssignmentLanguages'
 import { useAssignmentActivity } from '../model/useAssignmentActivity'
 import styles from './Assignment.module.css'
-import { assignmentProblemTitle, type Assignment, type AssignmentProblem, assignmentStatusMeta, assignmentRosterUserIds, assignmentSubmissionAccess, formatAssignmentTime } from '../model/types'
-import { useNavigationGuard } from '@/components/navigation/UnsavedChangesProvider'
-import { StudentPicker } from '@/features/organization-account'
-import { cancelAssignment, replaceAssignmentProblems, replaceAssignmentRoster, updateAssignmentDraft, validateAssignmentDraft } from '@/features/assignment/api/assignmentApi'
+import { assignmentProblemTitle, type Assignment, type AssignmentProblem, assignmentStatusMeta, assignmentSubmissionAccess, formatAssignmentTime } from '../model/types'
+import { useNavigationGuard, useUnsavedChanges } from '@/components/navigation/UnsavedChangesProvider'
+import { cancelAssignment } from '@/features/assignment/api/assignmentApi'
 import { AssignmentProblemCatalog } from './AssignmentProblemCatalog'
-import { ActiveAssignmentProblemEditor } from './ActiveAssignmentProblemEditor'
+
 import { AssignmentProblemWorkspace } from './AssignmentProblemWorkspace'
 import { AssignmentSubmissionPanel } from './AssignmentSubmissionPanel'
 import { AssignmentEditorPanel } from './AssignmentEditorModal'
@@ -100,6 +98,7 @@ function StudentWorkspace({ assignment, workspace, onSubmitted }: { assignment: 
   const activeTab: StudentTab = tabs.includes(requestedTab as StudentTab) ? requestedTab as StudentTab : 'problemList'
   const selectedProblem = assignment.Problems.find(item => String(item.id) === requestedProblem) || assignment.Problems[0] || null
   const [selectedForSubmit, setSelectedForSubmit] = useState<AssignmentProblem | null>(null)
+  const [nextLanguage, setNextLanguage] = useState<string | null>(null)
   const [language, setLanguage] = useState('')
   const [code, setCode] = useState('')
   const [sending, setSending] = useState(false)
@@ -231,7 +230,7 @@ function StudentWorkspace({ assignment, workspace, onSubmitted }: { assignment: 
       submitLabel="提交评测"
       language={language}
       languageOptions={availableLanguages.map(value => ({ value, label: getLanguageLabel(value) }))}
-      onLanguageChange={(value: string) => { if (!code || window.confirm('切换后会保存当前语言草稿，并加载目标语言自己的草稿。是否切换？')) setLanguage(value) }}
+      onLanguageChange={(value: string) => code && value !== language ? setNextLanguage(value) : setLanguage(value)}
       code={code}
       onCodeChange={setCode}
       draftKey={`${user?.userId || 'account'}:assignment:${assignment.id}:${selectedForSubmit.id}`}
@@ -244,6 +243,9 @@ function StudentWorkspace({ assignment, workspace, onSubmitted }: { assignment: 
       submitDisabled={choices.loading || !availableLanguages.includes(language)}
       onSubmit={() => void submit()}
     />}
+    <ConfirmDialog isOpen={Boolean(selectedForSubmit && nextLanguage)} onClose={() => setNextLanguage(null)}
+      onConfirm={() => { if (nextLanguage) setLanguage(nextLanguage); setNextLanguage(null) }}
+      title="切换提交语言？" message="当前语言的草稿会保留，切换后将加载目标语言的草稿。" confirmText="切换语言" />
     <SubmissionDetailModal
       isOpen={submissionDetailId !== null}
       onClose={() => setSubmissionDetailId(null)}
@@ -255,12 +257,12 @@ function StudentWorkspace({ assignment, workspace, onSubmitted }: { assignment: 
   </>
 }
 
-function ManagerWorkspace({ assignment, onRefresh, onExitEdit, activityVersion, initialEditProblems = false }: { assignment: Assignment; onRefresh: () => void; onExitEdit?: () => void; activityVersion: string; initialEditProblems?: boolean }) {
+function ManagerWorkspace({ assignment, activityVersion }: { assignment: Assignment; activityVersion: string }) {
   const { sessionKey } = useAuth()
   const toast = useToast()
   const { requestAction } = useNavigationGuard()
   const { searchParams, updateQuery } = useUrlQuery()
-  const problemsEditable = assignment.problemsEditable ?? ['SCHEDULED', 'OPEN', 'OVERDUE', 'CLOSED', 'REVIEWING', 'RELEASED'].includes(assignment.status)
+
   const [reviewing, setReviewing] = useState<ProgressRecipient | null>(null)
   const [reviewingCell, setReviewingCell] = useState<ProgressItem | null>(null)
   type ManagerView = 'progress' | ActivityContentTab
@@ -268,11 +270,11 @@ function ManagerWorkspace({ assignment, onRefresh, onExitEdit, activityVersion, 
   const requestedView = searchParams.get('tab') as ManagerView | null
   const view: ManagerView = requestedView === 'progress' || (requestedView !== null && validManagerTabs.includes(requestedView))
     ? requestedView
-    : initialEditProblems ? 'problemList' : 'progress'
+    : 'progress'
   const participation = (searchParams.get('participation') as 'submitted' | 'unsubmitted' | 'all' | null) || 'all'
   const [batchMode, setBatchMode] = useState(false)
   const [submissionId, setSubmissionId] = useState<number | null>(null)
-  const [problemEditorOpen, setProblemEditorOpen] = useState(initialEditProblems)
+
   const solutionsResource = useResource<{ visible: boolean; solutions: ActivitySolution[] }>(
     view === 'solutions' ? `/api/assignments/${assignment.id}/solutions` : null,
     { sessionKey, isEmpty: () => false },
@@ -361,9 +363,7 @@ function ManagerWorkspace({ assignment, onRefresh, onExitEdit, activityVersion, 
       </>}</AsyncRegion>
     </Section>
     </div>
-    {view === 'problemList' && (problemEditorOpen && problemsEditable
-      ? <ActiveAssignmentProblemEditor assignment={assignment} onSaved={() => { setProblemEditorOpen(false); onExitEdit?.(); onRefresh() }} />
-      : <AssignmentProblemCatalog
+    {view === 'problemList' && <AssignmentProblemCatalog
         problems={assignment.Problems}
         onOpen={openProblem}
         statusHeading="通过"
@@ -381,7 +381,7 @@ function ManagerWorkspace({ assignment, onRefresh, onExitEdit, activityVersion, 
           const category = problem.category === 'REQUIRED' ? '必做' : problem.category === 'OPTIONAL' ? '选做' : '挑战'
           return <span>{category}{stats?.correctionCount ? ` · 待订正 ${stats.correctionCount} 人` : ''}</span>
         }}
-      />)}
+      />}
     {view === 'problems' && <Section title="题目">
       <AssignmentProblemWorkspace
         problems={assignment.Problems}
@@ -428,20 +428,19 @@ export function AssignmentWorkspace() {
   const searchParams = useSearchParams()
   const pathname = usePathname()
   const router = useRouter()
-  const initialEditProblems = searchParams.get('edit') === 'problems' || searchParams.get('edit') === 'assignment'
+  const editRequested = searchParams.get('edit') === 'problems' || searchParams.get('edit') === 'assignment'
   const { sessionKey } = useAuth()
-  const resource = useResource<AssignmentWorkspacePayload>(id ? `/api/assignments/${id}/workspace` : null, { sessionKey, isEmpty: () => false })
+  const resource = useResource<AssignmentWorkspacePayload>(id ? `/api/assignments/${id}/workspace` : null, { sessionKey, keepPreviousData: false, isEmpty: () => false })
   const [local, setLocal] = useState<Assignment | null>(null)
   const [confirmCancel, setConfirmCancel] = useState(false)
   const [cancelling, setCancelling] = useState(false)
-  const [editOpen, setEditOpen] = useState(initialEditProblems)
   const [editorDirty, setEditorDirty] = useState(false)
   const toast = useToast()
   const { requestNavigation } = useNavigationGuard()
   useEffect(() => {
-    if (resource.data && (!editOpen || !editorDirty)) setLocal(resource.data.assignment)
-  }, [resource.data, editOpen, editorDirty])
-  const assignment = local || resource.data?.assignment
+    if (resource.data && (!editRequested || !editorDirty || resource.data.assignment.status === 'CANCELLED')) setLocal(resource.data.assignment)
+  }, [resource.data, editRequested, editorDirty])
+  const assignment = local && String(local.id) === id ? local : resource.data?.assignment
   const canManage = resource.data?.canManage ?? false
   const activity = useAssignmentActivity(
     assignment && assignment.status !== 'CANCELLED' ? String(assignment.id) : null,
@@ -449,9 +448,6 @@ export function AssignmentWorkspace() {
   )
   const status = assignment ? assignmentStatusMeta[assignment.status] : null
   const canCancel = Boolean(canManage && assignment && ['SCHEDULED', 'OPEN', 'OVERDUE'].includes(assignment.status))
-  // Older workspace payloads may omit the derived flag even though the server
-  // allows published problem-list edits. Keep the UI aligned with the same
-  // status policy used by ManagerWorkspace until the payload is refreshed.
   const canEditAssignment = Boolean(canManage && assignment && assignment.status !== 'CANCELLED')
   const cancel = async () => {
     if (!assignment) return
@@ -463,32 +459,26 @@ export function AssignmentWorkspace() {
     setLocal(result.data)
     toast.success('作业已取消')
   }
-  const toggleEditor = () => {
-    const updateEditQuery = (open: boolean) => {
-      const next = new URLSearchParams(searchParams.toString())
-      if (open) next.set('edit', 'assignment')
-      else next.delete('edit')
-      router.replace(`${pathname}${next.size ? `?${next.toString()}` : ''}`, { scroll: false })
-    }
-    if (!editOpen) {
-      updateEditQuery(true)
-      return setEditOpen(true)
-    }
-    if (editorDirty && typeof window !== 'undefined' && !window.confirm('编辑内容尚未保存，确定取消编辑吗？')) return
-    setEditorDirty(false)
-    updateEditQuery(false)
-    setEditOpen(false)
+  const editOpen = canEditAssignment && editRequested
+  useUnsavedChanges(`assignment:${id}`, editorDirty && editOpen)
+  const updateEditor = (open: boolean) => {
+    if (!open) setEditorDirty(false)
+    const next = new URLSearchParams(searchParams.toString())
+    if (open) next.set('edit', 'assignment')
+    else next.delete('edit')
+    router.replace(`${pathname}${next.size ? `?${next.toString()}` : ''}`, { scroll: false })
   }
   return <PageFrame>
-    <PageHeader title={assignment?.title || '作业'} description={assignment?.description || undefined} actions={<><Button variant="secondary" icon={<ArrowLeft size={16} />} onClick={() => requestNavigation(`/org/${params.organizationId}/homeworks`)}>返回列表</Button>{canEditAssignment && <Button variant={editOpen ? 'secondary' : 'primary'} onClick={toggleEditor}>{editOpen ? '取消编辑' : '编辑'}</Button>}{canCancel && <Button variant="secondary" onClick={() => setConfirmCancel(true)}>取消作业</Button>}</>} />
+    <PageHeader title={assignment?.title || '作业'} description={assignment?.description || undefined} actions={<><Button variant="secondary" icon={<ArrowLeft size={16} />} onClick={() => requestNavigation(`/org/${params.organizationId}/homeworks`)}>返回列表</Button>{canEditAssignment && !editOpen && <Button onClick={() => updateEditor(true)}>编辑</Button>}{canCancel && <Button variant="secondary" onClick={() => setConfirmCancel(true)}>取消作业</Button>}</>} />
     <AsyncRegion state={resource.state} onRetry={resource.retry} emptyText="作业不存在" skeletonRows={6}>
       {() => assignment && <div className={styles.stack}>
-        <div className={styles.assignmentMeta}>{status && <StatusBadge variant={status.variant}>{status.label}</StatusBadge>}{assignment.creator && <span><UserRound size={15} />布置人：{assignment.creator.displayName}</span>}{assignment.status === 'SCHEDULED' && <span>开放 {formatAssignmentTime(assignment.openAt)}</span>}<span>{assignment.deadlineAt ? `截止 ${formatAssignmentTime(assignment.deadlineAt)}` : '不限时'}</span><span>{assignment.problemCount} 道题</span><span>{assignment.recipientCount} 人</span>{assignment.status === 'RELEASED' && <span>成绩已公布</span>}</div>
-        {canManage && editOpen && <AssignmentEditorPanel isOpen assignment={assignment} organizationId={String(params.organizationId)} onClose={() => { setEditorDirty(false); const nextQuery = new URLSearchParams(searchParams.toString()); nextQuery.delete('edit'); router.replace(`${pathname}${nextQuery.size ? `?${nextQuery.toString()}` : ''}`, { scroll: false }); setEditOpen(false) }} onDirtyChange={setEditorDirty} onSaved={next => { setLocal(next); setEditorDirty(false); setEditOpen(false); const nextQuery = new URLSearchParams(searchParams.toString()); nextQuery.delete('edit'); router.replace(`${pathname}${nextQuery.size ? `?${nextQuery.toString()}` : ''}`, { scroll: false }); void resource.retry() }} />}
-        {canManage && !editOpen ? <ManagerWorkspace assignment={assignment} onRefresh={() => void resource.retry()} activityVersion={activity.version} initialEditProblems={false} /> : !canManage && resource.data ? <StudentWorkspace assignment={assignment} workspace={resource.data} onSubmitted={() => { activity.resume(); void resource.retry() }} /> : null}
+        <div className={styles.assignmentMeta}>{status && <Badge variant={status.variant}>{status.label}</Badge>}{assignment.creator && <span><UserRound size={15} />布置人：{assignment.creator.displayName}</span>}{assignment.status === 'SCHEDULED' && <span>开放 {formatAssignmentTime(assignment.openAt)}</span>}<span>{assignment.deadlineAt ? `截止 ${formatAssignmentTime(assignment.deadlineAt)}` : '不限时'}</span><span>{assignment.problemCount} 道题</span><span>{assignment.recipientCount} 人</span>{assignment.status === 'RELEASED' && <span>成绩已公布</span>}</div>
+        {editOpen && <AssignmentEditorPanel key={id} isOpen assignment={assignment} organizationId={String(params.organizationId)}
+          onClose={() => updateEditor(false)} onDirtyChange={setEditorDirty}
+          onSaved={next => { setLocal(next); updateEditor(false); void resource.retry() }} />}
+        {canManage && !editOpen ? <ManagerWorkspace assignment={assignment} activityVersion={activity.version} /> : !canManage && resource.data ? <StudentWorkspace assignment={assignment} workspace={resource.data} onSubmitted={() => { activity.resume(); void resource.retry() }} /> : null}
       </div>}
     </AsyncRegion>
-    {canManage && assignment && assignment.status !== 'CANCELLED' && <AssignmentEditorPanel isOpen={editOpen} assignment={assignment} organizationId={String(params.organizationId)} onClose={() => setEditOpen(false)} onSaved={next => { setLocal(next); setEditOpen(false); void resource.retry() }} />}
     <ConfirmDialog isOpen={confirmCancel} onClose={() => setConfirmCancel(false)} onConfirm={() => void cancel()} loading={cancelling} danger title="取消这份作业？" message="取消后将立即停止提交，已选题目、学生名单和历史成绩仍会保留。此状态不可撤销。" confirmText="确认取消" />
   </PageFrame>
 }

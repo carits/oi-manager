@@ -36,23 +36,20 @@ source_of_truth: apps/server/src/modules, packages/contracts/src, scripts/genera
 | `GET` | `/api/assignments/:id/problems/:assignmentProblemId/languages` | 原资源权限内题目与当前连接节点的可用语言交集 |
 
 
-## 题库定向协作与教学设置
+## 题库访问、发布与教学设置
 
 | 方法 | 路径 | 权限及行为 |
 |---|---|---|
-| `GET` | `/api/problems/:id/contributor-grants/target` | 题目维护者精确查找有效授权账号，不返回联系方式 |
+| `GET` | `/api/platform-admissions/precheck` | 检查来源题是否可以申请平台收录 |
+| `GET` | `/api/problems/:id/access-grants` | 查看平台题的组织授权 |
+| `POST` | `/api/problems/:id/access-grants` | 授予组织访问权限 |
+| `DELETE` | `/api/problems/:id/access-grants/:organizationId` | 撤销指定组织的访问权限 |
+| `PATCH` | `/api/problems/:id/visibility` | 切换公开与私有 |
+| `GET` | `/api/problems/:id/release-workbench` | 读取发布工作台状态 |
+| `POST` | `/api/problems/:id/release-quality-check` | 执行发布质量检查 |
+| `GET` | `/api/problems/:id/testdata/batch-download` | 按查看权限批量下载测试数据 |
 | `POST` | `/api/contextual-learning-tags/teaching-settings` | 实际内容编辑者设置或移除 L，用原编辑基准和幂等键保护 |
-| `GET` | `/api/problems/contributor-grants/mine` | 当前仍可访问的本人授权，含定向草稿 |
-| `GET` | `/api/problems/:id/contributor-grants` | 维护者读取授权列表 |
-| `GET` | `/api/problems/:id/contributor-grants/audit-logs` | 维护者读取授权审计 |
-| `POST` | `/api/problems/:id/contributor-grants` | 维护者创建定向授权 |
-| `PATCH` | `/api/problems/:id/contributor-grants/:grantId` | 使用原版本更新授权 |
-| `POST` | `/api/problems/:id/contributor-grants/:grantId/revoke` | 撤销授权并追加审计 |
 | `GET` | `/api/problems/:id/judge-program-capabilities` | 当前程序操作能力 |
-| `GET` | `/api/problems/:id/judge-program-reviews` | 本人审核事实或维护者管理视图 |
-| `POST` | `/api/problems/:id/judge-programs/:programId/versions/:versionId/review` | 本人已验证版本提交审核 |
-| `POST` | `/api/problems/:id/judge-program-reviews/:reviewId/approve` | 独立维护者条件通过 |
-| `POST` | `/api/problems/:id/judge-program-reviews/:reviewId/reject` | 独立维护者条件拒绝 |
 | `POST` | `/api/problems/:id/judge-programs/:programId/versions/:versionId/clone` | 本人版本或管理者版本复制为新候选 |
 | `GET` | `/api/users/:userId/profile/overview` | 按档案隐私读取个人概览 |
 | `GET` | `/api/auth/profile/privacy` | 本人档案隐私设置 |
@@ -271,8 +268,6 @@ Dataset V2 控制面（已同机部署）：新增三个 admin/data GET 要求�
 | `GET` | `/api/problems/:id/judge-programs/:programId/fixture-sets` | 查询逻辑程序的 Fixture Set 历史 |
 | `PATCH` | `/api/problems/:id/judge-programs/:programId` | 仅激活 verified 版本或归档逻辑程序 |
 | `POST` | `/api/problems/:id/primary-standard/switch` | 按 expectedRevision 原子切换唯一主 Standard |
-| `GET` | `/api/problems/:id/cross-check-standards` | 读取最多两个显式交叉校验 Standard 及配置版本 |
-| `PUT` | `/api/problems/:id/cross-check-standards` | 按 expectedRevision 原子替换交叉校验 Standard 列表 |
 | `POST` | `/api/problems/:id/data-generation-jobs` | 创建直接输入或 Generator 参数批次 |
 | `GET` | `/api/problems/:id/data-generation-jobs` | 列出题目的候选数据生成任务 |
 | `GET` | `/api/problems/:id/data-generation-jobs/:jobId` | 读取任务、逐点阶段和内容预览 |
@@ -888,14 +883,7 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 | `PATCH` | `/api/auth/profile/privacy` | 修改本人个人主页隐私设置 |
 | `GET` | `/api/users/:userId/profile/overview` | 按可见性规则读取个人主页概览；他人只读公开内容 |
 | `POST` | `/api/problems/:id/judge-programs/:programId/versions/:versionId/clone` | 将已有不可变程序版本复制为新草稿，不覆盖或自动启用原版本 |
-| `GET` | `/api/problems/contributor-grants/mine` | 读取本人有效题目贡献授权 |
-| `GET` | `/api/problems/:id/contributor-grants` | 题目管理者读取授权列表 |
-| `GET` | `/api/problems/:id/contributor-grants/audit-logs` | 题目管理者读取贡献授权审计 |
-| `POST` | `/api/problems/:id/contributor-grants` | 题目管理者创建指定范围与预设的贡献授权 |
-| `PATCH` | `/api/problems/:id/contributor-grants/:grantId` | 按授权 revision 更新预设、到期或备注 |
-| `POST` | `/api/problems/:id/contributor-grants/:grantId/revoke` | 按授权 revision 和原因撤销贡献授权 |
 | `GET` | `/api/problems/:id/judge-program-capabilities` | 读取当前用户本题程序操作能力 |
-| `GET` | `/api/problems/:id/judge-program-reviews` | 读取有权查看的程序版本审核记录 |
 
 ## 运维上报配置
 
@@ -907,9 +895,6 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 | `GET` | `/api/internal/ops-reporting/desired` | 仅回环地址上的受控同步器读取目标期望配置；需要机器 Token |
 | `POST` | `/api/internal/ops-reporting/ack` | 受控同步器回报应用版本和结果 |
 | `POST` | `/api/internal/ops-reporting/bootstrap` | 受控同步器首次导入当前 Agent 地址和 Token；仅在目标尚未注册时创建 |
-| `POST` | `/api/problems/:id/judge-programs/:programId/versions/:versionId/review` | 提交已验证程序版本进行独立审核 |
-| `POST` | `/api/problems/:id/judge-program-reviews/:reviewId/approve` | 独立审核者批准程序版本并记录意见 |
-| `POST` | `/api/problems/:id/judge-program-reviews/:reviewId/reject` | 独立审核者退回程序版本并记录意见 |
 
 ## 作业进度与评测跟踪补充
 

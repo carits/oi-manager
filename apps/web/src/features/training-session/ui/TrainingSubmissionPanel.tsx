@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useUrlQuery } from '@/hooks/useUrlQuery'
 import { Input, Select } from '@/components/ui/FormControls'
 import { LoadError } from '@/components/ui/LoadError'
@@ -34,7 +34,6 @@ export function TrainingSubmissionPanel({
   initialUserId,
   initialHistoryScope = 'stage',
   lockContext = false,
-  resetKey,
   onOpen,
 }: {
   sessionId: string
@@ -45,10 +44,23 @@ export function TrainingSubmissionPanel({
   initialUserId?: string
   initialHistoryScope?: 'stage' | 'through-stage'
   lockContext?: boolean
-  resetKey?: number
   onOpen: (id: number) => void
 }) {
-  const { searchParams, updateQuery } = useUrlQuery()
+  const { searchParams: location, updateQuery: updateLocation } = useUrlQuery()
+  // 排名单元格只查看所选学生和题目，弹窗筛选不能覆盖列表的地址与返回位置。
+  const [localFilters, setLocalFilters] = useState(() => new URLSearchParams())
+  const searchParams = lockContext ? localFilters : location
+  const updateQuery = (patch: Record<string, string | null>) => {
+    if (!lockContext) return updateLocation(patch)
+    setLocalFilters(current => {
+      const next = new URLSearchParams(current)
+      for (const [key, value] of Object.entries(patch)) {
+        if (value) next.set(key, value)
+        else next.delete(key)
+      }
+      return next
+    })
+  }
   const problemId = searchParams.get('trainingProblem') || initialProblemId || ''
   const userId = searchParams.get('trainingUser') || initialUserId || ''
   const keyword = searchParams.get('trainingKeyword') || ''
@@ -57,17 +69,10 @@ export function TrainingSubmissionPanel({
   const language = searchParams.get('trainingLanguage') || ''
   const historyScope = (searchParams.get('trainingHistory') as 'stage' | 'through-stage' | null) || initialHistoryScope
   const page = Math.max(1, Number(searchParams.get('trainingPage') || 1) || 1)
-  const appliedResetKey = useRef<number | undefined>()
   const [data, setData] = useState<SubmissionData>()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
-
-  useEffect(() => {
-    if (resetKey === undefined || appliedResetKey.current === resetKey) return
-    appliedResetKey.current = resetKey
-    updateQuery({ trainingProblem: initialProblemId || null, trainingUser: initialUserId || null, trainingKeyword: null, trainingResult: null, trainingLanguage: null, trainingHistory: null, trainingPage: null })
-  }, [initialProblemId, initialUserId, resetKey, updateQuery])
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedKeyword(keyword.trim()), 300)
@@ -124,7 +129,7 @@ export function TrainingSubmissionPanel({
 
   const filters = <ActivitySubmissionFilters
     label={lockContext ? '当前题目提交筛选' : '训练评测记录筛选'}
-    activeCount={[problemId, userId || keyword, result, language, historyScope === 'stage' ? '' : historyScope].filter(Boolean).length}
+    activeCount={(lockContext ? [result, language] : [problemId, userId || keyword, result, language, historyScope === 'stage' ? '' : historyScope]).filter(Boolean).length}
     onReset={reset}
     primaryFilter={!lockContext ? <label>题目<Select aria-label="题目" value={problemId} onChange={event => updateQuery({ trainingProblem: event.target.value, trainingPage: null })}>
       <option value="">全部题目</option>

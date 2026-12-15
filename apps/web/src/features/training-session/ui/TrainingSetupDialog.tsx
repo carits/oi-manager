@@ -32,6 +32,7 @@ type Props = {
   organizationId?: string
   fixedTeamId?: string
   teams: TrainingSetupTeam[]
+  fromOverview?: boolean
   onClose: () => void
   onPublished: () => void | Promise<void>
 }
@@ -40,7 +41,7 @@ function createInitialGroups() {
   return initialTrainingGroups()
 }
 
-export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams, onClose, onPublished }: Props) {
+export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams, fromOverview, onClose, onPublished }: Props) {
   const router = useRouter()
   const toast = useToast()
   const [title, setTitle] = useState('')
@@ -193,8 +194,8 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
     const sessionPath = `${organizationId ? `/org/${organizationId}` : '/personal'}/training-sessions/${response.data.id}`
     toast.success(action === 'start' ? '训练与第一阶段已开始' : '训练与第一阶段已保存')
     reset()
-    onClose()
-    router.push(sessionPath)
+    if (fromOverview) router.replace(sessionPath)
+    else router.push(sessionPath)
     void Promise.resolve(onPublished()).catch(() => toast.error('训练已创建，列表刷新失败'))
   }
 

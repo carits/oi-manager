@@ -4,13 +4,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { AlertCircle, CheckCircle2, ChevronRight, Clock, MinusCircle, Play, RefreshCw, Server } from 'lucide-react'
-import type { EndpointData, ProblemContracts, ProblemVisibility } from '@oi-manager/contracts'
+import type { EndpointData, ProblemContracts, ProblemContributionReadiness, ProblemVisibility } from '@oi-manager/contracts'
 import { Button } from '@/components/ui/Button'
 import { Select } from '@/components/ui/FormControls'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { useToast } from '@/components/ui/Toast'
 import { publicErrorMessage } from '@/lib/humanErrors'
-import { saveProblemHackConfig } from '../api/problemHackConfigApi'
+import { getProblemContributionReadiness } from '../api/problemContributionApi'
 import {
   getProblemReleaseWorkbench,
   runProblemReleaseQualityCheck,
@@ -35,6 +35,7 @@ type Props = {
   canPublish?: boolean
   canManageVisibility?: boolean
   publicationSaving?: boolean
+  onManageContributions: () => void
   onPublish?: () => void
   onRequestUnpublish?: () => void
   onVisibilityChanged?: (next: { visibility: ProblemVisibility; updatedAt: string }) => void
@@ -149,6 +150,7 @@ export function ProblemReleaseWorkbench({
   canPublish = false,
   canManageVisibility = false,
   publicationSaving = false,
+  onManageContributions,
   onPublish,
   onRequestUnpublish,
   onVisibilityChanged,
@@ -159,7 +161,9 @@ export function ProblemReleaseWorkbench({
   const [data, setData] = useState<Workbench | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
-  const [hackToggling, setHackToggling] = useState(false)
+  const [readiness, setReadiness] = useState<ProblemContributionReadiness | null>(null)
+  const loadSequence = useRef(0)
+  const invalidateLoad = useCallback(() => { loadSequence.current++ }, [])
   const [qualityTriggering, setQualityTriggering] = useState(false)
   const [selectedQualityMode, setSelectedQualityMode] = useState<'basic' | 'advanced' | null>(null)
   const [admissionModalMode, setAdmissionModalMode] = useState<'apply' | 'resubmit' | 'detail' | null>(null)
@@ -167,22 +171,31 @@ export function ProblemReleaseWorkbench({
   const qualityRef = useRef<HTMLElement | null>(null)
 
   const load = useCallback(async (silent = false) => {
-    if (!silent) setLoading(true)
+    const request = silent ? loadSequence.current : ++loadSequence.current
+    if (!silent) {
+      setLoading(true)
+      setReadiness(null)
+      void getProblemContributionReadiness(problemId).then(
+        current => { if (request === loadSequence.current) setReadiness(current) },
+        () => { if (request === loadSequence.current) setReadiness(null) },
+      )
+    }
     setError('')
     try {
-      setData(await getProblemReleaseWorkbench(problemId))
+      const result = await getProblemReleaseWorkbench(problemId)
+      if (request === loadSequence.current) setData(result)
     } catch (cause) {
-      if (!silent) setError(publicErrorMessage(cause, '检查结果读取失败'))
+      if (!silent && request === loadSequence.current) setError(publicErrorMessage(cause, '检查结果读取失败'))
     } finally {
-      if (!silent) setLoading(false)
+      if (!silent && request === loadSequence.current) setLoading(false)
     }
   }, [problemId])
 
   useEffect(() => {
-    if (active) {
-      void load()
-    }
-  }, [active, load])
+    if (!active) return
+    void load()
+    return invalidateLoad
+  }, [active, load, invalidateLoad])
 
   const qualityRunning = Boolean(data?.releaseQuality?.running)
   useEffect(() => {
@@ -235,64 +248,11 @@ export function ProblemReleaseWorkbench({
   const basicCardState = capabilities.basicPending ? 'pending' : capabilities.basicReady ? 'ready' : 'blocked'
   const basicCardText = capabilities.basicPending ? '数据更新中' : capabilities.basicReady ? '已就绪' : '尚未就绪'
 
-  const hackCardState = !capabilities.hackSupported
-    ? 'neutral'
-    : capabilities.hackEnabled && capabilities.hackReady
-      ? 'ready'
-      : capabilities.hackEnabled && !capabilities.hackReady
-        ? 'warning'
-        : capabilities.hackReady
-          ? 'info'
-          : 'neutral'
-  const hackCardText = !capabilities.hackSupported
-    ? '不支持'
-    : capabilities.hackEnabled && capabilities.hackReady
-      ? '已启用'
-      : capabilities.hackEnabled && !capabilities.hackReady
-        ? '待重新验证'
-        : capabilities.hackReady
-          ? '可启用'
-          : '尚未就绪'
-
-  const summarySentence = !capabilities.basicReady
-    ? capabilities.basicPending
-      ? '正式测试数据正在安全切换，完成后即可恢复提交与评测。'
+  const summarySentence = capabilities.basicReady
+    ? '基础评测已就绪，可用于普通提交、作业、训练与比赛。'
+    : capabilities.basicPending
+      ? '正式测试数据正在切换，完成后即可恢复提交与评测。'
       : '基础配置尚未完成，请先补齐下方基础配置中的待处理项。'
-    : capabilities.hackEnabled && capabilities.hackReady
-      ? '当前题目已就绪，支持普通提交评测、作业、比赛，以及 Hack 与数据贡献。'
-      : capabilities.hackEnabled && !capabilities.hackReady
-        ? '当前题目可正常提交和评测；高级能力已启用，请补充完成验证以获得完整 Hack 保障。'
-        : capabilities.hackReady
-          ? '当前题目可以正常提交和评测，高级配置已就绪，可在下方一键同时启用 Hack 与数据贡献。'
-          : '当前题目可以正常提交和评测，高级能力（Hack 与数据贡献）暂未启用。'
-
-  const toggleHack = async () => {
-    if (hackToggling) return
-    const nextEnabled = !capabilities.hackEnabled
-    setHackToggling(true)
-    try {
-      const result = await saveProblemHackConfig(problemId, {
-        enabled: nextEnabled,
-        expectedRevision: layers.advanced.hackConfigRevision,
-        standardSource: '',
-        validatorSource: '',
-        classifierSource: '',
-        standardProgramVersionId: layers.advanced.programs.standardVersionId,
-        validatorProgramVersionId: layers.advanced.programs.validatorVersionId,
-        classifierProgramVersionId: layers.advanced.programs.classifierVersionId,
-      })
-      if (!result.ok) {
-        toast.error(result.error.userMessage || (nextEnabled ? '启用高级能力失败' : '停用高级能力失败'))
-        return
-      }
-      toast.success(nextEnabled ? '高级能力（Hack 与数据贡献）已启用' : '高级能力（Hack 与数据贡献）已停用')
-      await load()
-    } catch (cause) {
-      toast.error(publicErrorMessage(cause, nextEnabled ? '启用高级能力失败' : '停用高级能力失败'))
-    } finally {
-      setHackToggling(false)
-    }
-  }
 
   const triggerReleaseQuality = async (modeOverride?: 'basic' | 'advanced') => {
     if (qualityTriggering || releaseQuality.running) return
@@ -321,7 +281,7 @@ export function ProblemReleaseWorkbench({
     }
   }
 
-  const busyOp = (qualityTriggering || releaseQuality.running) ? 'verify_formal_data' : hackToggling ? 'toggle_hack' : null
+  const busyOp = (qualityTriggering || releaseQuality.running) ? 'verify_formal_data' : null
   const canStartSelectedQuality = activeQualityMode === 'advanced'
     ? releaseQuality.canTriggerAdvanced
     : releaseQuality.canTriggerBasic
@@ -347,15 +307,15 @@ export function ProblemReleaseWorkbench({
               {capabilities.basicReady ? '支持普通提交、作业、训练与比赛' : `已完成 ${layers.basic.passedCount}/${layers.basic.totalCount} 项基础配置`}
             </span>
           </div>
-          <div className={styles.capabilityBox} data-tone={hackCardState}>
-            <span className={styles.capabilityLabel}>高级能力（Hack 与数据贡献）</span>
-            <strong className={styles.capabilityValue}>{hackCardText}</strong>
+          <div className={styles.capabilityBox} data-tone={readiness?.canContribute ? 'ready' : 'neutral'}>
+            <span className={styles.capabilityLabel}>数据贡献与 Hack（当前账号）</span>
+            <strong className={styles.capabilityValue}>
+              {readiness ? (readiness.canContribute ? '可提交数据' : '暂不可提交数据') : '状态待确认'}
+            </strong>
             <span className={styles.capabilityHint}>
-              {!capabilities.hackSupported
-                ? '仅传统题支持 Hack 与数据贡献'
-                : capabilities.hackEnabled
-                  ? '已同时开放 Hack 反例验证与候选数据贡献'
-                  : `已完成 ${layers.advanced.passedCount}/${layers.advanced.totalCount} 项高级配置`}
+              {!capabilities.hackSupported ? '当前题型不支持 Hack'
+                : !readiness ? '可重新检查贡献状态'
+                : readiness.canHack ? '可提交 Hack' : '暂不可提交 Hack'}
             </span>
           </div>
           <div className={styles.capabilityBox} data-tone={qualityCardState}>
@@ -404,7 +364,7 @@ export function ProblemReleaseWorkbench({
         <header className={styles.layerHeader}>
           <div>
             <h3>高级配置</h3>
-            <p>数据生成程序为可选项，其余项通过后可启用高级能力。</p>
+            <p>数据生成程序为可选项。请在数据贡献中配置 Hack。</p>
           </div>
           <span className={styles.progressPill} data-complete={layers.advanced.applicable && layers.advanced.passedCount === layers.advanced.totalCount}>
             {layers.advanced.applicable ? `${layers.advanced.passedCount}/${layers.advanced.totalCount} 项通过` : '当前题型不适用'}
@@ -423,26 +383,12 @@ export function ProblemReleaseWorkbench({
         </ul>
 
         <div className={styles.layerFooter}>
-          {(!capabilities.hackSupported || (!capabilities.hackEnabled && !capabilities.canEnableHack)) && (
-            <span className={styles.footerStatus}>
-              {!capabilities.hackSupported
-                ? '当前题型不支持 Hack 与数据贡献'
-                : '请先完成上方全部必填配置项后再启用'}
-            </span>
-          )}
-          {capabilities.hackSupported && (
-            <div className={styles.publishActions}>
-              <Button
-                type="button"
-                variant={capabilities.hackEnabled ? 'outline' : 'primary'}
-                size="sm"
-                loading={hackToggling}
-                disabled={hackToggling || (!capabilities.hackEnabled && !capabilities.canEnableHack)}
-                onClick={() => void toggleHack()}
-              >
-                {capabilities.hackEnabled ? '停用高级能力' : '启用高级能力'}
-              </Button>
-            </div>
+          {!capabilities.hackSupported ? (
+            <span className={styles.footerStatus}>当前题型不支持 Hack</span>
+          ) : (
+            <Button type="button" variant="outline" size="sm" onClick={onManageContributions}>
+              前往贡献设置
+            </Button>
           )}
         </div>
       </section>

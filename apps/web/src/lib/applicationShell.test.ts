@@ -26,6 +26,11 @@ describe('persistent application shell route contract', () => {
   it.each(['/admin/schools/new', '/admin/schools/42/edit', '/admin/schools/42/edit?from=list'])('学校多分区表单不进入窄列：%s', path => {
     expect(pageLayoutForPath(path)).toBe('default')
   })
+  it.each(['/org/a', '/platform-admin'])('题目管理与旧链接宽度一致 %s', prefix => {
+    expect(pageLayoutForPath(prefix + '/problems/42/edit?tab=data')).toBe('default')
+    expect(pageLayoutForPath(prefix + '/problems/42/manage')).toBe('default')
+    expect(pageLayoutForPath(prefix + '/teams/42/edit')).toBe('form')
+  })
   it('短表单继续保持阅读宽度，不全局扩大所有创建页', () => {
     expect(pageLayoutForPath('/personal/problem-lists/new')).toBe('form')
     expect(pageLayoutForPath('/personal/teams/new')).toBe('form')

@@ -17,6 +17,7 @@ import { PageFrame } from '@/components/ui/PageFrame'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Pagination } from '@/components/ui/Pagination'
 import { JudgeResultBadge } from '@/components/ui/JudgeResultBadge'
+import { LoadError } from '@/components/ui/LoadError'
 import { Table } from '@/components/ui/Table'
 import { UserIdentityLink } from '@/features/user-profile'
 import styles from './SubmissionList.module.css'
@@ -73,7 +74,15 @@ export function SubmissionList({ viewRole }: SubmissionListProps) {
   query.set('page', String(page))
   query.set('pageSize', String(pageSize))
   if (isAdminView) query.set('scope', 'all')
-  const resource = useResource<SubmissionPayload>(`/api/submissions?${query}`, { sessionKey, isEmpty: data => (data.submissions || []).length === 0, dedupingInterval: 10000 })
+  const endpoint = `/api/submissions?${query}`
+  const [lastUpdate, setLastUpdate] = useState<{ endpoint: string; sessionKey: string | null; time: string }>()
+  const resource = useResource<SubmissionPayload>(endpoint, {
+    sessionKey,
+    keepPreviousData: false,
+    isEmpty: data => (data.submissions || []).length === 0,
+    onSuccess: () => setLastUpdate({ endpoint, sessionKey, time: new Date().toLocaleString('zh-CN') }),
+  })
+  const updatedAt = lastUpdate?.endpoint === endpoint && lastUpdate.sessionKey === sessionKey ? lastUpdate.time : null
   const submissions = useMemo(() => resource.data?.submissions || [], [resource.data?.submissions])
   const total = resource.data?.total || 0
   const totalPages = resource.data?.totalPages || 1
@@ -82,11 +91,12 @@ export function SubmissionList({ viewRole }: SubmissionListProps) {
   const displayStart = total > 0 ? (page - 1) * pageSize + 1 : 0
   const displayEnd = total > 0 ? Math.min(page * pageSize, total) : 0
 
+  const { mutate, isValidating } = resource
   useEffect(() => {
-    if (!submissions.some(item => item.result === 'queuing' || item.result === 'judging')) return
-    const timer = window.setInterval(() => { void resource.mutate() }, 5000)
+    if (isValidating || !submissions.some(item => item.result === 'queuing' || item.result === 'judging')) return
+    const timer = window.setInterval(() => { void mutate() }, 5000)
     return () => window.clearInterval(timer)
-  }, [resource, submissions])
+  }, [isValidating, mutate, submissions])
 
   const navigate = (next: URLSearchParams) => router.replace(`${pathPrefix}/submissions${next.size ? `?${next}` : ''}`, { scroll: false })
   const applyFilters = () => {
@@ -154,6 +164,14 @@ export function SubmissionList({ viewRole }: SubmissionListProps) {
           </div>
         </div>
       </form>
+      {resource.state.state === 'error' && resource.state.previousData && (
+        <LoadError
+          compact
+          title="更新失败，当前显示上次结果"
+          message={updatedAt ? `上次更新于 ${updatedAt}` : '请重试以获取最新评测结果。'}
+          onRetry={resource.retry}
+        />
+      )}
       <Table
         caption="评测记录列表"
         data={submissions}

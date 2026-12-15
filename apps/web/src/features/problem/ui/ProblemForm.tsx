@@ -192,7 +192,6 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
       statements: statements.map(s => ({ id: s.id, format: s.format, language: s.language, content: s.content, fileUrl: s.fileUrl, isVisible: s.isVisible })),
       solutions: solutions.map(s => ({ id: s.id, format: s.format, language: s.language, content: s.content, fileUrl: s.fileUrl, isVisible: s.isVisible })),
     }
-    if (role === 'admin') data.visibility = form.visibility
     // Omission preserves unreadable historical data. [] is reserved for an
     // intentionally empty, successfully loaded binding editor.
     if (!bindingsError) {
@@ -754,6 +753,7 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
                   expectedUpdatedAt={editorVersionRef.current || undefined}
                   canManageVisibility={canManageVisibility}
                   onVisibilityChanged={handleVisibilityChanged}
+                  onManagePublication={() => handleTabChange('publish')}
                   bindings={ojBindings}
                   bindingsError={bindingsError}
                   primary={editingIdentity ? identityDraft : primaryIdentity}
@@ -871,6 +871,7 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
                   expectedUpdatedAt={editorVersionRef.current || undefined}
                   canPublish={canPublish}
                   canManageVisibility={canManageVisibility}
+                  onManageContributions={() => handleTabChange('contributions')}
                   publicationSaving={saving}
                   onPublish={() => void changePublication(libraryScope === 'personal' ? 'active' : 'published')}
                   onRequestUnpublish={() => setPublicationConfirm(true)}

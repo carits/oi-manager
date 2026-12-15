@@ -21,6 +21,15 @@ async function assignment(title: string, recipient = true, overrides: Record<str
       dueAtEffective: future(), closeAtEffective: future() } } } : {}),
   } })
 }
+async function activeTraining(organizationId: number | null) {
+  const session = await prisma.trainingSession.create({ data: { title: '当前训练', organizationId, createdBy: String(school.principal.userId) } })
+  const stage = await prisma.trainingSessionRound.create({ data: { sessionId: session.id, name: '阶段', orderIndex: 0, lifecycle: 'RUNNING', startedAt: new Date() } })
+  const group = await prisma.trainingSessionGroup.create({ data: { roundId: stage.id, name: '本人分组' } })
+  const participant = await prisma.trainingSessionParticipant.create({ data: { sessionId: session.id, userId: student.user.id } })
+  const member = await prisma.trainingRoundMember.create({ data: { roundId: stage.id, groupId: group.id, participantId: participant.id, status: 'confirmed' } })
+  await prisma.trainingSession.update({ where: { id: session.id }, data: { currentRoundId: stage.id } })
+  return { session, stage, group, participant, member }
+}
 beforeEach(async () => {
   school = await createTestSchoolWithPrincipal()
   student = await createTestUser({ organization: { role: 'student', organizationId: school.school.id } })
@@ -96,13 +105,28 @@ describe('个人学习任务真实数据库边界', () => {
     await prisma.assignmentCorrection.update({ where: { id: correction.id }, data: { status: 'CORRECTED' } })
     expect((await getMyLearningTasks(student.user.id)).items).toEqual([])
   })
+  it('个人首页聚合有权的训练，组织首页仅展示该组织当前分组', async () => {
+    const other = await createTestSchoolWithPrincipal()
+    const membership = await prisma.organizationMembership.create({ data: {
+      organizationId: other.school.id, userId: student.user.id, memberRole: 'student', relationType: 'enrolled', status: 'active',
+    } })
+    await prisma.organizationMembershipRole.create({ data: { membershipId: membership.id, roleKey: 'student' } })
+    const personal = await activeTraining(null)
+    const a = await activeTraining(school.school.id)
+    const b = await activeTraining(other.school.id)
+    const expected = (item: typeof a) => expect.objectContaining({
+      kind: 'training', resourceId: item.session.id, stageId: item.stage.id, groupId: item.group.id,
+    })
+    const aggregate = await getMyLearningTasks(student.user.id)
+    expect(aggregate.items).toHaveLength(3)
+    expect(aggregate.items).toEqual(expect.arrayContaining([expected(personal), expected(a), expected(b)]))
+    expect((await getMyLearningTasks(student.user.id, school.school.id)).items).toEqual([expected(a)])
+    expect((await getMyLearningTasks(student.user.id, other.school.id)).items).toEqual([expected(b)])
+    await prisma.organizationMembership.update({ where: { id: membership.id }, data: { status: 'disabled' } })
+    expect((await getMyLearningTasks(student.user.id, other.school.id)).items).toEqual([])
+  })
   it('仅聚合当前已确认训练分组，撤权与未启动阶段不显示', async () => {
-    const session = await prisma.trainingSession.create({ data: { title: '当前训练', organizationId: school.school.id, createdBy: String(school.principal.userId) } })
-    const stage = await prisma.trainingSessionRound.create({ data: { sessionId: session.id, name: '阶段', orderIndex: 0, lifecycle: 'RUNNING', startedAt: new Date() } })
-    const group = await prisma.trainingSessionGroup.create({ data: { roundId: stage.id, name: '本人分组' } })
-    const participant = await prisma.trainingSessionParticipant.create({ data: { sessionId: session.id, userId: student.user.id } })
-    const member = await prisma.trainingRoundMember.create({ data: { roundId: stage.id, groupId: group.id, participantId: participant.id, status: 'confirmed' } })
-    await prisma.trainingSession.update({ where: { id: session.id }, data: { currentRoundId: stage.id } })
+    const { stage, group, participant, member } = await activeTraining(school.school.id)
     expect((await getMyLearningTasks(student.user.id)).items).toEqual([expect.objectContaining({ kind: 'training', stageId: stage.id, groupId: group.id })])
     await prisma.trainingRoundMember.update({ where: { id: member.id }, data: { status: 'pending' } })
     expect((await getMyLearningTasks(student.user.id)).items).toEqual([])

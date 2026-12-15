@@ -84,12 +84,13 @@ export const endLearnerCoachAssignment = (organizationId: string, learnerMembers
   apiClient.mutateContract(OrganizationContracts.endLearnerCoach, `/api/organizations/${encoded(organizationId)}/members/learners/${encoded(learnerMembershipId)}/coaches/${encoded(assignmentId)}`, body)
 export const getOrganizationLearnerDetail = (organizationId: string, profileId: string) => apiClient.queryContract(OrganizationContracts.learnerDetail, `/api/organizations/${encoded(organizationId)}/members/students/${encoded(profileId)}/detail`)
 export const getOrganizationLearnerDetailByMembership = (organizationId: string, membershipId: string | number) => apiClient.queryContract(OrganizationContracts.learnerDetail, '/api/organizations/' + encoded(organizationId) + '/members/learners/' + encoded(membershipId) + '/detail')
-export const getOrganizationStudentOptions = (organizationId: string, query: { page: number; pageSize: number; q?: string; grade?: string; teamId?: string; status?: string; headTeacherMembershipId?: string }) => {
+export const getOrganizationStudentOptions = (organizationId: string, query: { page: number; pageSize: number; q?: string; grade?: string; teamId?: string; status?: string; coach?: 'unassigned'; headTeacherMembershipId?: string }) => {
   const params = new URLSearchParams({ page: String(query.page), pageSize: String(query.pageSize) })
   if (query.q) params.set('q', query.q)
   if (query.grade) params.set('grade', query.grade)
   if (query.teamId) params.set('teamId', query.teamId)
   if (query.status) params.set('status', query.status)
+  if (query.coach) params.set('coach', query.coach)
   if (query.headTeacherMembershipId) params.set('headTeacherMembershipId', query.headTeacherMembershipId)
   return apiClient.queryContract(OrganizationContracts.studentOptions, `/api/organizations/${encoded(organizationId)}/members/students?${params}`)
 }

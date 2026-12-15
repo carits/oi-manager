@@ -10,6 +10,11 @@ import { Input, Select } from '@/components/ui/FormControls'
 import primitives from '@/components/ui/primitives.module.css'
 import teacherStyles from '@/components/organization-pages/teacher/school/components/TeachersTab.unified.module.css'
 
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ replace: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+  usePathname: () => '/org/42/management',
+}))
 vi.mock('@/features/auth', () => ({ useAuth: () => ({ user: { organizationType: 'school' } }) }))
 vi.mock('@/components/ui/Toast', () => ({ useToast: () => ({ success: vi.fn(), warning: vi.fn(), error: vi.fn() }) }))
 vi.mock('@/features/organization-account', () => ({

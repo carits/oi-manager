@@ -8,6 +8,7 @@ import { createContestTx } from '../../contest/contest-command.service'
 import { materializeContestParticipantIntents, notifyContestInvitees, validateContestParticipantIntents, type ContestParticipantIntent } from '../../contest/application/contest-roster.service'
 import { syncOrganizationMembershipBaseRole } from '../../authorization/membership-role-assignment'
 import { normalizeSchoolName } from './school-creation.service'
+import { studentMembershipFilter } from './student-membership-filter'
 import { getLearnerTeachingActivities } from './learner-teaching-query'
 import { isOrganizationV3Enabled } from './organization-rollout'
 import type { OrganizationCapability } from '../../authorization/capabilities'
@@ -285,7 +286,11 @@ export async function listOrganizationStudents(actor: OrganizationActor, query: 
   }
   const actorMembershipId = numericId(actor.organizationMembershipId, '成员')
   const profileWhere: Prisma.OrganizationStudentProfileWhereInput = {
-    Membership: { organizationId: numericId(actor.organizationId, '组织'), status: status || { in: ['active', 'disabled'] }, ...(q ? { OR: [{ User: { username: { contains: q, mode: 'insensitive' as const } } }, { StudentProfile: { name: { contains: q, mode: 'insensitive' as const } } }] } : {}), ...(teamId ? { User: { TeamMember: { some: { teamId, status: 'active', userType: 'student' } } } } : {}) },
+    Membership: {
+      ...studentMembershipFilter(numericId(actor.organizationId, '组织'), status, query.coach),
+      ...(q ? { OR: [{ User: { username: { contains: q, mode: 'insensitive' as const } } }, { StudentProfile: { name: { contains: q, mode: 'insensitive' as const } } }] } : {}),
+      ...(teamId ? { User: { TeamMember: { some: { teamId, status: 'active', userType: 'student' } } } } : {}),
+    },
     ...(status === 'archived' ? { status: 'archived' } : {}), ...(headTeacherMembershipId ? { headTeacherMembershipId } : {}),
     ...(!canManageAllStudents(actor) ? {
       OR: [

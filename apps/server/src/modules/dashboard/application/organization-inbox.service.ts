@@ -1,5 +1,6 @@
 import type { AssignmentStatus, Prisma } from '@prisma/client'
 import { prisma } from '../../../prisma'
+import { studentMembershipFilter } from '../../organization/application/student-membership-filter'
 import type { OrganizationActor } from '../../organization/application/organization-member.service'
 
 const organizationPath = (organizationId: string, path: string) => '/org/' + organizationId + '/' + path
@@ -36,11 +37,8 @@ export async function getOrganizationInbox(actor: OrganizationActor) {
   const pendingInvitationWhere = { organizationId, status: 'pending' as const, ...(canManageTeachers ? {} : { memberRole: 'student' as const, invitedByMembershipId: Number(actor.organizationMembershipId) }) }
   const [pendingJoinCount, unassignedLearnerCount, pendingTeamRequestCount, pendingInvitationCount, teamCount, teamMemberCount, assignmentCount, trainingCount, contestCount, teams, assignments, trainings, contests] = await Promise.all([
     manageOrganization ? prisma.organizationJoinApplication.count({ where: pendingJoinWhere }) : Promise.resolve(0),
-    manageOrganization ? prisma.organizationMembership.count({
-      where: {
-        organizationId, status: 'active', memberRole: 'student',
-        LearnerCoachAssignmentsAsLearner: { none: { status: 'active', assignmentType: 'primary' } },
-      },
+    manageOrganization && actor.capabilities.has('membership.view.students') ? prisma.organizationStudentProfile.count({
+      where: { Membership: studentMembershipFilter(organizationId, 'active', 'unassigned') },
     }) : Promise.resolve(0),
     manageStudents ? prisma.teamJoinRequest.count({ where: { status: 'pending', Team: teamWhere } }) : Promise.resolve(0),
     manageStudents ? prisma.organizationInvitation.count({ where: pendingInvitationWhere }) : Promise.resolve(0),
@@ -90,13 +88,13 @@ export async function getOrganizationInbox(actor: OrganizationActor) {
   })
   if (unassignedLearnerCount > 0) tasks.push({
     id: 'unassigned-learners', kind: 'unassigned_learner', title: unassignedLearnerCount + ' 名学员待分配',
-    href: organizationPath(actor.organizationId, 'management?tab=students&status=unassigned'), status: 'pending',
-    actionLabel: '分配教练', detail: '为新加入学员指定主教练', dueAt: null,
+    href: organizationPath(actor.organizationId, 'management?tab=students&coach=unassigned&status=active'), status: 'pending',
+    actionLabel: '分配教练', detail: '为在读学员指定主教练', dueAt: null,
   })
   for (const item of assignments) tasks.push({
     id: 'assignment-' + item.id, kind: 'assignment', title: item.title,
     href: organizationPath(actor.organizationId, 'homeworks/' + item.id), status: String(item.status),
-    actionLabel: item.status === 'REVIEWING' ? '待批改' : item.status === 'OVERDUE' ? '已截止' : '进行中',
+    actionLabel: item.status === 'SCHEDULED' ? '待开放' : item.status === 'REVIEWING' ? '待批改' : item.status === 'OVERDUE' ? '已截止' : '进行中',
     detail: '截止 ' + item.dueAt.toLocaleString('zh-CN'), dueAt: item.dueAt.toISOString(),
   })
   for (const item of trainings) {

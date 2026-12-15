@@ -1,4 +1,4 @@
-import type { Request } from 'express'
+import type { IncomingHttpHeaders } from 'node:http'
 import { prisma } from '../../../prisma'
 import { recordJudgeLocalTestdata, releaseReservedNumericTestdataFile, reserveNumericTestdataFile, type TestdataWriteGuard } from '../../testdata/application/testdata.service'
 import { requestHomeInventory } from './judge-data-replica.service'
@@ -113,7 +113,7 @@ export async function ensureJudgeLocalUploadHome(problemId: number, actorUserId:
   })
 }
 
-export async function streamJudgeLocalTestdata(problemId: string, filename: string, req: Request, replace: boolean, actorUserId: string, source: 'official' | 'sample' = 'official', reservation?: { id: number; filename: string; persistent?: boolean; guard?: TestdataWriteGuard }) {
+export async function streamJudgeLocalTestdata(problemId: string, filename: string, req: Readable & { headers: IncomingHttpHeaders }, replace: boolean, actorUserId: string, source: 'official' | 'sample' = 'official', reservation?: { id: number; filename: string; persistent?: boolean; guard?: TestdataWriteGuard }) {
   const numericProblemId = Number(problemId)
   if (!Number.isSafeInteger(numericProblemId)) throw new Error('PROBLEM_ID_INVALID')
   const home = await ensureJudgeLocalUploadHome(numericProblemId, actorUserId)

@@ -2,11 +2,8 @@ import { prisma } from '../../../prisma'
 import { createOrganizationInvitation, respondToInvitation } from '../../organization-join/organization-join.service'
 import { organizationRoleFromRoleKeys } from '../../authorization/capabilities'
 import { brandingFileUrl } from '../../organization/application/organization-branding.service'
-import type { WorkspaceSummary } from '@oi-manager/contracts'
+import { organizationModulesForRole, personalWorkspaceSections, type WorkspaceSummary } from '@oi-manager/contracts'
 
-const principalModules = ['overview', 'campus', 'management', 'teams', 'homeworks', 'contests', 'training-sessions', 'problems', 'problem-lists', 'rankings', 'submissions', 'knowledge']
-const teacherModules = ['overview', 'campus', 'management', 'teams', 'homeworks', 'contests', 'training-sessions', 'problems', 'problem-lists', 'rankings', 'submissions', 'knowledge']
-const studentModules = ['overview', 'campus', 'teams', 'homeworks', 'contests', 'training-sessions', 'problem-lists', 'rankings', 'submissions', 'knowledge']
 const platformModules = ['overview', 'schools', 'users', 'problems', 'submissions', 'oj-accounts']
 
 export class WorkspaceError extends Error {
@@ -21,12 +18,6 @@ export interface WorkspaceActor {
   accountRole: string
   organizationId?: number | null
   organizationMembershipId?: number | null
-}
-
-function modulesForRole(role: string) {
-  if (role === 'school_principal') return principalModules
-  if (role === 'teacher') return teacherModules
-  return studentModules
 }
 
 function relationLabel(memberRole: string, relationType: string, organizationType: string) {
@@ -77,12 +68,12 @@ export async function listWorkspaces(actor: WorkspaceActor): Promise<WorkspaceSu
     memberRole: organizationRole,
     relationType: row.relationType,
     relationLabel: relationLabel(organizationRole, row.relationType, row.Organization.type),
-    availableModules: modulesForRole(organizationRole),
+    availableModules: [...organizationModulesForRole(organizationRole)],
   }]
   })
   const personal = {
     type: 'personal' as const,
-    availableModules: ['overview', 'teams', 'problems', 'contests', 'training-sessions', 'problem-lists', 'rankings', 'submissions', 'knowledge'],
+    availableModules: ['overview', ...personalWorkspaceSections],
   }
   return [...organizations, personal]
 }

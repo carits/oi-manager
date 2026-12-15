@@ -31,10 +31,12 @@ describe('contest and assignment productization regressions', () => {
   })
 
   it('keeps assignment draft sections parallel instead of forcing step navigation', () => {
-    const source = read('../features/assignment/ui/AssignmentWorkspace.tsx')
-    expect(source).toContain('保存基本信息')
-    expect(source).toContain('保存题目')
-    expect(source).toContain('保存学生名单')
+    const source = read('../features/assignment/ui/AssignmentEditorModal.tsx')
+    expect(source).toContain('title="基本信息"')
+    expect(source).toContain('title="题目"')
+    expect(source).toContain('title="学生范围"')
+    expect(source).toContain('updateAssignmentEditor<Assignment>')
+    expect(source).toContain('if (saveInFlight.current) return null')
     expect(source).toContain('references=')
     expect(source).toContain('onReplace={replaceProblems}')
     expect(source).not.toContain('designStep')

@@ -154,10 +154,10 @@ Baekjoon | 28057 | 1 | AN
     expect(stageEditor).toContain('ProblemListEditor')
     expect(stageEditor).toContain('aliasLabel="别名"')
   })
-  it('uses the row-first list editor for creation and keeps the legacy selector only in older secondary entry points', () => {
+  it('uses the row-first editor for creation and on-demand section editing', () => {
     const directEditorPaths = [
       '../contest/ui/ContestFormModal.tsx',
-      '../assignment/ui/AssignmentWorkspace.tsx',
+      '../assignment/ui/AssignmentEditorModal.tsx',
       '../training-session/ui/TrainingStageEditor.tsx',
     ]
     const directSources = directEditorPaths.map(read)
@@ -179,7 +179,11 @@ Baekjoon | 28057 | 1 | AN
       expect(source).not.toContain('/api/resolve-problems')
     }
     const secondary = read('../problem/ui/ProblemListDetailPage.tsx')
-    expect(secondary).toContain('ProblemReferenceSelector')
+    expect(secondary).toContain('editingProblems && canEdit && !isStudentView')
+    expect(secondary).toContain('<ProblemListEditor')
+    expect(secondary).not.toContain('ProblemReferenceSelector')
+    expect(secondary).toContain('onBlockingChange={setBlocked}')
+    expect(secondary).toContain('disabled={blocked}')
     expect(secondary).toContain('dataRequirement="none"')
     const editorSource = read('./ui/ProblemListEditor.tsx')
     expect(editorSource).toContain('＋ 添加一道题目')

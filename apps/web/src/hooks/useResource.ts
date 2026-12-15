@@ -12,6 +12,7 @@ interface UseResourceOptions<T> {
   dedupingInterval?: number
   refreshInterval?: number
   isEmpty?: (data: T) => boolean
+  onSuccess?: (data: T) => void
   sessionKey?: string | null
 }
 
@@ -45,6 +46,7 @@ export function useResource<T>(
       dedupingInterval: options.dedupingInterval ?? 10000,
       refreshInterval: options.refreshInterval,
       shouldRetryOnError: false,
+      ...(options.onSuccess && { onSuccess: options.onSuccess }),
     },
   )
 

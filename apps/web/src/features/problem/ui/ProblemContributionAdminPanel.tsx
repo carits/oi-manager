@@ -7,6 +7,8 @@ import type {
   ProblemHackAttempt,
 } from '@oi-manager/contracts'
 import { Button } from '@/components/ui/Button'
+import { Pagination } from '@/components/ui/Pagination'
+import { Tabs } from '@/components/ui/Tabs'
 import { StatusBadge, type StatusBadgeVariant } from '@/components/ui/StatusBadge'
 import {
   TableBody,
@@ -37,6 +39,8 @@ import { ProblemFormalDataPanel } from './ProblemFormalDataPanel'
 import { ProblemHackConfigPanel } from './ProblemHackConfigPanel'
 import type { ProblemTechnicalRow } from './ProblemTechnicalDetails'
 import styles from './ProblemContributionAdminPanel.module.css'
+
+const HACK_PAGE_SIZE = 50
 
 const CORPUS_LABEL: Record<ProblemContributionReadiness['wrongCorpus']['mode'], string> = {
   closed: '样本准备中',
@@ -93,6 +97,8 @@ export function ProblemContributionAdminPanel({
   const [contributions, setContributions] = useState<ProblemContributionTask[]>([])
   const [attempts, setAttempts] = useState<ProblemHackAttempt[]>([])
   const [refreshKey, setRefreshKey] = useState(0)
+  const [recordRevision, setRecordRevision] = useState(0)
+  const [hackPage, setHackPage] = useState(1)
   const [hackTotal, setHackTotal] = useState(0)
   const [acceptedHackCount, setAcceptedHackCount] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -110,15 +116,15 @@ export function ProblemContributionAdminPanel({
 
   const load = useCallback(async () => {
     const seq = ++sequenceRef.current
-    setReadinessError('')
-    setContributionError('')
-    setHackError('')
     const [readinessRes, contribRes, hackRes] = await Promise.allSettled([
       getProblemContributionReadiness(problemId),
       listProblemContributions(problemId),
-      listProblemHackAttempts(problemId, { page: 1, pageSize: 50 }),
+      listProblemHackAttempts(problemId, { page: hackPage, pageSize: HACK_PAGE_SIZE }),
     ])
     if (seq !== sequenceRef.current) return
+    setReadinessError('')
+    setContributionError('')
+    setHackError('')
 
     if (readinessRes.status === 'fulfilled') setReadiness(readinessRes.value)
     else setReadinessError(publicErrorMessage(readinessRes.reason, '贡献运行状态读取失败'))
@@ -127,6 +133,13 @@ export function ProblemContributionAdminPanel({
     else setContributionError(publicErrorMessage(contribRes.reason, '普通贡献记录读取失败'))
 
     if (hackRes.status === 'fulfilled') {
+      const lastPage = Math.max(1, Math.ceil(hackRes.value.total / HACK_PAGE_SIZE))
+      if (hackPage > lastPage) {
+        setHackPage(lastPage)
+        setExpandedAttemptId(null)
+        setLoading(true)
+        return
+      }
       setAttempts(hackRes.value.attempts)
       setHackTotal(hackRes.value.total)
       setAcceptedHackCount(hackRes.value.acceptedCount)
@@ -134,14 +147,14 @@ export function ProblemContributionAdminPanel({
       setHackError(publicErrorMessage(hackRes.reason, 'Hack 记录读取失败'))
     }
     setLoading(false)
-  }, [problemId])
+  }, [problemId, hackPage])
 
   useEffect(() => {
     if (!active) return
     setLoading(true)
     void load()
     return invalidateSequence
-  }, [active, load, invalidateSequence])
+  }, [active, load, invalidateSequence, recordRevision])
 
   const hasActiveJobs = useMemo(
     () =>
@@ -166,13 +179,8 @@ export function ProblemContributionAdminPanel({
     }
   }, [active, hasActiveJobs, load])
 
-  const waitingUpdateCount = useMemo(() => {
-    const contribPromoted = contributions.filter(task =>
-      task.cases.some(c => c.candidateStatus === 'PROMOTED' || c.candidateStatus === 'WAITING_REPLACEMENT'),
-    ).length
-    const hackPromoted = attempts.filter(item => item.canonicalStatus === 'promoted').length
-    return contribPromoted + hackPromoted
-  }, [contributions, attempts])
+  const contributionCount = loading || contributionError ? undefined : contributions.length
+  const hackCount = loading || hackError ? undefined : hackTotal
 
   const toggleHackDetail = async (attempt: ProblemHackAttempt) => {
     const id = String(attempt.id)
@@ -203,7 +211,7 @@ export function ProblemContributionAdminPanel({
         return
       }
       toast.success('系统异常任务已重新加入评测队列')
-      await load()
+      setRecordRevision(value => value + 1)
     } catch (error) {
       toast.error(publicErrorMessage(error, '重试失败'))
     } finally {
@@ -216,20 +224,15 @@ export function ProblemContributionAdminPanel({
       <div className={styles.summaryGrid} aria-label="本题贡献概览">
         <div className={styles.statCard}>
           <span className={styles.statLabel}>数据贡献</span>
-          <strong className={styles.statValue}>{contributionError ? '—' : contributions.length}</strong>
+          <strong className={styles.statValue}>{contributionCount ?? '—'}</strong>
         </div>
         <div className={styles.statCard}>
           <span className={styles.statLabel}>Hack 提交</span>
-          <strong className={styles.statValue}>{hackError ? '—' : hackTotal}</strong>
+          <strong className={styles.statValue}>{hackCount ?? '—'}</strong>
         </div>
         <div className={styles.statCard}>
           <span className={styles.statLabel}>有效 Hack</span>
-          <strong className={styles.statValue}>{hackError ? '—' : acceptedHackCount}</strong>
-        </div>
-        <div className={styles.statCard}>
-          <span className={styles.statLabel}>待更新记录</span>
-          <strong className={styles.statValue}>{hackError || contributionError ? '—' : waitingUpdateCount}</strong>
-          {hackTotal > attempts.length && <span className={styles.statLabel}>Hack 仅统计最近 {attempts.length} 条</span>}
+          <strong className={styles.statValue}>{loading || hackError ? '—' : acceptedHackCount}</strong>
         </div>
       </div>
 
@@ -239,7 +242,7 @@ export function ProblemContributionAdminPanel({
             <h3 className={styles.cardTitle}>贡献设置</h3>
             {readiness && !readinessError && (
               <StatusBadge variant={readiness.canContribute ? 'success' : 'neutral'}>
-                {readiness.canContribute ? '数据贡献已开放' : '数据贡献暂未开放'}
+                {readiness.canContribute ? '当前可提交数据' : '当前不可提交数据'}
               </StatusBadge>
             )}
           </div>
@@ -265,7 +268,7 @@ export function ProblemContributionAdminPanel({
           active={active}
           readiness={readinessError ? null : readiness}
           refreshKey={refreshKey}
-          onSaved={load}
+          onSaved={() => setRecordRevision(value => value + 1)}
         />
         {readiness && !readinessError && (
           <div className={styles.notes}>
@@ -279,30 +282,15 @@ export function ProblemContributionAdminPanel({
       </section>
 
       <section className={styles.card} aria-label="本题贡献与 Hack 记录管理">
-        <div className={styles.tabBar}>
-          <div className={styles.tabs} role="tablist" aria-label="贡献记录分类">
-            <Button
-              type="button"
-              role="tab"
-              size="sm"
-              variant={recordTab === 'contributions' ? 'primary' : 'ghost'}
-              aria-selected={recordTab === 'contributions'}
-              onClick={() => setRecordTab('contributions')}
-            >
-              数据贡献（{contributions.length}）
-            </Button>
-            <Button
-              type="button"
-              role="tab"
-              size="sm"
-              variant={recordTab === 'hacks' ? 'primary' : 'ghost'}
-              aria-selected={recordTab === 'hacks'}
-              onClick={() => setRecordTab('hacks')}
-            >
-              Hack 记录（{attempts.length}）
-            </Button>
-          </div>
-        </div>
+        <Tabs<typeof recordTab>
+          label="贡献记录分类"
+          value={recordTab}
+          onChange={setRecordTab}
+          items={[
+            { value: 'contributions', label: '数据贡献', count: contributionCount },
+            { value: 'hacks', label: 'Hack 记录', count: hackCount },
+          ]}
+        />
 
         {recordTab === 'contributions' ? (
           contributionError ? (
@@ -513,6 +501,20 @@ export function ProblemContributionAdminPanel({
               </TableBody>
             </TableRoot>
           </div>
+        )}
+        {recordTab === 'hacks' && hackCount !== undefined && (
+          <Pagination
+            currentPage={hackPage}
+            totalPages={Math.ceil(hackCount / HACK_PAGE_SIZE)}
+            total={hackCount}
+            pageSize={HACK_PAGE_SIZE}
+            onPageChange={page => {
+              if (page === hackPage) return
+              setLoading(true)
+              setExpandedAttemptId(null)
+              setHackPage(page)
+            }}
+          />
         )}
       </section>
 

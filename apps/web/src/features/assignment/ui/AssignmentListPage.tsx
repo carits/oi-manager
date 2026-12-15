@@ -1,8 +1,8 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { localDateTimeToIso, localDateTimeZoneLabel } from '@/lib/localDateTime'
-import { useParams } from 'next/navigation'
+import { useParams, useRouter } from 'next/navigation'
 import { useUrlQuery } from '@/hooks/useUrlQuery'
 import { CalendarClock, History, Plus, UserRound } from 'lucide-react'
 import { useAuth } from '@/features/auth'
@@ -15,7 +15,7 @@ import { FormField } from '@/components/ui/FormField'
 import { PageFrame } from '@/components/ui/PageFrame'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Section } from '@/components/ui/Section'
-import { StatusBadge } from '@/components/ui/StatusBadge'
+import { Badge } from '@/components/ui/Badge'
 import { useToast } from '@/components/ui/Toast'
 import styles from './Assignment.module.css'
 import activityStyles from '@/components/activity/ActivityListCard.module.css'
@@ -66,26 +66,39 @@ function CreateAssignmentDialog({ open, organizationId, onClose, onCreated }: { 
     }
   })
 
+  const submitting = useRef(false)
+  const lastRequest = useRef<{ payload: string; key: string }>()
   const submit = async () => {
+    if (submitting.current) return
     if (scheduleError) return toast.error(scheduleError)
     if (!title.trim()) return toast.error('请填写作业名称')
     if (!roster.length) return toast.error('请至少选择一名学生')
     if (!references.length) return toast.error('请至少选择一道题目')
     if (problemBlocked) return toast.error('请先修正题目列表中的无效项')
-    setSaving(true)
-    const result = await createAssignment(organizationId, {
-      workflowVersion: 'PRACTICE_V1', intent: 'publish', requestKey: createClientUUID(), organizationId,
+    const body = {
+      workflowVersion: 'PRACTICE_V1' as const, intent: 'publish' as const, organizationId,
       title, description, deadlineAt: dueAt ? localDateTimeToIso(dueAt) : null,
       problemIdVisible, solutionReleasePolicy, includeAdminInRanking,
       recipientMembershipIds: roster.map(Number), problems: rows,
-    })
-    setSaving(false)
-    if (!result.ok) return toast.error(result.error.userMessage)
-    toast.success('作业已发布')
-    onCreated({ id: String(result.data.id) })
+    }
+    const payload = JSON.stringify(body)
+    if (lastRequest.current?.payload !== payload) lastRequest.current = { payload, key: createClientUUID() }
+    submitting.current = true
+    setSaving(true)
+    try {
+      const result = await createAssignment(organizationId, { ...body, requestKey: lastRequest.current.key })
+      if (!result.ok) return toast.error(result.error.userMessage)
+      toast.success('作业已发布')
+      onCreated({ id: String(result.data.id) })
+    } catch {
+      toast.error('发布结果未确认，请核对作业列表或重试')
+    } finally {
+      submitting.current = false
+      setSaving(false)
+    }
   }
 
-  return <FormDialog isOpen={open} onClose={onClose} onSubmit={() => void submit()} title="布置作业" submitText="发布作业" loading={saving} dirty={Boolean(title || description || dueAt || roster.length || references.length)} submitDisabled={!title.trim() || !roster.length || !references.length || Boolean(scheduleError) || problemBlocked} size="wide">
+  return <FormDialog isOpen={open} onClose={onClose} onSubmit={() => void submit()} title="布置作业" submitText="发布作业" loading={saving} dirty={Boolean(title || description || dueAt || roster.length || references.length || problemBlocked || !problemIdVisible || includeAdminInRanking || solutionReleasePolicy !== 'NEVER')} submitDisabled={!title.trim() || !roster.length || !references.length || Boolean(scheduleError) || problemBlocked} size="wide">
     <div className={styles.stack}>
       <Section title="基本信息"><div className={styles.dialogGrid}><div className={styles.full}><FormField label="作业名称" required><Input value={title} onChange={event => setTitle(event.target.value)} maxLength={200} /></FormField></div><div className={styles.full}><FormField label="截止时间" hint="留空表示不限时；截止后仍可继续提交" error={scheduleError || undefined}><Input type="datetime-local" value={dueAt} onChange={event => setDueAt(event.target.value)} /></FormField></div><div className={styles.full}><FormField label="说明（选填）"><Textarea value={description} onChange={event => setDescription(event.target.value)} rows={3} maxLength={10000} /></FormField></div><p className={styles.full}>{localDateTimeZoneLabel()}</p></div></Section>
       <Section title="可见性"><div className={styles.dialogGrid}><FormField label="题目来源显示"><Select value={problemIdVisible ? 'always' : 'after'} onChange={event => setProblemIdVisible(event.target.value === 'always')}><option value="always">始终显示</option><option value="after">作业结束后显示</option></Select></FormField><FormField label="题解显示"><Select value={solutionReleasePolicy} onChange={event => setSolutionReleasePolicy(event.target.value as typeof solutionReleasePolicy)}><option value="NEVER">不开放</option><option value="AFTER_DUE">截止后显示</option><option value="AFTER_CLOSE">关闭后显示</option><option value="AFTER_RELEASE">发布后显示</option><option value="ALWAYS">始终显示</option></Select></FormField><label className={styles.field}><span>管理员排名</span><span><Input type="checkbox" checked={includeAdminInRanking} onChange={event => setIncludeAdminInRanking(event.target.checked)} /> 包含管理员</span></label></div></Section>
@@ -101,15 +114,17 @@ function CreateAssignmentDialog({ open, organizationId, onClose, onCreated }: { 
 
 export function AssignmentListPage({ canManage }: { canManage: boolean }) {
   const { organizationId } = useParams<{ organizationId: string }>()
-  const { sessionKey } = useAuth()
+  const { user, sessionKey } = useAuth()
+  const router = useRouter()
+  const canCreate = canManage && Boolean(user?.organizationCapabilities?.includes('assignment.create'))
   const { searchParams, updateQuery } = useUrlQuery()
   const requestedFilter = searchParams.get('statusGroup') as Filter | null
   const filter: Filter = requestedFilter === 'upcoming' || requestedFilter === 'finished' || requestedFilter === 'all' ? requestedFilter : 'active'
   const page = Math.max(1, Number(searchParams.get('page') || 1) || 1)
   const [creating, setCreating] = useState(false)
-  const resource = useResource<AssignmentListPayload>(`/api/assignments?organizationId=${organizationId}&statusGroup=${filter}&page=${page}&pageSize=20`, { sessionKey, isEmpty: () => false, dedupingInterval: 15000 })
+  const fromOverview = searchParams.get('create') === '1' && searchParams.get('from') === 'overview'
+  const resource = useResource<AssignmentListPayload>(`/api/assignments?organizationId=${organizationId}&statusGroup=${filter}&page=${page}&pageSize=20${canManage ? '' : '&personal=1'}`, { sessionKey, keepPreviousData: false, isEmpty: () => false, dedupingInterval: 15000 })
   const assignments = resource.data?.items || []
-  const visible = canManage || filter !== 'active' ? assignments : assignments.filter(item => item.personalProgress?.isComplete !== true)
   const counts = resource.data?.statusCounts || {}
   const activeCount = (counts.OPEN || 0) + (counts.OVERDUE || 0)
   const upcomingCount = counts.SCHEDULED || 0
@@ -117,15 +132,15 @@ export function AssignmentListPage({ canManage }: { canManage: boolean }) {
   const allCount = Object.values(counts).reduce((sum, count) => sum + (count || 0), 0)
   const base = `/org/${organizationId}/homeworks`
   return <PageFrame>
-    <PageHeader title="作业" actions={canManage ? <Button icon={<Plus size={17} />} onClick={() => setCreating(true)}>创建作业</Button> : undefined} />
+    <PageHeader title="作业" actions={canCreate ? <Button icon={<Plus size={17} />} onClick={() => setCreating(true)}>创建作业</Button> : undefined} />
     <div className={styles.listFilters}><Select aria-label="作业状态" value={filter} onChange={event => updateQuery({ statusGroup: event.target.value, page: null })}>
-      <option value="active">进行中（{activeCount}）</option>
+      <option value="active">{canManage ? '进行中' : '待完成'}（{canManage ? activeCount : resource.data?.pendingCount ?? '…'}）</option>
       <option value="upcoming">即将开始（{upcomingCount}）</option>
       <option value="finished">已结束（{finishedCount}）</option>
       <option value="all">全部作业（{allCount}）</option>
     </Select></div>
     <AsyncRegion state={resource.state} onRetry={resource.retry} emptyText="当前没有作业" skeletonRows={5}>
-      {() => visible.length ? <><div className={activityStyles.list}>{visible.map(item => {
+      {() => <>{assignments.length ? <div className={activityStyles.list}>{assignments.map(item => {
         const status = assignmentStatusMeta[item.status as AssignmentStatus]
         const progress = item.personalProgress
         const deadline = item.status === 'SCHEDULED'
@@ -143,15 +158,33 @@ export function AssignmentListPage({ canManage }: { canManage: boolean }) {
           href={base + '/' + item.id}
           ariaLabel={'打开作业：' + item.title}
           title={item.title}
-          status={<StatusBadge variant={status.variant}>{status.label}</StatusBadge>}
+          status={<Badge variant={status.variant}>{status.label}</Badge>}
           meta={[
             <><CalendarClock size={15} />{deadline}{item.workflowVersion !== 'PRACTICE_V1' && item.closeAt !== item.dueAt && ' · 补交至 ' + formatAssignmentTime(item.closeAt)}</>,
             ...(item.creator ? [<><UserRound size={15} />布置人：{item.creator.displayName}</>] : []),
           ]}
           stats={stats}
         />
-      })}</div>{(resource.data?.pagination.totalPages || 0) > 1 && <div className={styles.actions}><Button variant="secondary" disabled={page <= 1} onClick={() => updateQuery({ page: page <= 2 ? null : String(page - 1) })}>上一页</Button><span className={styles.muted}>第 {page} / {resource.data?.pagination.totalPages} 页</span><Button variant="secondary" disabled={page >= (resource.data?.pagination.totalPages || 1)} onClick={() => updateQuery({ page: String(page + 1) })}>下一页</Button></div>}</> : <div className={styles.stack}><p className={styles.muted}>{filter === 'active' ? '当前没有待完成作业。' : filter === 'upcoming' ? '当前没有即将开始的作业。' : '当前筛选下没有作业。'}</p>{!canManage && filter === 'active' && allCount > 0 && <Button variant="secondary" icon={<History size={16} />} onClick={() => updateQuery({ statusGroup: 'finished', page: null })}>查看历史作业</Button>}</div>}
+      })}</div> : <div className={styles.stack}>
+        <p className={styles.muted}>{page > 1 ? '本页没有作业。' : filter === 'active' ? canManage ? '当前没有进行中的作业。' : '当前没有待完成作业。' : filter === 'upcoming' ? '当前没有即将开始的作业。' : '当前筛选下没有作业。'}</p>
+        {page > 1 && <Button variant="secondary" onClick={() => updateQuery({ page: null })}>返回第一页</Button>}
+        {!canManage && filter === 'active' && allCount > 0 && <Button variant="secondary" icon={<History size={16} />} onClick={() => updateQuery({ statusGroup: 'all', page: null })}>查看历史作业和已完成作业</Button>}
+      </div>}
+      {(resource.data?.pagination.totalPages || 0) > 1 && <div className={styles.actions}>
+        <Button variant="secondary" disabled={page <= 1} onClick={() => updateQuery({ page: page <= 2 ? null : String(page - 1) })}>上一页</Button>
+        <span className={styles.muted}>第 {page} / {resource.data?.pagination.totalPages} 页</span>
+        <Button variant="secondary" disabled={page >= (resource.data?.pagination.totalPages || 1)} onClick={() => updateQuery({ page: String(page + 1) })}>下一页</Button>
+      </div>}</>}
     </AsyncRegion>
-    <CreateAssignmentDialog open={creating} organizationId={organizationId} onClose={() => setCreating(false)} onCreated={item => { setCreating(false); window.location.assign(`${base}/${item.id}?edit=assignment`) }} />
+    {canCreate && (creating || fromOverview) && <CreateAssignmentDialog open key={organizationId} organizationId={organizationId}
+      onClose={() => {
+        setCreating(false)
+        if (fromOverview) router.replace(`/org/${organizationId}/overview`)
+      }}
+      onCreated={item => {
+        setCreating(false)
+        if (fromOverview) router.replace(`${base}/${item.id}`)
+        else router.push(`${base}/${item.id}`)
+      }} />}
   </PageFrame>
 }

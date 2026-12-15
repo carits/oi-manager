@@ -43,7 +43,7 @@
 .modeLabel { color: var(--text-secondary); font-size: var(--text-xs); font-weight: 650; white-space: nowrap; }
 .modeControl button { min-width: 56px; min-height: 34px; }
 .modeControl button[aria-pressed='true'] { color: var(--primary); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 28%, transparent), var(--shadow-xs); }
-.modeError { position: absolute; top: calc(100% + 4px); right: 0; color: var(--error-text); font-size: 11px; white-space: nowrap; }
+.modeError { position: absolute; top: calc(100% + 4px); right: 0; color: var(--error-text); font-size: var(--text-sm); white-space: nowrap; }
 .sidebar { position: fixed; top: var(--shell-header-height); bottom: 0; left: 0; z-index: 120; width: var(--active-sidebar-width); display: flex; flex-direction: column; padding: var(--space-4) var(--space-3) var(--space-3); overflow: visible; visibility: hidden; pointer-events: none; background: var(--bg-sidebar); border-right: 1px solid var(--border); box-shadow: var(--shadow-md); transform: translateX(-102%); }
 /* Visibility must become focusable immediately; only geometry participates in motion. */
 .shell[data-navigation-motion='true'] .sidebar { transition: transform var(--transition); }
@@ -59,7 +59,10 @@
 .sidebarNav::-webkit-scrollbar-thumb { background: transparent; border-radius: var(--radius-full); }
 .sidebarNav:hover::-webkit-scrollbar-thumb, .sidebarNav:focus-within::-webkit-scrollbar-thumb { background: var(--border-hover); }
 .navGroup { display: grid; gap: 4px; }
-.navGroupLabel { margin: 0; padding: 0 var(--space-3); color: var(--text-muted); font-size: 11px; font-weight: 700; letter-spacing: .06em; line-height: 24px; }
+.navGroupLabel { margin: 0; padding: 0 var(--space-3); color: var(--text-muted); font-size: var(--text-label); font-weight: 700; letter-spacing: .06em; line-height: 24px; }
+.navSummary { padding: 0 var(--space-3); color: var(--text-secondary); border-radius: var(--radius); font-size: var(--text-sm); font-weight: 600; line-height: 40px; cursor: pointer; }
+.navSummary:hover { color: var(--text-primary); background: var(--bg-hover); }
+.navSummary:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 .navGroupLinks { display: grid; gap: 3px; }
 .sidebarLink { min-height: 40px; display: flex; align-items: center; gap: var(--space-3); padding: 0 var(--space-3); color: var(--text-secondary); border-radius: var(--radius); font-size: var(--text-sm); font-weight: 550; transition: color var(--transition-fast), background var(--transition-fast); }
 .sidebarLink:hover { color: var(--text-primary); background: var(--bg-hover); }
@@ -85,7 +88,7 @@
 @media (max-width: 1320px) {
   .headerInner { padding: 0 var(--space-4); }
   .main { padding: var(--space-5) var(--space-5) var(--space-8); }
-  .modeLabel { font-size: 11px; }
+  .modeLabel { font-size: var(--text-label); }
 }
 @media (min-width: 1100px) {
   .shell[data-desktop-sidebar='collapsed'] { --active-sidebar-width: var(--collapsed-sidebar-width); }

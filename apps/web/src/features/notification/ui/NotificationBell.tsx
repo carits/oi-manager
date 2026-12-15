@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/Button'
 import { useAuth } from '@/features/auth'
 import { resolveNotificationHref } from '@/features/workspace'
 import { useNavigationGuard } from '@/components/navigation/UnsavedChangesProvider'
-import { resolveNavigationContext } from '@/lib/navigationContext'
+import { resolveNavigationContext, type NavigationContext } from '@/lib/navigationContext'
 import {
   listContextNotifications,
   readAllContextNotifications,
@@ -19,11 +19,18 @@ import {
 import styles from '@/components/AppShell.module.css'
 
 export function NotificationBell() {
-  const pathname = usePathname(), { user } = useAuth()
+  const pathname = usePathname()
+  const { user, sessionKey } = useAuth()
+  const context = resolveNavigationContext(pathname, user)
+  if (!user?.userId || (context.organizationId && context.organizationId !== String(user.organizationId))) return null
+
+  // 切换身份时同时清除预览、未读数和请求锁，旧请求不能阻塞新组织。
+  const scope = JSON.stringify([user.userId, sessionKey, context.workspace, context.organizationId])
+  return <ScopedNotificationBell key={scope} {...context} />
+}
+
+function ScopedNotificationBell({ workspace: context, organizationId }: NavigationContext) {
   const { requestNavigation } = useNavigationGuard()
-  const navigationContext = resolveNavigationContext(pathname, user)
-  const organizationId = navigationContext.organizationId
-  const context = navigationContext.workspace
   const [open, setOpen] = useState(false)
   const [notifications, setNotifications] = useState<UserNotification[]>([])
   const [unreadCount, setUnreadCount] = useState(0)
@@ -32,15 +39,15 @@ export function NotificationBell() {
   const rootRef = useRef<HTMLDivElement>(null)
   const lastLoadedAtRef = useRef(0)
   const inFlightRef = useRef(false)
-  const userId = user?.userId
 
   const load = useCallback(async (force = false) => {
     const now = Date.now()
-    if (inFlightRef.current) return
+    if (!rootRef.current || inFlightRef.current) return
     if (!force && now - lastLoadedAtRef.current < 15000) return
     inFlightRef.current = true
     try {
       const data = await listContextNotifications(10)
+      if (!rootRef.current) return
       lastLoadedAtRef.current = Date.now()
       setNotifications(data.notifications); setUnreadCount(data.unreadCount); setError('')
     } catch (cause) {
@@ -50,13 +57,12 @@ export function NotificationBell() {
     }
   }, [])
   useEffect(() => {
-    if (!userId) return
     void load(true)
     const timer = window.setInterval(() => void load(true), 45000)
     const focus = () => void load(false)
     window.addEventListener('focus', focus)
     return () => { window.clearInterval(timer); window.removeEventListener('focus', focus) }
-  }, [context, load, organizationId, userId])
+  }, [load])
   useEffect(() => {
     const outside = (event: MouseEvent) => { if (rootRef.current && !rootRef.current.contains(event.target as Node)) setOpen(false) }
     const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false) }
@@ -70,6 +76,7 @@ export function NotificationBell() {
   }
   const openNotification = async (notification: UserNotification) => {
     await markRead(notification.id)
+    if (!rootRef.current) return
     const href = resolveNotificationHref(context, organizationId, notification.href)
     if (href) { setOpen(false); requestNavigation(href, { hard: href.startsWith('/org/') }) }
   }

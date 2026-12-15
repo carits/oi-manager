@@ -4,6 +4,7 @@ export function getRoleHome(role?: string, context: 'organization' | 'personal' 
   if (context === 'personal') return '/personal'
   switch (role) {
     case 'school_principal':
+    case 'organization_admin':
     case 'teacher':
     case 'student':
       return '/identity'
@@ -16,16 +17,10 @@ export function getRoleHome(role?: string, context: 'organization' | 'personal' 
 
 export function roleHasAccess(
   role: string | undefined,
-  requiredRole?: string | string[],
+  requiredRole: string | string[],
 ): boolean {
-  if (!requiredRole) return true
   if (!role) return false
 
   const required = Array.isArray(requiredRole) ? requiredRole : [requiredRole]
-  return required.some(candidate => {
-    if (candidate === role) return true
-    if (candidate === 'platform_admin') return role === 'super_admin'
-    if (candidate === 'teacher') return role === 'school_principal'
-    return false
-  })
+  return required.includes(role)
 }

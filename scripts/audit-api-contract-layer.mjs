@@ -24,7 +24,7 @@ const legacyTransportAllowances = {
 }
 const legacyFeatureTransportAllowances = {
   'apps/web/src/features/contest/ui/ContestFormModal.tsx': 19,
-  'apps/web/src/features/problem/ui/ProblemListDetailPage.tsx': 17,
+  'apps/web/src/features/problem/ui/ProblemListDetailPage.tsx': 14,
   'apps/web/src/features/assignment/ui/AssignmentWorkspace.tsx': 8,
 }
 const directTransportPattern = /\bapiClient\.(?:get|post|put|patch|delete|query|mutate)(?:Contract)?\b/g
@@ -195,7 +195,7 @@ const contractedBoundaries = [
   ['apps/web/src/features/assignment/ui/AssignmentListPage.tsx', 'createAssignment'],
   ['apps/web/src/features/blog/ui/BlogDiscovery.tsx', 'listBlogDiscovery'],
   ['apps/web/src/features/blog/ui/BlogDiscoveryDetail.tsx', 'getBlogDiscovery'],
-  ['apps/web/src/features/blog/ui/ProblemRelatedBlogs.tsx', 'listProblemRelatedBlogs'],
+  ['apps/web/src/features/blog/api/blogDiscoveryApi.ts', 'BlogDiscoveryContracts.relatedByProblem'],
   ['apps/web/src/features/blog/ui/BlogListPage.tsx', 'listMyBlogPosts'],
   ['apps/web/src/features/blog/ui/BlogWorkspace.tsx', 'getBlogPost'],
   ['apps/web/src/features/blog/ui/BlogWorkspace.tsx', 'createBlogPost'],
@@ -222,12 +222,12 @@ const contractedBoundaries = [
   ['apps/web/src/features/team/ui/TeamActivityOverview.tsx', 'listTeamContests'],
   ['apps/web/src/features/team/ui/TeamActivityOverview.tsx', 'listTrainingSessions'],
   ['apps/web/src/features/team/ui/TeamActivityOverview.tsx', 'listTeamProblemLists'],
-  ['apps/web/src/features/team/ui/TeamProblemListsTab.tsx', 'listTeamProblemLists'],
-  ['apps/web/src/features/team/ui/TeamProblemListsTab.tsx', 'addTeamProblemList'],
-  ['apps/web/src/features/team/ui/TeamProblemListsTab.tsx', 'removeTeamProblemList'],
-  ['apps/web/src/features/team/ui/TeamProblemListsTab.tsx', 'listProblemLists'],
+  ['apps/web/src/features/team/api/teamApi.ts', 'TeamContracts.problemLists'],
+  ['apps/web/src/features/team/api/teamApi.ts', 'TeamContracts.addProblemList'],
+  ['apps/web/src/features/team/api/teamApi.ts', 'TeamContracts.removeProblemList'],
+  ['apps/web/src/features/problem/api/problemListApi.ts', 'listProblemLists'],
   ['apps/web/src/features/training-session/ui/TrainingSessionWorkspace.tsx', 'getTrainingWorkspace'],
-  ['apps/web/src/features/training-session/ui/TrainingSessionWorkspace.tsx', 'createTrainingStage'],
+  ['apps/web/src/features/training-session/ui/TrainingStageEditorDialog.tsx', 'createTrainingStage'],
   ['apps/web/src/features/training-session/ui/TrainingSessionWorkspace.tsx', 'executeTrainingStageCommand'],
   ['apps/web/src/features/solution-review/api/solutionReviewApi.ts', 'SolutionReviewContracts'],
   ['apps/web/src/features/solution-review/ui/SolutionEditorialPanel.tsx', 'listProblemSolutions'],

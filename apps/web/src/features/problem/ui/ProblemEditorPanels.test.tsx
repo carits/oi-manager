@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { ProblemAttachments } from './ProblemAttachments'
 import { ProblemContentVersions } from './ProblemContentVersions'
+import { ProblemVisibilityControl } from './ProblemVisibilityControl'
 import { ProblemPublishingSettings } from './ProblemPublishingSettings'
 
 vi.mock('@/components/ui/Toast', () => ({
@@ -122,7 +123,18 @@ describe('题目编辑模块子组件 UI/UX 契约', () => {
     expect(html).not.toContain('📥')
   })
 
-  it('发布设置统一展示公开/私有切换，无重复状态标签和「当前设置」文字，且不再展示重复的申请收录跳转入口', () => {
+  it('已发布的私有平台题未通过质量检查时，公开选项不可用且显示原因', () => {
+    const render = (blocked: boolean) => renderToStaticMarkup(
+      <ProblemVisibilityControl problemId="10" libraryScope="platform" status="published"
+        visibility="private" canManageVisibility publicSwitchBlocked={blocked} />,
+    )
+    expect(render(true)).toMatch(/<button[^>]+disabled[^>]*>[^<]*公开/)
+    expect(render(true)).toContain('请先通过发布前质量检查')
+    expect(render(false)).not.toContain('请先通过发布前质量检查')
+    expect(render(false)).not.toMatch(/<button[^>]+disabled[^>]*>[^<]*公开/)
+  })
+
+  it('平台题内容区仅展示可见范围和发布入口，组织题及个人题保留公开与私有切换', () => {
     const platformHtml = renderToStaticMarkup(
       <ProblemPublishingSettings
         problemId="10"
@@ -131,6 +143,7 @@ describe('题目编辑模块子组件 UI/UX 契约', () => {
         status="published"
         visibility="public"
         canManageVisibility
+        onManagePublication={vi.fn()}
         bindings={[]}
         onStatusChange={vi.fn()}
         onRemove={vi.fn()}
@@ -143,8 +156,8 @@ describe('题目编辑模块子组件 UI/UX 契约', () => {
     expect(platformHtml).not.toContain('不参与题号检索')
     expect(platformHtml).toContain('平台题库')
     expect(platformHtml).toContain('公开')
-    expect(platformHtml).toContain('私有')
-    expect(platformHtml).toContain('切换平台题目可见范围')
+    expect(platformHtml).toContain('前往检查与发布')
+    expect(platformHtml).not.toContain('切换平台题目可见范围')
     expect(platformHtml).not.toContain('仅授权使用')
     expect(platformHtml).not.toContain('当前设置')
 

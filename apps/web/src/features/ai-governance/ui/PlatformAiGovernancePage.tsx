@@ -1,11 +1,12 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AiTokenUsage, EvaluationBudgetOverview } from '@oi-manager/contracts'
 import { PageFrame } from '@/components/ui/PageFrame'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Button } from '@/components/ui/Button'
-import { Input } from '@/components/ui/FormControls'
+import { FormField } from '@/components/ui/FormField'
+import { Input, Select } from '@/components/ui/FormControls'
 import { LoadError } from '@/components/ui/LoadError'
 import { SkeletonRegion } from '@/components/ui/AsyncRegion'
 import { TableRoot, TableHead, TableBody, TableRow, TableHeaderCell, TableCell } from '@/components/ui/TablePrimitives'
@@ -30,6 +31,8 @@ export function PlatformAiGovernancePage() {
   const [evaluation, setEvaluation] = useState<EvaluationBudgetOverview | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [direction, setDirection] = useState<'increase' | 'decrease'>('increase')
+  const pendingAdjustment = useRef<Parameters<typeof adjustAiTokenPool>[0] | null>(null)
   const [amount, setAmount] = useState('')
   const [reason, setReason] = useState('')
   const [saving, setSaving] = useState(false)
@@ -59,22 +62,32 @@ export function PlatformAiGovernancePage() {
     return () => controller.abort()
   }, [load])
 
-  const parsedAmount = Number(amount)
-  const canSubmit = Number.isSafeInteger(parsedAmount) && parsedAmount !== 0 && reason.trim().length >= 2
+  const quantity = Number(amount)
+  const validQuantity = /^\d+$/.test(amount) && Number.isSafeInteger(quantity) && quantity > 0
+  const delta = direction === 'increase' ? quantity : -quantity
+  const available = data?.pool.availableTokens
+  const after = validQuantity && available !== undefined ? BigInt(available) + BigInt(delta) : null
+  const canSubmit = !saving && !loading && !error && after !== null && after >= 0 && reason.trim().length >= 2
+  const action = direction === 'increase' ? '增加' : '扣减'
 
   const adjust = async () => {
     if (!canSubmit) return
     setSaving(true)
     try {
-      const result = await adjustAiTokenPool({
-        amount: parsedAmount,
-        reason: reason.trim(),
-        idempotencyKey: `admin:${Date.now()}:${createClientUUID()}`,
-      })
+      // 相同调整重试沿用原请求键，避免响应丢失后重复记账。
+      const pending = pendingAdjustment.current
+      if (!pending || pending.amount !== delta || pending.reason !== reason.trim()) {
+        pendingAdjustment.current = {
+          amount: delta, reason: reason.trim(), idempotencyKey: `admin:${Date.now()}:${createClientUUID()}`,
+        }
+      }
+      const result = await adjustAiTokenPool(pendingAdjustment.current!)
       if (!result.ok) {
         toast.error(result.error.userMessage || 'Token 调整失败')
         return
       }
+      pendingAdjustment.current = null
+      setDirection('increase')
       setAmount('')
       setReason('')
       toast.success('Token 总池已调整')
@@ -104,9 +117,26 @@ export function PlatformAiGovernancePage() {
       <h2>调整额度</h2>
       <p className={styles.hint}>调整将记入审计流水，扣减后余额不能为负。</p>
       <div className={styles.form}>
-        <Input aria-label="Token 调整量" type="number" step="1" value={amount} onChange={event => setAmount(event.target.value)} placeholder="正数充值，负数扣减" />
-        <Input aria-label="调整原因" value={reason} maxLength={500} onChange={event => setReason(event.target.value)} placeholder="审计原因（至少 2 个字符）" />
-        <Button variant="primary" disabled={saving || !canSubmit} onClick={() => void adjust()}>{saving ? '提交中…' : '确认调整'}</Button>
+        <FormField label="调整方向">
+          <Select disabled={saving} value={direction} onChange={event => setDirection(event.target.value === 'decrease' ? 'decrease' : 'increase')}>
+            <option value="increase">增加</option>
+            <option value="decrease">扣减</option>
+          </Select>
+        </FormField>
+        <FormField label="数量（Token）">
+          <Input disabled={saving} type="number" min="1" step="1" value={amount} onChange={event => setAmount(event.target.value)} />
+        </FormField>
+        <FormField label="调整原因（至少 2 个字）">
+          <Input disabled={saving} value={reason} maxLength={500} onChange={event => setReason(event.target.value)} />
+        </FormField>
+      </div>
+      <div className={styles.confirm}>
+        <p className={styles.hint} role="status">
+          {after === null ? (amount ? '请输入有效的正整数。' : '输入数量后可核对调整前后的可用额度。')
+            : after < 0 ? '扣减数量超过可用额度，请减少数量。'
+              : <>可用额度将从 {available} 变为 <strong>{after.toString()}</strong> Token{reason.trim() && `，原因是${reason.trim()}`}</>}
+        </p>
+        <Button loading={saving} disabled={!canSubmit} onClick={() => void adjust()}>确认{action}</Button>
       </div>
     </section>
     <section className={styles.card}>
@@ -118,7 +148,7 @@ export function PlatformAiGovernancePage() {
       </div>
       <div className={styles.tableScroll}>
         <TableRoot><TableHead><TableRow><TableHeaderCell>用户</TableHeaderCell><TableHeaderCell>今日额度</TableHeaderCell><TableHeaderCell>已消费</TableHeaderCell><TableHeaderCell>预占</TableHeaderCell><TableHeaderCell>可用</TableHeaderCell></TableRow></TableHead><TableBody>
-          {evaluation?.users.length ? evaluation.users.map(item => <TableRow key={item.id}><TableCell>{item.username}</TableCell><TableCell>{item.limitCredits}</TableCell><TableCell>{item.consumedCredits}</TableCell><TableCell>{item.reservedCredits}</TableCell><TableCell>{item.availableCredits}</TableCell></TableRow>) : <TableRow><TableCell colSpan={5}>今日暂无用户评估消耗</TableCell></TableRow>}
+          {evaluation?.users.length ? evaluation.users.map(item => <TableRow key={item.id}><TableCell>{item.username}</TableCell><TableCell>{item.limitCredits}</TableCell><TableCell>{item.consumedCredits}</TableCell><TableCell>{item.reservedCredits}</TableCell><TableCell>{item.availableCredits}</TableCell></TableRow>) : <TableRow><TableCell colSpan={6}>今日暂无用户评估消耗</TableCell></TableRow>}
         </TableBody></TableRoot>
       </div>
     </section>

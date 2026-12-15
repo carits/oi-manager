@@ -436,6 +436,23 @@ export async function listAssignments(userId: number, query: any) {
       ],
     }),
   }
+  // Keep recipient scope inside the normal authorization boundary, even for team managers.
+  const personal = query?.personal === '1'
+  const recipient: Prisma.AssignmentRecipientWhereInput = { userId, status: { not: 'REMOVED' } }
+  const scope: Prisma.AssignmentWhereInput = personal
+    ? { AND: [baseWhere, { Recipients: { some: recipient }, status: { not: 'CANCELLED' }, OR: [{ publishAt: null }, { publishAt: { lte: now } }] }] }
+    : baseWhere
+  const required: Prisma.AssignmentProblemWhereInput = { category: 'REQUIRED', removedAt: null }
+  // Match loadPersonalAssignmentProgress, including zero required problems and missing progress.
+  const unfinished: Prisma.AssignmentWhereInput = {
+    OR: [
+      { Problems: { none: required } },
+      { Problems: { some: {
+        ...required,
+        Progress: { none: { Recipient: recipient, learningStatus: { in: ['COMPLETED', 'EXEMPT'] } } },
+      } } },
+    ],
+  }
   const groupedStatuses: AssignmentStatus[] | undefined = statusGroup === 'active'
     ? ['OPEN', 'OVERDUE']
     : statusGroup === 'upcoming'
@@ -445,14 +462,18 @@ export async function listAssignments(userId: number, query: any) {
         : undefined
   const where: Prisma.AssignmentWhereInput = {
     AND: [
-      baseWhere,
+      scope,
+      ...(personal && statusGroup === 'active' ? [unfinished] : []),
       ...(status ? [{ status }] : groupedStatuses ? [{ status: { in: groupedStatuses } }] : []),
     ],
   }
-  const [total, rows, statusGroups] = await Promise.all([
+  const [total, rows, statusGroups, pending] = await Promise.all([
     prisma.assignment.count({ where }),
     prisma.assignment.findMany({ where, include: { ...ASSIGNMENT_INCLUDE, Problems: { ...ASSIGNMENT_INCLUDE.Problems, where: { id: -1 } }, Recipients: { ...ASSIGNMENT_INCLUDE.Recipients, where: { id: -1 } }, _count: { select: { Problems: { where: { removedAt: null } }, Recipients: { where: { status: { not: 'REMOVED' } } } } } }, orderBy: [{ openAt: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }], skip: (page - 1) * pageSize, take: pageSize }),
-    prisma.assignment.groupBy({ by: ['status'], where: baseWhere, _count: { _all: true } }),
+    prisma.assignment.groupBy({ by: ['status'], where: scope, _count: { _all: true } }),
+    personal && statusGroup !== 'active'
+      ? prisma.assignment.count({ where: { AND: [scope, { status: { in: ['OPEN', 'OVERDUE'] } }, unfinished] } })
+      : undefined,
   ])
   const personalProgress = await loadPersonalAssignmentProgress(userId, rows.map(row => row.id))
   return {
@@ -462,6 +483,7 @@ export async function listAssignments(userId: number, query: any) {
       return progress ? { ...item, personalProgress: progress } : item
     }),
     pagination: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) },
+    ...(personal ? { pendingCount: pending ?? total } : {}),
     statusCounts: Object.fromEntries(statusGroups.map(item => [item.status, item._count._all])),
   }
 }

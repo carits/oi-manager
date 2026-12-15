@@ -99,6 +99,7 @@ export interface AssignmentPersonalProgress {
 }
 
 export interface AssignmentListPayload {
+  pendingCount?: number
   items: Assignment[]
   pagination: { page: number; pageSize: number; total: number; totalPages: number }
   statusCounts?: Partial<Record<AssignmentStatus, number>>

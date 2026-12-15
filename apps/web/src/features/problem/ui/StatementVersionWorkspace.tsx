@@ -16,7 +16,7 @@ import type {
 import { ActivityDocument, ProblemReadingSurface } from '@/features/activity-content'
 import { useSearchParams } from 'next/navigation'
 import { MarkdownEditor } from '@/components/ui/MarkdownEditor'
-import { DetailDialog, FormDialog } from '@/components/ui/Dialogs'
+import { ConfirmDialog, DetailDialog, FormDialog } from '@/components/ui/Dialogs'
 import { useToast } from '@/components/ui/Toast'
 import {
   createProblemStatementVersion,
@@ -50,6 +50,8 @@ export function StatementVersionWorkspace({ problemId, managementOpen, onManagem
   const [createMode, setCreateMode] = useState<'current' | 'blank'>('current')
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
+  const removing = useRef(false)
+  const [deleteTarget, setDeleteTarget] = useState<Version | null>(null)
   const [saving, setSaving] = useState(false)
   const pdfInputRef = useRef<HTMLInputElement>(null)
   const selectedRef = useRef<Version | null>(null)
@@ -188,17 +190,27 @@ export function StatementVersionWorkspace({ problemId, managementOpen, onManagem
   }
 
   const remove = async () => {
-    if (!selected?.isMine || !window.confirm(`确定删除题面「${selected.name}」吗？之前已在活动中使用的内容不会受影响。`)) return
-    const response = await deleteProblemStatementVersion(problemId, selected.id)
-    if (response.ok) {
-      toast.success('题面已删除')
-      selectVersion(null)
-      const url = new URL(window.location.href)
-      url.searchParams.delete('statementVersion')
-      window.history.replaceState({}, '', url)
-      await load(showAll)
+    if (saving || removing.current || !selected?.isMine || selected.id !== deleteTarget?.id) return
+    removing.current = true
+    setSaving(true)
+    try {
+      const response = await deleteProblemStatementVersion(problemId, selected.id)
+      if (response.ok) {
+        toast.success('题面已删除')
+        selectVersion(null)
+        const url = new URL(window.location.href)
+        url.searchParams.delete('statementVersion')
+        window.history.replaceState({}, '', url)
+        await load(showAll)
+      }
+      else toast.error(response.error.userMessage || '删除失败')
+    } catch {
+      toast.error('删除失败，请重试')
+    } finally {
+      removing.current = false
+      setSaving(false)
+      setDeleteTarget(null)
     }
-    else toast.error(response.error.userMessage || '删除失败')
   }
 
   const uploadPdf = async (file: File | undefined) => {
@@ -231,17 +243,21 @@ export function StatementVersionWorkspace({ problemId, managementOpen, onManagem
 
   const itemButton = (item: Version) => (
     <Button variant="ghost" key={`${item.isOfficial ? 'official' : 'user'}-${item.id}`} onClick={() => choose(item)} className={unifiedStyles.versionButton} aria-selected={selected?.id === item.id}>
-      <strong className={unifiedStyles.u1}>{item.name}</strong>
-      <span className={unifiedStyles.u2}>
+      <strong className={unifiedStyles.versionName}>{item.name}</strong>
+      <span className={unifiedStyles.versionMeta}>
         {item.isOfficial ? '系统 · 官方' : `${item.authorUsername || ''} · ${item.isMine ? (item.visibility === 'public' ? '我的 · 公开' : '我的 · 私有') : '公开'}`} · {getLanguageLabel(item.language)}
       </span>
     </Button>
   )
 
-  if (loading && !data) return <div className={unifiedStyles.u3}>正在加载题面版本…</div>
+  if (loading && !data) return <div className={unifiedStyles.loading}>正在加载题面版本…</div>
 
   return (
-    <div className={unifiedStyles.u4} data-testid="problem-statement-workspace">
+    <div className={unifiedStyles.workspace} data-testid="problem-statement-workspace">
+      <ConfirmDialog isOpen={Boolean(deleteTarget && selected?.id === deleteTarget.id)}
+        onClose={() => setDeleteTarget(null)} onConfirm={remove} loading={saving}
+        title={`删除题面「${deleteTarget?.name}」？`}
+        message="之前已在活动中使用的内容不会受影响。" confirmText="删除" danger />
       <ProblemReadingSurface
         statements={versions.map(item => ({
           id: item.id, label: item.name, detail: item.isOfficial ? '官方题面' : item.authorUsername || undefined,
@@ -250,10 +266,10 @@ export function StatementVersionWorkspace({ problemId, managementOpen, onManagem
         selectedStatementId={selected?.id}
         onSelectStatement={id => { const item = versions.find(row => row.id === id); if (item) void choose(item) }}
         contentState={<div data-testid="problem-statement-content">
-          {!selected ? <div className={unifiedStyles.u13}>暂无题面</div>
-            : editing ? <div className={unifiedStyles.u12}>
+          {!selected ? <div className={unifiedStyles.emptyStatement}>暂无题面</div>
+            : editing ? <div className={unifiedStyles.editor}>
               <MarkdownEditor value={draft} onChange={setDraft} minHeight="480px" showPreview />
-              <div className={unifiedStyles.u16}><Button variant="ghost" onClick={() => setEditing(false)}>取消</Button><Button variant="ghost" onClick={saveContent} disabled={saving}>{saving ? '保存中…' : '保存'}</Button></div>
+              <div className={unifiedStyles.editorActions}><Button variant="ghost" onClick={() => setEditing(false)}>取消</Button><Button variant="ghost" onClick={saveContent} disabled={saving}>{saving ? '保存中…' : '保存'}</Button></div>
             </div>
             : <ActivityDocument document={{
               id: selected.id, label: selected.name, format: selected.format,
@@ -263,32 +279,32 @@ export function StatementVersionWorkspace({ problemId, managementOpen, onManagem
         </div>}
       />
       <DetailDialog isOpen={managementOpen} onClose={onManagementClose} title="管理题面" size="md">
-        <div className={unifiedStyles.u5}>
-          <div className={unifiedStyles.u6}>
-            <strong>题面版本</strong><Button variant="ghost" onClick={() => openCreate(selected)} className={unifiedStyles.u7}>+ 创建</Button>
+        <div className={unifiedStyles.versionPanel}>
+          <div className={unifiedStyles.panelHeader}>
+            <strong>题面版本</strong><Button variant="ghost" onClick={() => openCreate(selected)} className={unifiedStyles.createButton}>+ 创建</Button>
           </div>
-          {groups.map(group => <section key={group.title} className={unifiedStyles.u8}>
-            <div className={unifiedStyles.u9}>{group.title}</div>
-            {group.rows.length ? group.rows.map(itemButton) : <div className={unifiedStyles.u10}>暂无</div>}
+          {groups.map(group => <section key={group.title} className={unifiedStyles.versionGroup}>
+            <div className={unifiedStyles.groupTitle}>{group.title}</div>
+            {group.rows.length ? group.rows.map(itemButton) : <div className={unifiedStyles.emptyGroup}>暂无</div>}
           </section>)}
-          {data && data.publicPagination.total > data.public.length && <Button variant="ghost" onClick={() => setShowAll(true)} className={unifiedStyles.u11}>查看全部公开题面</Button>}
-          {selected?.isMine && <div className={unifiedStyles.u14}>
+          {data && data.publicPagination.total > data.public.length && <Button variant="ghost" onClick={() => setShowAll(true)} className={unifiedStyles.showMore}>查看全部公开题面</Button>}
+          {selected?.isMine && <div className={unifiedStyles.ownerActions}>
             {selected.format === 'markdown' && <Button variant="ghost" onClick={() => { setDraft(selected.content || ''); setEditing(true); onManagementClose() }}>编辑</Button>}
             <Input ref={pdfInputRef} type="file" accept="application/pdf,.pdf" hidden onChange={event => void uploadPdf(event.target.files?.[0])} />
             <Button variant="ghost" onClick={() => pdfInputRef.current?.click()} disabled={saving}>{selected.format === 'pdf' ? '替换 PDF' : '改用 PDF'}</Button>
             <Button variant="ghost" onClick={() => { const next = window.prompt('新的题面名称', selected.name); if (next) void patchSelected({ name: next }) }}>重命名</Button>
             <Button variant="ghost" onClick={() => patchSelected({ visibility: selected.visibility === 'public' ? 'private' : 'public' })}>{selected.visibility === 'public' ? '设为私有' : '设为公开'}</Button>
-            <Button variant="ghost" onClick={remove} className={unifiedStyles.u15}>删除</Button>
+            <Button variant="ghost" onClick={() => setDeleteTarget(selected)} disabled={saving} className={unifiedStyles.deleteButton}>删除</Button>
           </div>}
         </div>
       </DetailDialog>
-      <FormDialog isOpen={createOpen} onClose={() => setCreateOpen(false)} title="创建题面版本" size="md" footer={<div className={unifiedStyles.u18}><Button variant="ghost" onClick={() => setCreateOpen(false)}>取消</Button><Button variant="ghost" onClick={create} disabled={saving || !name.trim()}>{saving ? '创建中…' : '创建并编辑'}</Button></div>}>
-        <div className={unifiedStyles.u19}>
-          {createMode === 'current' && selected && <div className={unifiedStyles.u20}>基于：{selected.authorUsername || '系统'} / {selected.name}</div>}
-          <label>创建方式<Select value={createMode} onChange={event => setCreateMode(event.target.value as 'current' | 'blank')} className={unifiedStyles.u21}><option value="current">基于当前题面创建</option><option value="blank">创建空白题面</option></Select></label>
-          <label>题面名称 *<Input value={name} onChange={event => setName(event.target.value)} maxLength={80} className={unifiedStyles.u22} /></label>
-          <label>语言<Select value={language} onChange={event => setLanguage(event.target.value)} className={unifiedStyles.u21}><option value="zh">中文</option><option value="en">English</option></Select></label>
-          <label>可见性<Select value={visibility} onChange={event => setVisibility(event.target.value as 'private' | 'public')} className={unifiedStyles.u21}><option value="private">私有</option><option value="public">公开</option></Select></label>
+      <FormDialog isOpen={createOpen} onClose={() => setCreateOpen(false)} title="创建题面版本" size="md" footer={<div className={unifiedStyles.dialogActions}><Button variant="ghost" onClick={() => setCreateOpen(false)}>取消</Button><Button variant="ghost" onClick={create} disabled={saving || !name.trim()}>{saving ? '创建中…' : '创建并编辑'}</Button></div>}>
+        <div className={unifiedStyles.createForm}>
+          {createMode === 'current' && selected && <div className={unifiedStyles.sourceNote}>基于：{selected.authorUsername || '系统'} / {selected.name}</div>}
+          <label>创建方式<Select value={createMode} onChange={event => setCreateMode(event.target.value as 'current' | 'blank')} className={unifiedStyles.selectControl}><option value="current">基于当前题面创建</option><option value="blank">创建空白题面</option></Select></label>
+          <label>题面名称 *<Input value={name} onChange={event => setName(event.target.value)} maxLength={80} className={unifiedStyles.nameInput} /></label>
+          <label>语言<Select value={language} onChange={event => setLanguage(event.target.value)} className={unifiedStyles.selectControl}><option value="zh">中文</option><option value="en">English</option></Select></label>
+          <label>可见性<Select value={visibility} onChange={event => setVisibility(event.target.value as 'private' | 'public')} className={unifiedStyles.selectControl}><option value="private">私有</option><option value="public">公开</option></Select></label>
         </div>
       </FormDialog>
     </div>

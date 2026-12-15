@@ -168,6 +168,7 @@ function ContestFormEditor({ isOpen, onClose, teamId, schoolId, organizationId, 
   const [loadAttempt, setLoadAttempt] = useState(0)
   const [initialSnapshot, setInitialSnapshot] = useState('')
   const [baselinePending, setBaselinePending] = useState(true)
+  const [confirmContent, setConfirmContent] = useState(false)
   const [closeRequested, setCloseRequested] = useState(false)
   const [participantCandidates, setParticipantCandidates] = useState<ContestParticipantCandidate[]>([])
   const [selectedParticipantIds, setSelectedParticipantIds] = useState<string[]>([])
@@ -427,13 +428,16 @@ function ContestFormEditor({ isOpen, onClose, teamId, schoolId, organizationId, 
   }
   const contestValidationIssues = [0, 1, 2, 3].flatMap(stepIssues)
 
-  const handleSave = async () => {
+  const handleSave = async (confirmed = false) => {
     if (savingRef.current || loading || loadError || recoveryBlocked || !readyRef.current) return
     if (contestValidationIssues.length) { toast.error(contestValidationIssues[0]); return }
     const changedContent = problemRows.some(row => row.existing && (
       row.statementOptionKey !== row.originalStatementOptionKey || row.solutionOptionKey !== row.originalSolutionOptionKey
     ))
-    if (editContestStarted && changedContent && !window.confirm('更换后所有参与者将看到新内容，之前使用的内容仍会保留。确定继续吗？')) return
+    if (editContestStarted && changedContent && !confirmed) {
+      setConfirmContent(true)
+      return
+    }
 
     savingRef.current = true
     setSaving(true)
@@ -594,14 +598,14 @@ function ContestFormEditor({ isOpen, onClose, teamId, schoolId, organizationId, 
   return <>
     <FormDialog isOpen={isOpen} onClose={onClose} title={`${isEdit ? '编辑' : '创建'}${entityName}`} size="xl"
       dirty={formDirty || recoveryBlocked} loading={saving || loading}
-      footer={<div className={unifiedStyles.u1}>
+      footer={<div className={unifiedStyles.dialogActions}>
         <Button variant="secondary" onClick={requestClose} disabled={saving || loading}>取消</Button>
         <Button onClick={() => void handleSave()} disabled={saving || loading || Boolean(loadError) || recoveryBlocked}>
           {saving ? '保存中...' : isEdit ? '保存修改' : `创建${entityName}`}
         </Button>
       </div>}>
-      <div className={unifiedStyles.u2}>
-        {loading ? <div className={unifiedStyles.u3}><span className={['resource-skeleton-line', collisionStyles.u1].filter(Boolean).join(' ')} aria-label="内容正在准备" /></div>
+      <div className={unifiedStyles.dialogContent}>
+        {loading ? <div className={unifiedStyles.loading}><span className={['resource-skeleton-line', collisionStyles.loadingLine].filter(Boolean).join(' ')} aria-label="内容正在准备" /></div>
           : loadError ? <section className={unifiedStyles.reviewCard} role="alert"><p>{loadError}</p><Button onClick={() => setLoadAttempt(value => value + 1)}>重新加载</Button></section>
           : <div className={unifiedStyles.formSections}>
             {recoveryMessage && <section className={unifiedStyles.reviewCard} role="alert">
@@ -617,11 +621,11 @@ function ContestFormEditor({ isOpen, onClose, teamId, schoolId, organizationId, 
                 <div><h3>基本信息</h3></div>
               </div>
               <div className={unifiedStyles.formGrid}>
-                <label className={unifiedStyles.fullField}><span className={unifiedStyles.u5}>标题 *</span><Input value={title} disabled={saving} onChange={event => setTitle(event.target.value)} placeholder={`${entityName}名称`} /></label>
-                <label className={unifiedStyles.fullField}><span className={unifiedStyles.u5}>公告</span><Textarea value={description} disabled={saving} onChange={event => setDescription(event.target.value)} placeholder={`${entityName}说明（可选）`} rows={2} className={unifiedStyles.descriptionInput} /></label>
-                {mode !== 'contest' && <label><span className={unifiedStyles.u5}>赛制</span><Select aria-label="赛制" value={format} disabled={saving} onChange={event => setFormat(event.target.value as typeof format)}><option value="ioi">IOI（即时反馈 + 部分分）</option><option value="icpc">ICPC（即时反馈 + AC / 罚时）</option><option value="oi">OI（赛中不反馈，赛后统一公布）</option></Select></label>}
-                <label><span className={unifiedStyles.u5}>开始时间 *</span><Input type="datetime-local" value={startTime} disabled={saving} onChange={event => setStartTime(event.target.value)} /></label>
-                <label><span className={unifiedStyles.u5}>结束时间 *</span><Input type="datetime-local" value={endTime} disabled={saving} onChange={event => setEndTime(event.target.value)} /></label>
+                <label className={unifiedStyles.fullField}><span className={unifiedStyles.fieldLabel}>标题 *</span><Input value={title} disabled={saving} onChange={event => setTitle(event.target.value)} placeholder={`${entityName}名称`} /></label>
+                <label className={unifiedStyles.fullField}><span className={unifiedStyles.fieldLabel}>公告</span><Textarea value={description} disabled={saving} onChange={event => setDescription(event.target.value)} placeholder={`${entityName}说明（可选）`} rows={2} className={unifiedStyles.descriptionInput} /></label>
+                {mode !== 'contest' && <label><span className={unifiedStyles.fieldLabel}>赛制</span><Select aria-label="赛制" value={format} disabled={saving} onChange={event => setFormat(event.target.value as typeof format)}><option value="ioi">IOI（即时反馈 + 部分分）</option><option value="icpc">ICPC（即时反馈 + AC / 罚时）</option><option value="oi">OI（赛中不反馈，赛后统一公布）</option></Select></label>}
+                <label><span className={unifiedStyles.fieldLabel}>开始时间 *</span><Input type="datetime-local" value={startTime} disabled={saving} onChange={event => setStartTime(event.target.value)} /></label>
+                <label><span className={unifiedStyles.fieldLabel}>结束时间 *</span><Input type="datetime-local" value={endTime} disabled={saving} onChange={event => setEndTime(event.target.value)} /></label>
               </div>
             </section>
 
@@ -632,8 +636,8 @@ function ContestFormEditor({ isOpen, onClose, teamId, schoolId, organizationId, 
               </div>
               <Input aria-label="搜索参赛学生" value={participantQuery} disabled={saving || participantLoading} onChange={event => setParticipantQuery(event.target.value)} placeholder="搜索姓名或用户名" />
               {participantLoading ? <p>正在加载参赛学生…</p> : participantError ? <p role="alert">{participantError}</p> : <div className={unifiedStyles.formGrid}>
-                {visibleParticipantCandidates.map(candidate => <label key={candidate.userId} className={unifiedStyles.u7}>
-                  <Input type="checkbox" checked={selectedParticipantIds.includes(candidate.userId)} disabled={saving} onChange={() => toggleParticipant(candidate.userId)} className={unifiedStyles.u8} />
+                {visibleParticipantCandidates.map(candidate => <label key={candidate.userId} className={unifiedStyles.checkboxLabel}>
+                  <Input type="checkbox" checked={selectedParticipantIds.includes(candidate.userId)} disabled={saving} onChange={() => toggleParticipant(candidate.userId)} className={unifiedStyles.checkbox} />
                   <span><strong>{candidate.displayName}</strong> <small>@{candidate.username} · {candidate.action === 'INVITE' ? '需接受邀请' : '可直接加入'}</small></span>
                 </label>)}
                 {visibleParticipantCandidates.length === 0 && <p>没有符合条件的学生。</p>}
@@ -645,12 +649,12 @@ function ContestFormEditor({ isOpen, onClose, teamId, schoolId, organizationId, 
                 <div><h3>赛制与 Rating</h3></div>
               </div>
               <div className={unifiedStyles.formGrid}>
-                <label><span className={unifiedStyles.u5}>赛制</span>
+                <label><span className={unifiedStyles.fieldLabel}>赛制</span>
                   <Select aria-label="比赛赛制" value={format} disabled={saving || ratingLocked} onChange={event => setFormat(event.target.value as typeof format)}>
                     <option value="ioi">IOI（即时反馈 + 部分分）</option><option value="icpc">ICPC（即时反馈 + AC / 罚时）</option><option value="oi">OI（赛中不反馈，赛后统一公布）</option>
                   </Select>
                 </label>
-                <label><span className={unifiedStyles.u5}>Rating 范围</span>
+                <label><span className={unifiedStyles.fieldLabel}>Rating 范围</span>
                   <Select aria-label="Rating 范围" value={ratingScope} disabled={saving || ratingLocked} onChange={event => setRatingScope(event.target.value as typeof ratingScope)}>
                     {allowedRatingScopes.includes('NONE') && <option value="NONE">不计 Rating</option>}
                     {allowedRatingScopes.includes('ORGANIZATION') && <option value="ORGANIZATION">本校 Rating</option>}
@@ -660,8 +664,8 @@ function ContestFormEditor({ isOpen, onClose, teamId, schoolId, organizationId, 
                   <small>{ratingLocked ? '比赛已经开始，Rating 规则已冻结。' : `${organizationId ? '学校比赛只影响本校 Rating。' : teamId ? '个人团队赛暂不计个人 Rating。' : ''} Rating 类型自动跟随赛制：${format === 'icpc' ? 'ACM' : format.toUpperCase()}`}</small>
                 </label>
                 {ratingScope !== 'NONE' && <>
-                  <label><span className={unifiedStyles.u5}>Rating 权重</span><Input aria-label="Rating 权重" type="number" min="0.1" max="1" step="0.1" value={ratingWeight} disabled={saving || ratingLocked} onChange={event => setRatingWeight(event.target.value)} /><small>标准比赛影响强度的 {Math.round((Number(ratingWeight) || 0) * 100)}%</small></label>
-                  <label><span className={unifiedStyles.u5}>最低人数</span><div className={unifiedStyles.inlineInputs}><Input aria-label="本校 Rating 最低人数" type="number" min="2" value={organizationRatingMinimum} disabled={saving || ratingLocked} onChange={event => setOrganizationRatingMinimum(event.target.value)} /><Input aria-label="全局 Rating 最低人数" type="number" min="2" value={globalRatingMinimum} disabled={saving || ratingLocked} onChange={event => setGlobalRatingMinimum(event.target.value)} /></div></label>
+                  <label><span className={unifiedStyles.fieldLabel}>Rating 权重</span><Input aria-label="Rating 权重" type="number" min="0.1" max="1" step="0.1" value={ratingWeight} disabled={saving || ratingLocked} onChange={event => setRatingWeight(event.target.value)} /><small>标准比赛影响强度的 {Math.round((Number(ratingWeight) || 0) * 100)}%</small></label>
+                  <label><span className={unifiedStyles.fieldLabel}>最低人数</span><div className={unifiedStyles.inlineInputs}><Input aria-label="本校 Rating 最低人数" type="number" min="2" value={organizationRatingMinimum} disabled={saving || ratingLocked} onChange={event => setOrganizationRatingMinimum(event.target.value)} /><Input aria-label="全局 Rating 最低人数" type="number" min="2" value={globalRatingMinimum} disabled={saving || ratingLocked} onChange={event => setGlobalRatingMinimum(event.target.value)} /></div></label>
                 </>}
               </div>
             </section>}
@@ -702,14 +706,18 @@ function ContestFormEditor({ isOpen, onClose, teamId, schoolId, organizationId, 
                 <div><h3>可见性</h3></div>
               </div>
               <div className={unifiedStyles.formGrid}>
-                <label><span className={unifiedStyles.u5}>题目来源显示</span><Select aria-label="题目来源显示" value={problemIdVisible ? 'always' : 'after'} disabled={saving} onChange={event => setProblemIdVisible(event.target.value === 'always')}><option value="after">赛后显示</option><option value="always">始终显示</option></Select></label>
-                <label><span className={unifiedStyles.u5}>题解显示</span><Select aria-label="题解显示" value={solutionVisible ? 'always' : 'after'} disabled={saving} onChange={event => setSolutionVisible(event.target.value === 'always')}><option value="after">赛后显示</option><option value="always">始终显示</option></Select></label>
-                <div><span className={unifiedStyles.u5}>管理员排名</span><label className={unifiedStyles.u7}><Input type="checkbox" checked={includeAdminInRanking} disabled={saving} onChange={event => setIncludeAdminInRanking(event.target.checked)} className={unifiedStyles.u8} /><span className={unifiedStyles.u9}>包含管理员</span></label></div>
+                <label><span className={unifiedStyles.fieldLabel}>题目来源显示</span><Select aria-label="题目来源显示" value={problemIdVisible ? 'always' : 'after'} disabled={saving} onChange={event => setProblemIdVisible(event.target.value === 'always')}><option value="after">赛后显示</option><option value="always">始终显示</option></Select></label>
+                <label><span className={unifiedStyles.fieldLabel}>题解显示</span><Select aria-label="题解显示" value={solutionVisible ? 'always' : 'after'} disabled={saving} onChange={event => setSolutionVisible(event.target.value === 'always')}><option value="after">赛后显示</option><option value="always">始终显示</option></Select></label>
+                <div><span className={unifiedStyles.fieldLabel}>管理员排名</span><label className={unifiedStyles.checkboxLabel}><Input type="checkbox" checked={includeAdminInRanking} disabled={saving} onChange={event => setIncludeAdminInRanking(event.target.checked)} className={unifiedStyles.checkbox} /><span className={unifiedStyles.checkboxText}>包含管理员</span></label></div>
               </div>
             </section>
           </div>}
       </div>
     </FormDialog>
+    <ConfirmDialog isOpen={confirmContent} onClose={() => setConfirmContent(false)}
+      onConfirm={() => { setConfirmContent(false); void handleSave(true) }}
+      title="更换进行中的比赛内容？" message="所有参与者将看到新内容，之前使用的内容仍会保留。"
+      confirmText="确认更换" danger />
     <ConfirmDialog isOpen={closeRequested} onClose={() => setCloseRequested(false)} onConfirm={() => { setCloseRequested(false); onClose() }}
       title="放弃本地未保存的配置？" message={recoveryBlocked ? '已经确认保存的步骤不会回滚。关闭会丢弃本地剩余草稿，请先导出并核对服务器状态。' : '关闭后，本次尚未保存的配置修改将丢失。'} confirmText="放弃本地修改" danger />
   </>

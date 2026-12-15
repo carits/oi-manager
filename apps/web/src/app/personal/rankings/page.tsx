@@ -1,25 +1,14 @@
 'use client'
 
-import { useRouter, useSearchParams } from 'next/navigation'
 import PersonalRankingsTab from '@/components/organization-pages/student/rating/PersonalRankingsTab'
-import { PersonalRatingDashboard } from '@/features/ranking'
+import { PersonalRatingDashboard, useRankingMetric } from '@/features/ranking'
 import { PageFrame } from '@/components/ui/PageFrame'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { SegmentedControl } from '@/components/ui/SegmentedControl'
 import styles from '@/features/ranking/RankingPage.module.css'
 
-type RankingTab = 'rating' | 'solved' | 'contribution'
-
 export default function PersonalRankingsPage() {
-  const router = useRouter()
-  const searchParams = useSearchParams()
-  const activeTab: RankingTab = searchParams.get('tab') === 'solved' ? 'solved' : searchParams.get('tab') === 'contribution' ? 'contribution' : 'rating'
-
-  const setTab = (tab: RankingTab) => {
-    const params = new URLSearchParams(searchParams.toString())
-    tab === 'rating' ? params.delete('tab') : params.set('tab', tab)
-    router.replace(`/personal/rankings${params.size ? `?${params}` : ''}`, { scroll: false })
-  }
+  const { activeTab, setTab } = useRankingMetric()
 
   return (
     <PageFrame>
@@ -27,7 +16,7 @@ export default function PersonalRankingsPage() {
         <PageHeader title="个人排行榜" />
         <SegmentedControl label="排名指标" value={activeTab} onChange={setTab} items={[{ value: 'rating', label: 'Rating' }, { value: 'solved', label: '做题量' }, { value: 'contribution', label: '贡献' }]} />
         {activeTab === 'rating' && <PersonalRatingDashboard />}
-        <PersonalRankingsTab type={activeTab} />
+        <PersonalRankingsTab key={activeTab} type={activeTab} />
       </div>
     </PageFrame>
   )

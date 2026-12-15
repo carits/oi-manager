@@ -1,9 +1,10 @@
 'use client'
 
 import { publicErrorMessage } from '@/lib/humanErrors'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import unifiedStyles from './UserProblemContentPanel.unified.module.css'
 import { Input, Select, Textarea } from '@/components/ui/FormControls'
+import { ConfirmDialog } from '@/components/ui/Dialogs'
 import { Button } from '@/components/ui/Button'
 import { useToast } from '@/components/ui/Toast'
 import { MarkdownEditor } from '@/components/ui/MarkdownEditor'
@@ -37,6 +38,8 @@ export function UserProblemContentPanel({ problemId }: Props) {
   const [items, setItems] = useState<ProblemPersonalContent[]>([])
   const [shareTargets, setShareTargets] = useState<Array<{ key: string; label: string }>>([])
   const [loading, setLoading] = useState(true)
+  const removing = useRef(false)
+  const [deleteTarget, setDeleteTarget] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
   const load = useCallback(async () => {
@@ -100,51 +103,65 @@ export function UserProblemContentPanel({ problemId }: Props) {
   }
 
   const remove = async () => {
-    if (!window.confirm(`确定删除我的${kind === 'statement' ? '题面' : '题解'}吗？之前已在活动中使用的内容不会受影响。`)) return
-    const response = await deleteProblemPersonalContent(problemId, kind)
-    if (response.ok) {
-      toast.success('已删除')
-      await load()
-    } else toast.error(response.error.userMessage || '删除失败')
+    if (saving || removing.current || deleteTarget !== problemId) return
+    removing.current = true
+    setSaving(true)
+    try {
+      const response = await deleteProblemPersonalContent(problemId, kind)
+      if (response.ok) {
+        toast.success('已删除')
+        await load()
+      } else toast.error(response.error.userMessage || '删除失败')
+    } catch {
+      toast.error('删除失败，请重试')
+    } finally {
+      removing.current = false
+      setSaving(false)
+      setDeleteTarget(null)
+    }
   }
 
   const current = items.find(item => item.kind === kind)
   const toggleShare = (key: string) => setShareKeys(keys => keys.includes(key) ? keys.filter(item => item !== key) : [...keys, key])
-  if (loading) return <div className={unifiedStyles.u1}>正在加载个人版本…</div>
+  if (loading) return <div className={unifiedStyles.loading}>正在加载个人版本…</div>
 
   return (
-    <div className={unifiedStyles.u2}>
-      <div className={unifiedStyles.u3}>
+    <div className={unifiedStyles.panel}>
+      <ConfirmDialog isOpen={deleteTarget === problemId}
+        onClose={() => setDeleteTarget(null)} onConfirm={remove} loading={saving}
+        title={'删除我的题解？'}
+        message="之前已在活动中使用的内容不会受影响。" confirmText="删除" danger />
+      <div className={unifiedStyles.header}>
         <strong>我的题解</strong>
-        {current && <span className={unifiedStyles.u4}>上次保存：{new Date(current.updatedAt).toLocaleString('zh-CN')}</span>}
+        {current && <span className={unifiedStyles.savedAt}>上次保存：{new Date(current.updatedAt).toLocaleString('zh-CN')}</span>}
       </div>
 
       <div className={`${unifiedStyles.contentGrid} ${kind === 'statement' ? unifiedStyles.statementGrid : unifiedStyles.solutionGrid}`}>
-        {kind === 'statement' && <label className={unifiedStyles.u5}>题面标题<Input value={title} onChange={event => setTitle(event.target.value)} placeholder="默认使用原题标题" className={unifiedStyles.u6} /></label>}
-        <label className={unifiedStyles.u5}>格式<Select value={format} onChange={event => setFormat(event.target.value as Format)} className={unifiedStyles.u7}><option value="markdown">Markdown</option><option value="pdf">PDF</option></Select></label>
-        <label className={unifiedStyles.u5}>语言<Select value={language} onChange={event => setLanguage(event.target.value)} className={unifiedStyles.u7}><option value="zh">中文</option><option value="en">English</option></Select></label>
+        {kind === 'statement' && <label className={unifiedStyles.field}>题面标题<Input value={title} onChange={event => setTitle(event.target.value)} placeholder="默认使用原题标题" className={unifiedStyles.titleInput} /></label>}
+        <label className={unifiedStyles.field}>格式<Select value={format} onChange={event => setFormat(event.target.value as Format)} className={unifiedStyles.selectControl}><option value="markdown">Markdown</option><option value="pdf">PDF</option></Select></label>
+        <label className={unifiedStyles.field}>语言<Select value={language} onChange={event => setLanguage(event.target.value)} className={unifiedStyles.selectControl}><option value="zh">中文</option><option value="en">English</option></Select></label>
       </div>
 
       {format === 'markdown' ? (
         <MarkdownEditor value={content} onChange={setContent} minHeight="360px" showPreview />
       ) : (
-        <div className={unifiedStyles.u8}>
-          {current?.format === 'pdf' && current.fileUrl && <a href={current.fileUrl} target="_blank" rel="noreferrer" className={unifiedStyles.u9}>查看当前 PDF</a>}
+        <div className={unifiedStyles.pdfField}>
+          {current?.format === 'pdf' && current.fileUrl && <a href={current.fileUrl} target="_blank" rel="noreferrer" className={unifiedStyles.fileLink}>查看当前 PDF</a>}
           <label>上传 PDF<Input type="file" accept="application/pdf,.pdf" onChange={event => setFile(event.target.files?.[0] || null)} /></label>
-          <div className={unifiedStyles.u10}>仅支持 PDF，最大 20MB。</div>
+          <div className={unifiedStyles.fileHint}>仅支持 PDF，最大 20MB。</div>
         </div>
       )}
 
-      <div className={unifiedStyles.u11}>
-        <div className={unifiedStyles.u12}>允许活动管理员选用</div>
-        <label className={unifiedStyles.u13}><Input type="checkbox" checked={shareKeys.includes('platform')} onChange={() => toggleShare('platform')} /> 全平台</label>
-        {shareTargets.map(target => <label key={target.key} className={unifiedStyles.u13}><Input type="checkbox" checked={shareKeys.includes(target.key)} onChange={() => toggleShare(target.key)} /> {target.label}</label>)}
-        <div className={unifiedStyles.u14}>未勾选时仅自己创建或管理活动时可以选用。</div>
+      <div className={unifiedStyles.sharing}>
+        <div className={unifiedStyles.sharingTitle}>允许活动管理员选用</div>
+        <label className={unifiedStyles.shareChoice}><Input type="checkbox" checked={shareKeys.includes('platform')} onChange={() => toggleShare('platform')} /> 全平台</label>
+        {shareTargets.map(target => <label key={target.key} className={unifiedStyles.shareChoice}><Input type="checkbox" checked={shareKeys.includes(target.key)} onChange={() => toggleShare(target.key)} /> {target.label}</label>)}
+        <div className={unifiedStyles.sharingHint}>未勾选时仅自己创建或管理活动时可以选用。</div>
       </div>
 
-      <div className={unifiedStyles.u15}>
-        {current && <Button variant="ghost" onClick={remove} disabled={saving} className={unifiedStyles.u16}>删除</Button>}
-        <Button variant="ghost" onClick={save} disabled={saving} className={unifiedStyles.u17}>{saving ? '保存中…' : '保存个人版本'}</Button>
+      <div className={unifiedStyles.actions}>
+        {current && <Button variant="ghost" onClick={() => setDeleteTarget(problemId)} disabled={saving} className={unifiedStyles.deleteButton}>删除</Button>}
+        <Button variant="ghost" onClick={save} disabled={saving} className={unifiedStyles.saveButton}>{saving ? '保存中…' : '保存个人版本'}</Button>
       </div>
     </div>
   )

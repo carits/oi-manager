@@ -159,7 +159,7 @@ export function PersonalHomePage() {
               <nav className={styles.quickLinks} aria-label="个人资源">
                 <Link prefetch={false} href="/personal/problem-lists"><BookOpen size={16} aria-hidden="true" /><span>我的题单</span><ArrowRight size={14} aria-hidden="true" /></Link>
                 <Link prefetch={false} href="/personal/teams"><Users size={16} aria-hidden="true" /><span>我的团队</span><ArrowRight size={14} aria-hidden="true" /></Link>
-                <Link prefetch={false} href="/personal/data-market"><Code2 size={16} aria-hidden="true" /><span>题目数据与授权</span><ArrowRight size={14} aria-hidden="true" /></Link>
+                <Link prefetch={false} href="/personal/data-market"><Code2 size={16} aria-hidden="true" /><span>数据市场</span><ArrowRight size={14} aria-hidden="true" /></Link>
               </nav>
             </aside>
           </div>

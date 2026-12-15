@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { Switch, Select } from '@/components/ui/FormControls'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { Button } from '@/components/ui/Button'
+import { ConfirmDialog } from '@/components/ui/Dialogs'
 import { useUnsavedChanges } from '@/components/navigation/UnsavedChangesProvider'
 import styles from './ProblemHackConfigPanel.module.css'
 import { getProblemHackConfig, saveProblemHackConfig } from '../api/problemHackConfigApi'
@@ -37,6 +38,13 @@ type Props = {
 
 const fingerprint = (config: ProblemHackConfig) => JSON.stringify({ enabled: config.enabled, standardProgramVersionId: config.standardProgramVersionId || null, validatorProgramVersionId: config.validatorProgramVersionId || null, classifierProgramVersionId: config.classifierProgramVersionId || null })
 
+function readSettings(problemId: string) {
+  return Promise.all([
+    getProblemHackConfig(problemId),
+    activeProgramChoices((page, id) => listJudgePrograms(problemId, page, id === undefined ? undefined : String(id))),
+  ])
+}
+
 export function ProblemHackConfigPanel({ problemId, judgeMode, problemType, active = true, readiness, refreshKey, onSaved }: Props) {
   const pathname = usePathname()
   const [config, setConfig] = useState<ProblemHackConfig | null>(null)
@@ -53,6 +61,7 @@ export function ProblemHackConfigPanel({ problemId, judgeMode, problemType, acti
   const [changing, setChanging] = useState<string | null>(null)
   const saveLock = useRef(false)
   const [pendingSnapshot, setPendingSnapshot] = useState<ProblemHackConfig | null>(null)
+  const [confirmReload, setConfirmReload] = useState(false)
   const dirty = Boolean(config && fingerprint(config) !== baseline.current)
   useUnsavedChanges(`problem-hack-config:${problemId}`, dirty || Boolean(pendingSnapshot), config ? fingerprint(config) : '')
 
@@ -60,10 +69,7 @@ export function ProblemHackConfigPanel({ problemId, judgeMode, problemType, acti
     if (!active || saveLock.current) return
     let live = true
     setLoading(true)
-    Promise.all([
-      getProblemHackConfig(problemId),
-      activeProgramChoices((page, id) => listJudgePrograms(problemId, page, id === undefined ? undefined : String(id))),
-    ]).then(([current, catalog]) => {
+    readSettings(problemId).then(([current, catalog]) => {
       if (!live) return
       const replacing = !configRef.current || fingerprint(configRef.current) === baseline.current
       if (replacing) { setConfig(current); baseline.current = fingerprint(current); saved.current = current; setChanging(null) }
@@ -105,31 +111,48 @@ export function ProblemHackConfigPanel({ problemId, judgeMode, problemType, acti
     } catch { setPendingSnapshot(snapshot); setMessage('保存结果待确认，请核对后再操作。') }
     finally { saveLock.current = false; setSaving(false) }
   }
-  const readOriginal = async () => {
-    const original = pendingSnapshot
-    if (!original || saveLock.current) return
-    saveLock.current = true; setSaving(true)
+  async function recoverSettings(discard: boolean) {
+    if ((!discard && !pendingSnapshot) || saveLock.current || loading) return
+    saveLock.current = true
+    setSaving(true)
     try {
-      const current = await getProblemHackConfig(problemId)
-      if (current.revision !== original.revision + 1 || fingerprint(current) !== fingerprint(original)) {
-        setMessage('当前设置尚不能确认本次更新，输入继续保留；没有重复应用')
-        return
+      let current: ProblemHackConfig
+      if (discard) {
+        // 读取成功前保留原草稿。核对或放弃均不重发保存请求。
+        const [latest, catalog] = await readSettings(problemId)
+        current = latest
+        setVersions(catalog)
+      } else {
+        current = await getProblemHackConfig(problemId)
+        if (!pendingSnapshot) return
+        if (current.revision !== pendingSnapshot.revision + 1 || fingerprint(current) !== fingerprint(pendingSnapshot)) {
+          setMessage(current.revision === pendingSnapshot.revision
+            ? '尚未读到本次保存。草稿已保留，可稍后核对或载入最新设置。'
+            : '服务器上的设置已更新，无法确认本次保存。草稿已保留，请核对后再载入最新设置。')
+          return
+        }
       }
       saved.current = current
       baseline.current = fingerprint(current)
-      setConfig(input => input && { ...input, revision: current.revision })
-      setPendingSnapshot(null); setError(''); setMessage('Hack 设置已保存')
+      setConfig(current)
+      setPendingSnapshot(null)
+      setError('')
+      setMessage(discard ? '已载入最新设置' : 'Hack 设置已保存')
       setChanging(null)
       onSaved?.()
-    } catch { setMessage('设置读取失败，输入仍保留；没有重复应用') }
-    finally { saveLock.current = false; setSaving(false) }
+    } catch {
+      setMessage('读取失败，草稿已保留，请重试。')
+    } finally {
+      saveLock.current = false
+      setSaving(false)
+      setConfirmReload(false)
+    }
   }
+
   function reloadSettings() {
-    if (saving || pendingSnapshot) return
-    if (dirty && !window.confirm('放弃未保存的更改并重新读取设置？')) return
-    setConfig(null)
-    setMessage('')
-    setRevision(value => value + 1)
+    if (loading || saveLock.current) return
+    if (dirty || pendingSnapshot) setConfirmReload(true)
+    else setRevision(value => value + 1)
   }
 
   if (!config) return <div role="status">{loading ? '正在读取 Hack 设置…' : error || '正在准备设置…'}
@@ -177,7 +200,7 @@ export function ProblemHackConfigPanel({ problemId, judgeMode, problemType, acti
         </StatusBadge>}
       </div>
       {!hackable && <p>该题型不支持 Hack。</p>}
-      {error && <div role="alert">{error} <Button type="button" variant="outline" onClick={reloadSettings}>重新读取</Button></div>}
+      {error && !pendingSnapshot && <div role="alert">{error} <Button type="button" variant="outline" onClick={reloadSettings}>重新读取</Button></div>}
       {rows.map(row => {
         const id = config[row.key]
         const choices = versions.filter(v => v.kind === row.kind)
@@ -234,9 +257,27 @@ export function ProblemHackConfigPanel({ problemId, judgeMode, problemType, acti
           </Button>
         </div>
       )}
-      {message && <div role="status">{message}
-        {pendingSnapshot && <Button type="button" variant="outline" disabled={saving} onClick={readOriginal}>核对保存结果</Button>}
-      </div>}
+      {message && <div role="status">{message}</div>}
+      {pendingSnapshot && (
+        <div className={styles.footer}>
+          <Button type="button" variant="outline" disabled={saving || loading} onClick={() => void recoverSettings(false)}>
+            核对保存结果
+          </Button>
+          <Button type="button" variant="ghost" disabled={saving || loading} onClick={reloadSettings}>
+            放弃草稿并载入最新设置
+          </Button>
+        </div>
+      )}
+      <ConfirmDialog
+        isOpen={confirmReload}
+        title="放弃本次草稿？"
+        message="将用服务器上的最新设置替换当前草稿。已保存的设置不会被撤销。"
+        confirmText="放弃草稿并载入"
+        danger
+        loading={saving}
+        onClose={() => setConfirmReload(false)}
+        onConfirm={() => void recoverSettings(true)}
+      />
     </section>
   )
 }

@@ -93,7 +93,7 @@ export function AssignmentEditorPanel({ isOpen, assignment, organizationId, onSa
     return { acceptedIds: next.filter(item => !rejected.some(row => row.id === item.problem.id)).map(item => item.problem.id), rejected }
   }
 
-  const dirty = title !== assignment.title
+  const dirty = problemBlocked || title !== assignment.title
     || description !== (assignment.description || '')
     || deadlineAt !== toLocalInput(assignment.deadlineAt)
     || problemIdVisible !== assignment.problemIdVisible

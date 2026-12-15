@@ -1,10 +1,10 @@
-import type { WorkspaceSummary } from '@oi-manager/contracts'
+import { organizationModulesForRole, organizationWorkspaceSections, personalWorkspaceSections, type WorkspaceSummary } from '@oi-manager/contracts'
 import type { NavigationContext } from '@/lib/navigationContext'
 import { getOrganizationTerms } from '@/lib/organizationTerms'
 export type { NavigationContext } from '@/lib/navigationContext'
 
-export const personalWorkspaceModules = new Set(['teams', 'problems', 'contests', 'training-sessions', 'problem-lists', 'rankings', 'submissions', 'knowledge'])
-export const organizationModules = new Set(['overview', 'campus', 'management', 'teams', 'homeworks', 'contests', 'training-sessions', 'problems', 'problem-lists', 'rankings', 'submissions', 'knowledge'])
+export const personalWorkspaceModules = new Set<string>(personalWorkspaceSections)
+export const organizationModules = new Set<string>(organizationWorkspaceSections)
 export type ResourceKind = 'team' | 'contest' | 'homework' | 'training' | 'submission'
 
 export function canNavigate(id?: string | number | null) { return id !== undefined && id !== null && String(id).trim() !== '' }
@@ -26,7 +26,7 @@ export function resourceHref(kind: ResourceKind, context: NavigationContext, id?
     return paths[kind] || null
   }
   if (context.workspace === 'personal') {
-    const paths: Partial<Record<ResourceKind, string>> = { team: `/personal/teams/${value}`, contest: `/personal/contests/${value}`, submission: `/personal/submissions/${value}` }
+    const paths: Partial<Record<ResourceKind, string>> = { team: `/personal/teams/${value}`, contest: `/personal/contests/${value}`, training: `/personal/training-sessions/${value}`, submission: `/personal/submissions/${value}` }
     return paths[kind] || null
   }
   if (!context.organizationId) return null
@@ -34,6 +34,7 @@ export function resourceHref(kind: ResourceKind, context: NavigationContext, id?
   if (kind === 'team') return `${prefix}/teams/${value}`
   if (kind === 'contest') return `${prefix}/contests/${value}`
   if (kind === 'homework') return `${prefix}/homeworks/${value}`
+  if (kind === 'training') return `${prefix}/training-sessions/${value}`
   if (kind === 'submission') return `${prefix}/submissions/${value}`
   return null
 }
@@ -58,15 +59,16 @@ export function workspaceModule(pathname: string) {
 export function workspaceHref(workspace: WorkspaceSummary, module: string, search = '') {
   if (workspace.type === 'platform') return '/platform-admin'
   if (workspace.type === 'personal') return personalWorkspaceModules.has(module) ? `/personal/${module}` : '/personal'
-  const target = organizationModules.has(module) && (module === 'knowledge' || workspace.availableModules.includes(module)) ? module : 'overview'
+  const available = organizationModulesForRole(workspace.memberRole).includes(module)
+    && (module === 'knowledge' || workspace.availableModules.includes(module))
+  const target = available ? module : 'overview'
   const base = `/org/${workspace.organizationId}/${target}`
   if (target !== 'management') return base
   const tab = new URLSearchParams(search).get('tab')
   if (!tab || tab === 'students') return base
-  const role = workspaceRoleLabel(workspace.relationLabel, workspace.organizationType)
-  const principalOnly = tab === 'teachers' || tab === 'settings'
-  const allowed = ['teachers', 'applications', 'invitations', 'settings', 'wallet'].includes(tab)
-    && (!principalOnly || role === '负责人')
+  const manager = workspace.memberRole === 'school_principal' || workspace.memberRole === 'organization_admin'
+  const allowed = ['applications', 'invitations', 'wallet'].includes(tab)
+    || (manager && ['teachers', 'settings', 'guardian', 'branding'].includes(tab))
   return allowed ? `${base}?tab=${tab}` : base
 }
 export const moduleHref = workspaceHref
@@ -91,7 +93,7 @@ export function workspaceRoleLabel(label?: string | null, organizationType?: str
   const terms = getOrganizationTerms(organizationType)
   if (label === 'student' || label === '本校学生' || label === '预选学生') return terms.learner
   if (label === 'teacher' || label === '本校教师') return terms.coach
-  if (label === 'school_principal' || label === '学校负责人' || label === '组织负责人') return terms.owner
+  if (label === 'school_principal' || label === 'organization_admin' || label === '学校负责人' || label === '组织负责人') return terms.owner
   return label || `${terms.organization}成员`
 }
 
