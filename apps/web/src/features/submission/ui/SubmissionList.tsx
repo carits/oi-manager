@@ -110,7 +110,7 @@ export function SubmissionList({ viewRole }: SubmissionListProps) {
     // linking the problem cell to /org/:id/problems/:id only bounces them back
     // to the overview and presents a false interactive affordance.
     const canOpenLocal = !campusStudentView && submission.problemInternalId && ['public', 'private'].includes(submission.problemVisibility || '')
-    if (canOpenLocal) return <Link className={styles.link} href={`${pathPrefix}/problems/${submission.problemInternalId}`} onClick={stopRowActivation} onKeyDown={stopRowActivation}>{submission.problemId}</Link>
+    if (canOpenLocal) return <Link prefetch={false} className={styles.link} href={`${pathPrefix}/problems/${submission.problemInternalId}`} onClick={stopRowActivation} onKeyDown={stopRowActivation}>{submission.problemId}</Link>
     const external = externalProblemUrl(submission.oj, submission.problemId)
     return external ? <a className={styles.link} href={external} target="_blank" rel="noreferrer" onClick={stopRowActivation} onKeyDown={stopRowActivation}>{submission.problemId}</a> : submission.problemId
   }

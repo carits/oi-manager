@@ -105,10 +105,10 @@ export function LoginForm({ nextPath, organizationEntry }: { nextPath?: string; 
             </FormField>
             {captchaRequired && <CaptchaField key={captchaVersion} purpose="login" onChange={setCaptcha} />}
             {error && <p className={styles.error} role="alert"><AlertCircle size={18} aria-hidden="true" />{error}</p>}
-            {error && organizationEntry && <p className={styles.subtitle}>{organizationEntry.joinPolicy === 'open' ? '该' + organizationLabel + '开放注册，可直接注册加入。' : organizationEntry.joinPolicy === 'invite_only' ? '该' + organizationLabel + '仅接受邀请，请联系管理员。' : '该' + organizationLabel + '目前不开放加入。'} <Link href="/personal/organizations">查看我的组织</Link></p>}
+            {error && organizationEntry && <p className={styles.subtitle}>{organizationEntry.joinPolicy === 'open' ? '该' + organizationLabel + '开放注册，可直接注册加入。' : organizationEntry.joinPolicy === 'invite_only' ? '该' + organizationLabel + '仅接受邀请，请联系管理员。' : '该' + organizationLabel + '目前不开放加入。'} <Link prefetch={false} href="/personal/organizations">查看我的组织</Link></p>}
             <Button type="submit" size="lg" fullWidth loading={loading} icon={<LogIn size={18} aria-hidden="true" />}>登录</Button>
           </form>
-          <Link className={`${buttonStyles.button} ${buttonStyles.buttonPrimary}`} data-size="lg" data-full-width="true"
+          <Link prefetch={false} className={`${buttonStyles.button} ${buttonStyles.buttonPrimary}`} data-size="lg" data-full-width="true"
             href={organizationEntry ? '/' + encodeURIComponent(organizationEntry.slug) + '/register' : '/register'}>
             注册
           </Link>
@@ -118,7 +118,7 @@ export function LoginForm({ nextPath, organizationEntry }: { nextPath?: string; 
             <Button type="button" loading={redeeming} disabled={!invitationCode.trim()} onClick={() => void redeem()}>使用邀请码加入</Button>
           </div>}
           <p className={styles.subtitle}>
-            <Link href="/recover">忘记密码</Link>
+            <Link prefetch={false} href="/recover">忘记密码</Link>
           </p>
           {ENV.IS_DEV && <p className={styles.devHint}>开发环境演示账号密码为 123456</p>}
         </div>

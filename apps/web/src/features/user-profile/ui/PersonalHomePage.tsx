@@ -107,7 +107,7 @@ export function PersonalHomePage() {
                     const tasks = data.items.map(personalLearningTask).sort(compareDashboardTasks)
                     return tasks.length === 0 ? <p className={styles.quietState}><CheckCircle2 size={16} aria-hidden="true" />暂无待处理的学习任务</p> : <>
                       <ul className={styles.rows}>{(showAllTasks ? tasks : tasks.slice(0, 8)).map(item => <li key={item.id}>
-                        <Link className={styles.compactRow} href={item.href}>
+                        <Link prefetch={false} className={styles.compactRow} href={item.href}>
                           <strong>{item.title}</strong><span className={styles.meta}>{item.detail}{item.dueAt ? ' · 截止 ' + dateTime(item.dueAt) : ''}</span>
                           <span className={styles.textLink}>{item.actionLabel}<ArrowRight size={14} aria-hidden="true" /></span>
                         </Link>
@@ -121,11 +121,11 @@ export function PersonalHomePage() {
               <AsyncRegion state={toResourceState(profile, () => false)} onRetry={() => { void profile.mutate() }} skeletonRows={5}>
                 {data => <>
                   <section className={styles.panel} aria-labelledby="personal-submissions-heading">
-                    <div className={styles.sectionHeading}><h2 id="personal-submissions-heading">最近提交</h2><span className={styles.headingActions}>{data.recentSubmissions[0] && <Link className={styles.textLink} href={lastPracticeHref(data.recentSubmissions[0])}>继续上次练习<ArrowRight size={14} aria-hidden="true" /></Link>}<Link className={styles.textLink} href="/personal/submissions">全部记录<ArrowRight size={14} aria-hidden="true" /></Link></span></div>
+                    <div className={styles.sectionHeading}><h2 id="personal-submissions-heading">最近提交</h2><span className={styles.headingActions}>{data.recentSubmissions[0] && <Link prefetch={false} className={styles.textLink} href={lastPracticeHref(data.recentSubmissions[0])}>继续上次练习<ArrowRight size={14} aria-hidden="true" /></Link>}<Link prefetch={false} className={styles.textLink} href="/personal/submissions">全部记录<ArrowRight size={14} aria-hidden="true" /></Link></span></div>
                     {data.recentSubmissions.length === 0 ? (
-                      <div className={styles.empty}><Code2 size={20} aria-hidden="true" /><p>还没有个人练习记录</p><Link className={styles.textLink} href="/personal/problems">去题库开始第一题<ArrowRight size={14} aria-hidden="true" /></Link></div>
+                      <div className={styles.empty}><Code2 size={20} aria-hidden="true" /><p>还没有个人练习记录</p><Link prefetch={false} className={styles.textLink} href="/personal/problems">去题库开始第一题<ArrowRight size={14} aria-hidden="true" /></Link></div>
                     ) : <ul className={styles.rows}>{data.recentSubmissions.slice(0, 5).map(item => (
-                      <li key={item.id}><Link className={styles.submissionRow} href={'/personal/submissions/' + item.id}>
+                      <li key={item.id}><Link prefetch={false} className={styles.submissionRow} href={'/personal/submissions/' + item.id}>
                         <span className={styles.problemName}>{ojPlatformDisplayName(item.platform)} · {item.problemId}</span>
                         <JudgeResultBadge result={item.result} />
                         <time className={styles.meta} dateTime={item.submittedAt}>{dateTime(item.submittedAt)}</time>
@@ -141,25 +141,25 @@ export function PersonalHomePage() {
               <AsyncRegion state={toResourceState(dashboard, () => false)} onRetry={() => { void dashboard.mutate() }} skeletonRows={4}>
                 {data => <>
                   <section className={styles.panel} aria-labelledby="personal-contests-heading">
-                    <div className={styles.sectionHeading}><h2 id="personal-contests-heading">比赛安排</h2><Link className={styles.textLink} href="/personal/contests">查看全部</Link></div>
+                    <div className={styles.sectionHeading}><h2 id="personal-contests-heading">比赛安排</h2><Link prefetch={false} className={styles.textLink} href="/personal/contests">查看全部</Link></div>
                     {data.contests.length === 0 ? <p className={styles.muted}>暂无比赛安排</p> : <ul className={styles.rows}>{data.contests.map(item => (
-                      <li key={item.id}><Link className={styles.compactRow} href={'/personal/contests/' + item.id}>
+                      <li key={item.id}><Link prefetch={false} className={styles.compactRow} href={'/personal/contests/' + item.id}>
                         <strong>{item.title}</strong><span className={styles.meta}>{personalContestState(item.startTime, item.endTime)} · {dateTime(item.startTime)}</span>
                       </Link></li>
                     ))}</ul>}
                   </section>
                   <section className={styles.panel} aria-labelledby="personal-invitations-heading">
-                    <div className={styles.sectionHeading}><h2 id="personal-invitations-heading">团队邀请</h2><Link className={styles.textLink} href="/personal/teams">查看团队</Link></div>
+                    <div className={styles.sectionHeading}><h2 id="personal-invitations-heading">团队邀请</h2><Link prefetch={false} className={styles.textLink} href="/personal/teams">查看团队</Link></div>
                     {data.invitations.length === 0 ? <p className={styles.quietState}><CheckCircle2 size={16} aria-hidden="true" />没有待处理邀请</p> : <ul className={styles.rows}>{data.invitations.map(item => (
-                      <li key={item.id}><Link className={styles.compactRow} href="/personal/teams"><strong>{item.team.name}</strong><span className={styles.textLink}>查看邀请<ArrowRight size={14} aria-hidden="true" /></span></Link></li>
+                      <li key={item.id}><Link prefetch={false} className={styles.compactRow} href="/personal/teams"><strong>{item.team.name}</strong><span className={styles.textLink}>查看邀请<ArrowRight size={14} aria-hidden="true" /></span></Link></li>
                     ))}</ul>}
                   </section>
                 </>}
               </AsyncRegion>
               <nav className={styles.quickLinks} aria-label="个人资源">
-                <Link href="/personal/problem-lists"><BookOpen size={16} aria-hidden="true" /><span>我的题单</span><ArrowRight size={14} aria-hidden="true" /></Link>
-                <Link href="/personal/teams"><Users size={16} aria-hidden="true" /><span>我的团队</span><ArrowRight size={14} aria-hidden="true" /></Link>
-                <Link href="/personal/data-market"><Code2 size={16} aria-hidden="true" /><span>题目数据与授权</span><ArrowRight size={14} aria-hidden="true" /></Link>
+                <Link prefetch={false} href="/personal/problem-lists"><BookOpen size={16} aria-hidden="true" /><span>我的题单</span><ArrowRight size={14} aria-hidden="true" /></Link>
+                <Link prefetch={false} href="/personal/teams"><Users size={16} aria-hidden="true" /><span>我的团队</span><ArrowRight size={14} aria-hidden="true" /></Link>
+                <Link prefetch={false} href="/personal/data-market"><Code2 size={16} aria-hidden="true" /><span>题目数据与授权</span><ArrowRight size={14} aria-hidden="true" /></Link>
               </nav>
             </aside>
           </div>

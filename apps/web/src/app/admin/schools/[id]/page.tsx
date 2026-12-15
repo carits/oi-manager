@@ -88,7 +88,7 @@ export default function AdminSchoolDetailPage() {
         <main className={unifiedStyles.u3}>
           {/* 返回按钮 */}
           <div className={unifiedStyles.u4}>
-            <Link href="/admin/schools" className={unifiedStyles.u5}>
+            <Link prefetch={false} href="/admin/schools" className={unifiedStyles.u5}>
               ← 返回学校列表
             </Link>
           </div>

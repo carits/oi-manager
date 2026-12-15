@@ -6,7 +6,7 @@ import type { ProblemSelectionItem, ResolvedProblemSelection } from '@oi-manager
 import { resolveProblemSelection } from '../api/problemSelectionApi'
 import { orderProblemSelectionResults, ProblemReferenceOperation } from './problemSelection'
 
-export const PROBLEM_REFERENCE_DEBOUNCE_MS = 400
+export const PROBLEM_REFERENCE_DEBOUNCE_MS = 250
 
 type Resolution = { key: string; loading: boolean; items: ResolvedProblemSelection[]; error: string }
 

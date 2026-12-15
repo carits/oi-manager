@@ -272,11 +272,11 @@ export function QualityFailureDetailDialog({
         <div className={styles.footer}>
           <div className={styles.footerLinks}>
             {extraLink && (
-              <Link className={styles.footerLink} href={extraLink.href} onClick={onClose}>
+              <Link prefetch={false} className={styles.footerLink} href={extraLink.href} onClick={onClose}>
                 {extraLink.label}
               </Link>
             )}
-            <Link className={styles.footerLink} href={primaryActionHref} onClick={onClose}>
+            <Link prefetch={false} className={styles.footerLink} href={primaryActionHref} onClick={onClose}>
               {failure.stageCode === 'input_validation' || failure.stageCode === 'standard_verification' ? '前往管理测试数据' : failure.actionLabel}
             </Link>
           </div>

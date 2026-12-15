@@ -67,7 +67,7 @@ function ContextTags({ scope, expanded, problemListId }: { scope: ContextTagScop
       {error ? <p role="alert">{error}</p> : !data ? <p role="status">正在读取标签</p> : <>
         <ul className={styles.tags}>{data.tags.map(tag => {
           const href = tag.dimension === 'L' ? learningTagFilterHref(pathname, tag.tagId, { problemListId, trainingRoundId: scope.trainingRoundId ?? undefined }) : null
-          return <li key={tag.id}><span>{tagDimensionLabel(tag.dimension)}：{tag.name}</span>{tag.teacherSet && <small>教师设置</small>}{tag.learningGoal && <p>{tag.learningGoal}</p>}{href && <Link href={href}>筛选同用途题目</Link>}</li>
+          return <li key={tag.id}><span>{tagDimensionLabel(tag.dimension)}：{tag.name}</span>{tag.teacherSet && <small>教师设置</small>}{tag.learningGoal && <p>{tag.learningGoal}</p>}{href && <Link prefetch={false} href={href}>筛选同用途题目</Link>}</li>
         })}</ul>
         {!data.tags.length && <p>{solution ? '暂无已审核标签' : '尚未设置学习用途'}</p>}
         {data.canPropose && <Button size="sm" variant="outline" icon={<Plus size={14} />} onClick={() => { setEditing(undefined); setProposalOpen(true) }}>{solution ? '提议版本标签' : '设置学习用途'}</Button>}

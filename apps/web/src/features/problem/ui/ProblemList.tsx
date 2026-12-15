@@ -108,18 +108,28 @@ export function ProblemList({ role }: ProblemListProps) {
   const searchParams = useSearchParams()
   const { sessionKey } = useAuth()
   const workspace = libraryTargetForWorkspace(pathname)
-  const directory = useResource<LibraryDirectory>('/api/problem-libraries', { sessionKey, keepPreviousData: false })
+  const directory = useResource<LibraryDirectory>('/api/problem-libraries', {
+    sessionKey,
+    keepPreviousData: true,
+    dedupingInterval: 60000,
+  })
+  const directoryLoaded = Boolean(directory.data)
   const libraries = visibleWorkspaceLibraries(directory.data?.items || [], workspace)
-  const canBrowsePersonalPublic = libraries.some(item => item.scope === 'platform')
+  const canBrowsePersonalPublic = directoryLoaded
+    ? libraries.some(item => item.scope === 'platform')
+    : true
   const tabItems: Array<{ value: ProblemBankTab; label: string }> = [
     ...libraries.map(item => ({ value: item.scope as ProblemBankTab, label: libraryLabel[item.scope] })),
-    ...(canBrowsePersonalPublic ? [{ value: 'personal_public' as const, label: '个人公开' }] : []),
+    ...(directoryLoaded && canBrowsePersonalPublic ? [{ value: 'personal_public' as const, label: '个人公开' }] : []),
   ]
   const requested = searchParams.get('library')
   const isPersonalPublicTab = requested === 'personal_public' && canBrowsePersonalPublic
+  const fallbackScope: LibraryScope = requested === 'platform' || requested === workspace.scope
+    ? requested
+    : workspace.scope
   const selected = isPersonalPublicTab ? undefined : (libraries.find(item => item.scope === requested) || libraries[0])
-  const activeTab: ProblemBankTab = isPersonalPublicTab ? 'personal_public' : (selected?.scope || workspace.scope)
-  const library: LibraryScope = isPersonalPublicTab ? 'personal' : (selected?.scope || workspace.scope)
+  const activeTab: ProblemBankTab = isPersonalPublicTab ? 'personal_public' : (selected?.scope || fallbackScope)
+  const library: LibraryScope = isPersonalPublicTab ? 'personal' : (selected?.scope || fallbackScope)
   const transferView = searchParams.get('view') === 'transfers'
   const inLibrary = !transferView
   const isTeacherWorkspace = role === 'teacher'
@@ -153,15 +163,16 @@ export function ProblemList({ role }: ProblemListProps) {
   for (const key of ['tagProblemListId', 'tagTrainingRoundId']) {
     if (searchParams.get(key)) query.set(key, searchParams.get(key)!)
   }
-  const resource = useResource<ProblemListResponse>((selected || isPersonalPublicTab) && inLibrary ? `/api/problems?${query}` : null, {
-    keepPreviousData: false,
+  const canFetchProblems = inLibrary && (directoryLoaded ? Boolean(selected || isPersonalPublicTab) : !directory.error)
+  const resource = useResource<ProblemListResponse>(canFetchProblems ? `/api/problems?${query}` : null, {
+    keepPreviousData: true,
     sessionKey,
     isEmpty: data => data.data.length === 0,
     dedupingInterval: 15000,
   })
   const creators = useResource<LibraryCreator[]>(
-    selected && inLibrary && isTeacherWorkspace && activeTab === 'organization' ? '/api/problems/library/creators' : null,
-    { sessionKey, keepPreviousData: false, isEmpty: data => data.length === 0, dedupingInterval: 30000 },
+    canFetchProblems && isTeacherWorkspace && activeTab === 'organization' ? '/api/problems/library/creators' : null,
+    { sessionKey, keepPreviousData: true, isEmpty: data => data.length === 0, dedupingInterval: 60000 },
   )
   const problems = resource.data?.data || []
   const total = resource.data?.total || 0
@@ -271,8 +282,8 @@ export function ProblemList({ role }: ProblemListProps) {
 
       <Table
         data={problems}
-        loading={directory.isLoading || resource.state.state === 'pending' && !resource.state.previousData}
-        refreshing={resource.state.state === 'ready' && resource.state.refreshing}
+        loading={resource.state.state === 'pending' && !resource.state.previousData}
+        refreshing={resource.state.state === 'ready' ? resource.state.refreshing : (resource.state.state === 'pending' && Boolean(resource.state.previousData))}
         error={directory.error?.userMessage || (resource.state.state === 'error' && !resource.state.previousData ? resource.state.error.userMessage : undefined)}
         onRetry={directory.error ? directory.retry : resource.retry}
         emptyText={emptyText}

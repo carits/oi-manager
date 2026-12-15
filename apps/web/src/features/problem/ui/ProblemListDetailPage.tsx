@@ -578,14 +578,14 @@ export default function ProblemListDetailPage({ listIdOverride }: ProblemListDet
                             <TableCell className={unifiedStyles.u23}>{idx + 1}</TableCell>
                             {!isStudentView && <TableCell className={unifiedStyles.u24}>{getOjPlatformLabel(entry.Problem.ojBindings, entry.ojName)}</TableCell>}
                             {!isStudentView && <TableCell className={unifiedStyles.u25}>
-                              <Link href={problemHref(entry.problemId)} className={unifiedStyles.u26}>
+                              <Link prefetch={false} href={problemHref(entry.problemId)} className={unifiedStyles.u26}>
                                 {entry.Problem.problemId}
                               </Link>
                             </TableCell>}
                             <TableCell className={unifiedStyles.u27}>
                               <span className={unifiedStyles.u28}>✓</span>
                               {!isStudentView ? (
-                                <Link href={problemHref(entry.problemId)} className={unifiedStyles.u29} title={entry.Problem.title}>
+                                <Link prefetch={false} href={problemHref(entry.problemId)} className={unifiedStyles.u29} title={entry.Problem.title}>
                                   {entry.Problem.title}
                                 </Link>
                               ) : (

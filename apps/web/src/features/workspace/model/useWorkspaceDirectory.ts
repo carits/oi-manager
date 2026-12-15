@@ -7,6 +7,7 @@ import { listWorkspaces } from '../api/workspaceApi'
 export function useWorkspaceDirectory(userId: string | undefined, enabled = true) {
   return useFeatureResource('workspace:directory', userId ? `account:${userId}` : null, listWorkspaces, {
     enabled,
-    keepPreviousData: false,
+    keepPreviousData: true,
+    dedupingInterval: 60000,
   })
 }

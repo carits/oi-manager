@@ -44,7 +44,7 @@ export function ContextualRecovery({ status, title, description, requestId, onRe
         <div className={styles.actions}>
           {onRetry && <Button type="button" onClick={onRetry}><RefreshCw size={16} aria-hidden="true" />重新加载</Button>}
           <Button type="button" variant="secondary" onClick={() => router.back()}><ArrowLeft size={16} aria-hidden="true" />返回上一页</Button>
-          <Link className={styles.homeLink} href={navigationHome(context)}><Home size={16} aria-hidden="true" />{homeLabel(context.workspace, user?.organizationName)}</Link>
+          <Link prefetch={false} className={styles.homeLink} href={navigationHome(context)}><Home size={16} aria-hidden="true" />{homeLabel(context.workspace, user?.organizationName)}</Link>
         </div>
       </section>
     </main>

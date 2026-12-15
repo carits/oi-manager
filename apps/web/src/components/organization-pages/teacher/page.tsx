@@ -72,7 +72,7 @@ export default function TeacherPage() {
           <section className={styles.section}>
             <div className={styles.sectionHeader}><h2 className={styles.sectionTitle}>待处理事项</h2><span className={styles.sectionHint}>共 {data.assignmentCount + data.trainingCount + data.contestCount} 项{data.taskHasMore ? '（仅展示最近事项）' : ''}</span></div>
             <div className={styles.taskInbox}>
-              {data.tasks.map(item => <Link className={styles.taskItem} href={item.href} key={item.id}>
+              {data.tasks.map(item => <Link prefetch={false} className={styles.taskItem} href={item.href} key={item.id}>
                 <span className={styles.taskUrgency} data-level={taskLevel(item)}>{taskIcon(item.kind)}{item.actionLabel}</span>
                 <span><strong>{item.title}</strong><small><CalendarClock size={13} /> {item.detail}</small></span>
                 <ArrowRight size={16} />
@@ -87,19 +87,19 @@ export default function TeacherPage() {
           </div>
           <div className={styles.dashboardGrid}>
             <section className={styles.section}>
-              <div className={styles.sectionHeader}><h2 className={styles.sectionTitle}>我的团队</h2>{data.teamHasMore && <span className={styles.sectionHint}>仅展示最近团队</span>}<Link className={styles.sectionLink} href={prefix + '/teams'}>团队列表<ArrowRight size={14} /></Link></div>
-              <div className={styles.list}>{data.teams.map(team => <Link className={styles.listItem} key={team.id} href={prefix + '/teams/' + team.id}><span className={styles.listMain}><span className={styles.listTitle}>{team.name}</span><span className={styles.listMeta}><span>{team.memberCount} 名成员</span><span>{team.description || '暂无团队说明'}</span></span></span><ArrowRight size={16} /></Link>)}</div>
+              <div className={styles.sectionHeader}><h2 className={styles.sectionTitle}>我的团队</h2>{data.teamHasMore && <span className={styles.sectionHint}>仅展示最近团队</span>}<Link prefetch={false} className={styles.sectionLink} href={prefix + '/teams'}>团队列表<ArrowRight size={14} /></Link></div>
+              <div className={styles.list}>{data.teams.map(team => <Link prefetch={false} className={styles.listItem} key={team.id} href={prefix + '/teams/' + team.id}><span className={styles.listMain}><span className={styles.listTitle}>{team.name}</span><span className={styles.listMeta}><span>{team.memberCount} 名成员</span><span>{team.description || '暂无团队说明'}</span></span></span><ArrowRight size={16} /></Link>)}</div>
               {!data.teams.length && <p className={styles.inboxEmpty}>还没有负责的团队</p>}
             </section>
             <section className={styles.section}>
               <div className={styles.sectionHeader}><h2 className={styles.sectionTitle}>开始处理</h2></div>
               <div className={styles.actionList}>
-                <Link className={styles.actionLink} href={prefix + '/management?tab=students'}><span className={styles.actionIcon}><Users size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>学员</span></span><ArrowRight size={16} /></Link>
-                <Link className={styles.actionLink} href={prefix + '/homeworks'}><span className={styles.actionIcon}><ClipboardList size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>课后独立完成</span><span className={styles.actionHint}>布置作业，查看完成情况并安排订正</span></span><ArrowRight size={16} /></Link>
-                <Link className={styles.actionLink} href={prefix + '/training-sessions'}><span className={styles.actionIcon}><GraduationCap size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>课堂分阶段训练</span><span className={styles.actionHint}>按阶段、分组和现场推进组织课堂训练</span></span><ArrowRight size={16} /></Link>
-                <Link className={styles.actionLink} href={prefix + '/contests'}><span className={styles.actionIcon}><Trophy size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>定时竞赛</span><span className={styles.actionHint}>安排固定起止时间、榜单和规则</span></span><ArrowRight size={16} /></Link>
-                <Link className={styles.actionLink} href={prefix + '/teams'}><span className={styles.actionIcon}><UsersRound size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>团队</span></span><ArrowRight size={16} /></Link>
-                {principal && <Link className={styles.actionLink} href={prefix + '/management?tab=teachers'}><span className={styles.actionIcon}><GraduationCap size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>{terms.coach}</span></span><ArrowRight size={16} /></Link>}
+                <Link prefetch={false} className={styles.actionLink} href={prefix + '/management?tab=students'}><span className={styles.actionIcon}><Users size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>学员</span></span><ArrowRight size={16} /></Link>
+                <Link prefetch={false} className={styles.actionLink} href={prefix + '/homeworks'}><span className={styles.actionIcon}><ClipboardList size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>课后独立完成</span><span className={styles.actionHint}>布置作业，查看完成情况并安排订正</span></span><ArrowRight size={16} /></Link>
+                <Link prefetch={false} className={styles.actionLink} href={prefix + '/training-sessions'}><span className={styles.actionIcon}><GraduationCap size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>课堂分阶段训练</span><span className={styles.actionHint}>按阶段、分组和现场推进组织课堂训练</span></span><ArrowRight size={16} /></Link>
+                <Link prefetch={false} className={styles.actionLink} href={prefix + '/contests'}><span className={styles.actionIcon}><Trophy size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>定时竞赛</span><span className={styles.actionHint}>安排固定起止时间、榜单和规则</span></span><ArrowRight size={16} /></Link>
+                <Link prefetch={false} className={styles.actionLink} href={prefix + '/teams'}><span className={styles.actionIcon}><UsersRound size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>团队</span></span><ArrowRight size={16} /></Link>
+                {principal && <Link prefetch={false} className={styles.actionLink} href={prefix + '/management?tab=teachers'}><span className={styles.actionIcon}><GraduationCap size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>{terms.coach}</span></span><ArrowRight size={16} /></Link>}
               </div>
             </section>
           </div>

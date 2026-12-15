@@ -147,7 +147,7 @@ export default function HomeTab({ school, isPrincipal, onAnnouncementUpdate, onE
 
           {canViewWallet && organizationId && <section className={styles.section}>
             <div className={styles.sectionTitle}><h2>{terms.organization}资产</h2></div>
-            <Link href={walletHref || ('/org/' + organizationId + '/wallet')}>查看资产与消费记录</Link>
+            <Link prefetch={false} href={walletHref || ('/org/' + organizationId + '/wallet')}>查看资产与消费记录</Link>
           </section>}
 
           <section className={styles.section}>

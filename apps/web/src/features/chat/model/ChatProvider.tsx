@@ -19,11 +19,20 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const eventQueue = useRef<ChatEvent[]>([])
   const flushTimer = useRef<number>()
   const unreadTimer = useRef<number>()
+  const lastUnreadAtRef = useRef(0)
+  const inFlightUnreadRef = useRef(false)
 
-  const refreshUnread = useCallback(async () => {
+  const refreshUnread = useCallback(async (force = true) => {
     if (!user?.userId) return setUnread(emptyUnread)
-    try { setUnread(await getChatUnread()) }
+    if (inFlightUnreadRef.current) return
+    if (!force && Date.now() - lastUnreadAtRef.current < 15000) return
+    inFlightUnreadRef.current = true
+    try {
+      setUnread(await getChatUnread())
+      lastUnreadAtRef.current = Date.now()
+    }
     catch { /* keep the last known projection until the stream or fallback poll recovers */ }
+    finally { inFlightUnreadRef.current = false }
   }, [user?.userId])
 
   const subscribe = useCallback((subscriber: Subscriber) => {
@@ -33,9 +42,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!user?.userId) return
-    void refreshUnread()
-    const fallback = window.setInterval(() => void refreshUnread(), 45_000)
-    const onFocus = () => void refreshUnread()
+    void refreshUnread(true)
+    const fallback = window.setInterval(() => void refreshUnread(true), 45_000)
+    const onFocus = () => void refreshUnread(false)
     window.addEventListener('focus', onFocus)
     const disconnect = connectChatEvents(user.userId, event => {
       eventQueue.current.push(event)

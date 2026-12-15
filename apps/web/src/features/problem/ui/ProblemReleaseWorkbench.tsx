@@ -127,7 +127,7 @@ function CheckListRow({
             {item.action.label}
           </Button>
         ) : item.action && actionHref ? (
-          <Link className={styles.rowActionLink} href={actionHref}>
+          <Link prefetch={false} className={styles.rowActionLink} href={actionHref}>
             <span>{item.action.label}</span>
             <ChevronRight size={14} aria-hidden="true" />
           </Link>
@@ -584,7 +584,7 @@ export function ProblemReleaseWorkbench({
                 <div className={styles.publishMeta}>
                   {publishNotice && <span>{publishNotice}</span>}
                   {isPlatform && layers.platformPublish.admissionId && (
-                    <Link className={styles.rowActionLink} href={`/platform-admin/platform-admissions?admission=${encodeURIComponent(layers.platformPublish.admissionId)}`}>
+                    <Link prefetch={false} className={styles.rowActionLink} href={`/platform-admin/platform-admissions?admission=${encodeURIComponent(layers.platformPublish.admissionId)}`}>
                       <span>查看收录申请</span>
                       <ChevronRight size={14} aria-hidden="true" />
                     </Link>
@@ -707,7 +707,7 @@ export function ProblemReleaseWorkbench({
               <h3>来源追溯</h3>
               <p>该平台题目通过平台题库收录审核独立复制生成。</p>
             </div>
-            <Link className={styles.rowActionLink} href={`/platform-admin/platform-admissions?admission=${encodeURIComponent(data.provenance.admissionId)}`}>
+            <Link prefetch={false} className={styles.rowActionLink} href={`/platform-admin/platform-admissions?admission=${encodeURIComponent(data.provenance.admissionId)}`}>
               <span>查看收录申请</span>
               <ChevronRight size={14} aria-hidden="true" />
             </Link>

@@ -1,28 +1,36 @@
 'use client'
 
 import { useEffect } from 'react'
+import dynamic from 'next/dynamic'
 import { useParams, useRouter } from 'next/navigation'
-import TeacherHome from '@/components/organization-pages/teacher/page'
-import StudentHome from '@/components/organization-pages/student/page'
-import OrganizationCampusPage from '@/components/campus/OrganizationCampusPage'
-import TeamPage from '@/components/organization-pages/teacher/teams/page'
-import StudentTeamPage from '@/components/organization-pages/student/team/page'
-import TeacherHomeworkPage from '@/components/organization-pages/teacher/homeworks/page'
-import StudentHomeworkPage from '@/components/organization-pages/student/homeworks/page'
-import TeacherContestsPage from '@/components/organization-pages/teacher/contests/page'
-import StudentContestsPage from '@/components/organization-pages/student/contests/page'
-import TeacherProblemsPage from '@/components/organization-pages/teacher/problems/page'
-import TeacherProblemListsPage from '@/components/organization-pages/teacher/problem-lists/page'
-import StudentProblemListsPage from '@/components/organization-pages/student/problem-lists/page'
-import TeacherRankingsPage from '@/components/organization-pages/teacher/rankings/page'
-import CampusManagementPage from '@/components/organization-pages/teacher/management/page'
-import StudentRankingsPage from '@/components/organization-pages/student/rating/page'
-import { TrainingSessionListPage } from '@/features/training-session/TrainingSessionListPage'
-import { SubmissionList } from '@/features/submission'
 import { useAuth } from '@/features/auth'
-import { BlogDiscovery } from '@/features/blog'
 import { ContextualRecovery } from '@/components/navigation/ContextualRecovery'
+import { RouteLoadingFallback } from '@/components/ui/RouteLoadingFallback'
 import { getOrganizationTerms } from '@/lib/organizationTerms'
+
+const loading = () => <RouteLoadingFallback />
+
+const TeacherHome = dynamic(() => import('@/components/organization-pages/teacher/page'), { loading })
+const StudentHome = dynamic(() => import('@/components/organization-pages/student/page'), { loading })
+const OrganizationCampusPage = dynamic(() => import('@/components/campus/OrganizationCampusPage'), { loading })
+const TeamPage = dynamic(() => import('@/components/organization-pages/teacher/teams/page'), { loading })
+const StudentTeamPage = dynamic(() => import('@/components/organization-pages/student/team/page'), { loading })
+const TeacherHomeworkPage = dynamic(() => import('@/components/organization-pages/teacher/homeworks/page'), { loading })
+const StudentHomeworkPage = dynamic(() => import('@/components/organization-pages/student/homeworks/page'), { loading })
+const TeacherContestsPage = dynamic(() => import('@/components/organization-pages/teacher/contests/page'), { loading })
+const StudentContestsPage = dynamic(() => import('@/components/organization-pages/student/contests/page'), { loading })
+const TeacherProblemsPage = dynamic(() => import('@/components/organization-pages/teacher/problems/page'), { loading })
+const TeacherProblemListsPage = dynamic(() => import('@/components/organization-pages/teacher/problem-lists/page'), { loading })
+const StudentProblemListsPage = dynamic(() => import('@/components/organization-pages/student/problem-lists/page'), { loading })
+const TeacherRankingsPage = dynamic(() => import('@/components/organization-pages/teacher/rankings/page'), { loading })
+const CampusManagementPage = dynamic(() => import('@/components/organization-pages/teacher/management/page'), { loading })
+const StudentRankingsPage = dynamic(() => import('@/components/organization-pages/student/rating/page'), { loading })
+const TrainingSessionListPage = dynamic(
+  () => import('@/features/training-session/TrainingSessionListPage').then(mod => mod.TrainingSessionListPage),
+  { loading },
+)
+const SubmissionList = dynamic(() => import('@/features/submission').then(mod => mod.SubmissionList), { loading })
+const BlogDiscovery = dynamic(() => import('@/features/blog').then(mod => mod.BlogDiscovery), { loading })
 
 const studentModules = new Set(['overview', 'campus', 'teams', 'homeworks', 'contests', 'training-sessions', 'problem-lists', 'rankings', 'submissions', 'knowledge'])
 const knownModules = new Set([...studentModules, 'management', 'problems'])

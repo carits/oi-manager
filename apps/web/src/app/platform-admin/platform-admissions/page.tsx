@@ -194,7 +194,7 @@ export default function PlatformAdmissionsPage() {
           {pendingCount > 0 && <StatusBadge variant="info">待审核 {pendingCount}</StatusBadge>}
           <span className={styles.countPill}>共 {total} 条</span>
         </div>
-        {deepLink && <Link className={styles.linkAction} href="/platform-admin/platform-admissions">查看全部申请</Link>}
+        {deepLink && <Link prefetch={false} className={styles.linkAction} href="/platform-admin/platform-admissions">查看全部申请</Link>}
       </header>
 
       {!deepLink && (
@@ -269,12 +269,12 @@ export default function PlatformAdmissionsPage() {
                     查看详情
                   </Button>
                   {item.status === 'APPROVED' && item.approvedProblemId && (
-                    <Link className={styles.linkAction} href={`/platform-admin/problems/${item.approvedProblemId}/manage?section=publish`}>
+                    <Link prefetch={false} className={styles.linkAction} href={`/platform-admin/problems/${item.approvedProblemId}/manage?section=publish`}>
                       查看平台题目{item.approvedProblem ? `（${item.approvedProblem.problemId} · ${item.approvedProblem.visibility === 'public' ? '公开题库' : '仅授权使用'}）` : ''}
                     </Link>
                   )}
                   {item.status === 'QUALIFYING' && item.candidate?.problemId && (
-                    <Link className={styles.linkAction} href={`/platform-admin/problems/${item.candidate.problemId}/manage?section=publish`}>
+                    <Link prefetch={false} className={styles.linkAction} href={`/platform-admin/problems/${item.candidate.problemId}/manage?section=publish`}>
                       查看平台候选题
                     </Link>
                   )}
@@ -474,7 +474,7 @@ export default function PlatformAdmissionsPage() {
 
                 <div className={styles.detailFooter}>
                   {detail.status === 'APPROVED' && detail.approvedProblemId && (
-                    <Link className={styles.linkAction} href={`/platform-admin/problems/${detail.approvedProblemId}/manage?section=publish`}>
+                    <Link prefetch={false} className={styles.linkAction} href={`/platform-admin/problems/${detail.approvedProblemId}/manage?section=publish`}>
                       前往管理已收录平台题目
                     </Link>
                   )}

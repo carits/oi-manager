@@ -59,10 +59,10 @@ export function ProblemTagsAdminPage() {
   const current = taxonomies.data?.find(item => item.id === taxonomyId) || taxonomies.data?.find(item => item.status === 'ACTIVE') || taxonomies.data?.[0]
   const writable = Boolean(current && current.status !== 'ARCHIVED')
   const tagQuery = { taxonomyId: current?.id || 0, page, pageSize: 20, q, ...(dimension ? { dimension } : {}), ...(status ? { status } : {}) }
-  const tags = useFeatureResource('tag-admin-tags:' + JSON.stringify(tagQuery), sessionKey, () => api.tags(tagQuery), { enabled: allowed && Boolean(current) && tab === 'dictionary', keepPreviousData: false })
-  const queue = useFeatureResource(`tag-admin-queue:${queuePage}`, sessionKey, () => api.reviewQueue(queuePage), { enabled: allowed, keepPreviousData: false })
+  const tags = useFeatureResource('tag-admin-tags:' + JSON.stringify(tagQuery), sessionKey, () => api.tags(tagQuery), { enabled: allowed && Boolean(current) && tab === 'dictionary', keepPreviousData: true })
+  const queue = useFeatureResource(`tag-admin-queue:${queuePage}`, sessionKey, () => api.reviewQueue(queuePage), { enabled: allowed, keepPreviousData: true })
   const historyQuery = { taxonomyId: current?.id || 0, page: historyPage, pageSize: 20, ...(historyTag ? { tagId: historyTag.id } : {}) }
-  const history = useFeatureResource('tag-admin-history:' + JSON.stringify(historyQuery), sessionKey, () => api.history(historyQuery), { enabled: allowed && Boolean(current) && tab === 'history', keepPreviousData: false })
+  const history = useFeatureResource('tag-admin-history:' + JSON.stringify(historyQuery), sessionKey, () => api.history(historyQuery), { enabled: allowed && Boolean(current) && tab === 'history', keepPreviousData: true })
   const refresh = () => { void taxonomies.retry(); if (tab === 'dictionary') void tags.retry(); if (tab === 'history') void history.retry(); void queue.retry() }
   const saved = () => { setEditor(null); setTaxonomyEditor(null); setLifecycle(null); setGraph(null); refresh() }
   const selectTaxonomy = (value: string) => { updateQuery({ taxonomy: value || null, tagPage: null, tagHistoryPage: null }); setHistoryTag(null) }
@@ -122,7 +122,7 @@ export function ProblemTagsAdminPage() {
         { key: 'tag', label: '候选标签', className: styles.tableCell, render: item => item.Tag?.name || '待确认标签' },
         { key: 'dimension', label: '维度', render: item => dimensionLabel(item.Tag?.dimension || '') },
         { key: 'createdAt', label: '提交时间', render: item => new Date(item.createdAt).toLocaleString('zh-CN') },
-      ]} actions={item => <Link href={reviewHref(item.problemId, user?.accountRole)}>进入标签审核</Link>} />
+      ]} actions={item => <Link prefetch={false} href={reviewHref(item.problemId, user?.accountRole)}>进入标签审核</Link>} />
       {queue.data && pageControl(queuePage, queue.data.total, setQueuePage)}
     </>}
     {tab === 'history' && current && <>

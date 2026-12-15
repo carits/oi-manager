@@ -34,7 +34,7 @@ export function PageHeader({
               <React.Fragment key={`${item.label}-${index}`}>
                 {index > 0 && <ChevronRight size={14} aria-hidden="true" />}
                 {item.href ? (
-                  <Link className={styles.breadcrumbLink} href={item.href}>
+                  <Link prefetch={false} className={styles.breadcrumbLink} href={item.href}>
                     {item.label}
                   </Link>
                 ) : (

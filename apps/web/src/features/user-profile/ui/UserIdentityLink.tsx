@@ -81,7 +81,7 @@ export function UserIdentityLink({
   if (!href) return content
 
   return (
-    <Link href={href} onClick={(event) => event.stopPropagation()} className={`${unifiedStyles.u3} ${className || ''}`.trim()}>
+    <Link prefetch={false} href={href} onClick={(event) => event.stopPropagation()} className={`${unifiedStyles.u3} ${className || ''}`.trim()}>
       {content}
     </Link>
   )

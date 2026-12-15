@@ -139,14 +139,14 @@ export function ProblemTransferCenter() {
             actions={(task) => (
               <ToolbarGroup>
                 {task.platformAdmissionId && pathname.startsWith('/platform-admin') && (
-                  <Link
+                  <Link prefetch={false}
                     href={'/platform-admin/platform-admissions?admission=' + encodeURIComponent(task.platformAdmissionId)}
                   >
                     查看收录申请
                   </Link>
                 )}
                 {targetHref(task, pathname) && (
-                  <Link href={targetHref(task, pathname)!}>
+                  <Link prefetch={false} href={targetHref(task, pathname)!}>
                     {task.status === 'WAITING_TARGET_ACTION' ? '完善目标题' : '查看目标题'}
                   </Link>
                 )}

@@ -269,7 +269,7 @@ function BatchDetails({ id, onClose }: { id: string; onClose: () => void }) {
 function BatchSetup({ onClose, onCreated }: { onClose: () => void; onCreated: (id: string) => void }) {
   const { sessionKey, user } = useAuth()
   const key = 'problem-batch-request:' + sessionKey
-  const dir = useResource<LibraryDirectory>('/api/problem-libraries', { sessionKey, keepPreviousData: false })
+  const dir = useResource<LibraryDirectory>('/api/problem-libraries', { sessionKey, keepPreviousData: true, dedupingInterval: 60000 })
   const [source, setSource] = useState<LibraryScope | null>(null)
   const library = dir.data?.items.find((i) => i.scope === source) ?? dir.data?.items[0]
   const [target, setTarget] = useState<LibraryScope>('personal')

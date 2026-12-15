@@ -18,7 +18,7 @@ export function TagPicker({ taxonomyId, dimension, value, onChange, label, exclu
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const list = useFeatureResource(`admin-tag-picker:${taxonomyId}:${dimension}:${activeOnly}:${search}:${page}`, sessionKey,
-    () => api.tags({ taxonomyId, dimension, q: search, page, pageSize: 20, ...(activeOnly ? { status: 'ACTIVE' as const } : {}) }), { keepPreviousData: false })
+    () => api.tags({ taxonomyId, dimension, q: search, page, pageSize: 20, ...(activeOnly ? { status: 'ACTIVE' as const } : {}) }), { keepPreviousData: true })
   const selected = useFeatureResource(`admin-tag-picker-selected:${value}`, sessionKey, () => api.tag(value!), { enabled: Boolean(value), keepPreviousData: false })
   const options = list.data?.items.filter(item => item.id !== excludeId && (activeOnly ? item.status === 'ACTIVE' : ['DRAFT', 'ACTIVE'].includes(item.status))) || []
   return <div className={styles.picker}>

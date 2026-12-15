@@ -549,7 +549,7 @@ export function ProblemTestGraphPanel({ problemId, onDirtyChange }: { problemId:
 
   if (loading) return <div className={styles.loading}>正在加载数据与分组工作台…</div>
   if (!graph) return <div className={styles.error}>测试数据加载失败，当前修改仍保留。<Button variant="outline" onClick={() => void load()}>重新加载</Button></div>
-  if (graph.initialSetup) return <section className={styles.migrationCard}><h3>首次评测配置尚未应用</h3><p>请先在评测配置中选择 OI 赛制并保存，再安排子任务与测试点。</p><Link href={configurationHref}>前往评测配置</Link><Button variant="outline" onClick={() => void load()}>读取已应用的配置</Button></section>
+  if (graph.initialSetup) return <section className={styles.migrationCard}><h3>首次评测配置尚未应用</h3><p>请先在评测配置中选择 OI 赛制并保存，再安排子任务与测试点。</p><Link prefetch={false} href={configurationHref}>前往评测配置</Link><Button variant="outline" onClick={() => void load()}>读取已应用的配置</Button></section>
   if (!graph.migrated) return <section className={styles.migrationCard}><div><h3>测试数据分组尚未初始化</h3><p>请联系平台管理员完成历史数据迁移。</p></div>{graph.migrationIssues?.length ? <p>检测到 {graph.migrationIssues.length} 项需要处理的数据问题，请联系平台运维。</p> : null}</section>
 
   return <section className={styles.root}>

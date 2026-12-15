@@ -54,7 +54,9 @@ export function TrainingSessionListPage({ organizationId, teamId }: { organizati
   const busyRef = useRef(false)
   const canViewTrainingManagement = Boolean(organizationId && (user?.organizationRole === 'teacher' || user?.organizationRole === 'school_principal' || user?.organizationRole === 'organization_admin'))
   const teamsResource = useFeatureResource<Team[]>(`training:managed-teams:${organizationId || 'personal'}`, sessionKey, () => listAllManagedTrainingTeams(organizationId), {
-    enabled: !teamId && (!organizationId || canViewTrainingManagement), keepPreviousData: false,
+    enabled: !teamId && (!organizationId || canViewTrainingManagement),
+    keepPreviousData: true,
+    dedupingInterval: 60000,
   })
   const teams = teamsResource.data || []
   const canCreateTraining = canViewTrainingManagement || Boolean(!organizationId && (teamId || teams.length))

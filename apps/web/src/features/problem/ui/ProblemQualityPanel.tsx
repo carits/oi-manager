@@ -177,7 +177,7 @@ export function ProblemQualityPanel({ problemId, active = true }: { problemId: s
   const workspace = pathname.split('/problems/')[0]
   const issueAction = (code: string) => {
     const target = qualityIssueTarget(code)
-    if (target) return <Link href={problemManagementHref(workspace, problemId, target)}>前往处理</Link>
+    if (target) return <Link prefetch={false} href={problemManagementHref(workspace, problemId, target)}>前往处理</Link>
     if (code === 'SOLUTION_PROFILE_EMPTY') return <Button variant="outline" size="sm" onClick={() => setProfileOpen(true)}>添加参考解法</Button>
     return null
   }

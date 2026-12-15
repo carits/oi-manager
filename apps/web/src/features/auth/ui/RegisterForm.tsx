@@ -86,10 +86,10 @@ export function RegisterForm({ organizationEntry }: { organizationEntry?: Organi
         <Button disabled={!acknowledged} onClick={() => window.location.assign(next)}>继续</Button>
       </> : isAuthenticated ? <>
         <p>你已经登录平台账号，无需重新注册。请使用现有账号处理组织邀请码。</p>
-        <Link href={loginHref}>返回{organizationLabel}入口</Link>
+        <Link prefetch={false} href={loginHref}>返回{organizationLabel}入口</Link>
       </> : closed ? <>
         <p>该{organizationLabel}目前不开放新成员加入。</p>
-        <Link href={loginHref}>返回组织登录</Link>
+        <Link prefetch={false} href={loginHref}>返回组织登录</Link>
       </> : <>
         {organizationEntry && <p className={styles.muted}>已有平台账号可直接登录，无需重复注册。</p>}
         <form className={styles.form} onSubmit={event => void submit(event)}>
@@ -106,7 +106,7 @@ export function RegisterForm({ organizationEntry }: { organizationEntry?: Organi
           {error && <p className={styles.error} role="alert">{error}</p>}
           <Button type="submit" fullWidth loading={saving}>注册</Button>
         </form>
-        <p className={styles.muted}>已有账号？<Link href={loginHref}>直接登录</Link></p>
+        <p className={styles.muted}>已有账号？<Link prefetch={false} href={loginHref}>直接登录</Link></p>
       </>}
     </div>
   </section></main>

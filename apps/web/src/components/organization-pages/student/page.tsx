@@ -71,7 +71,7 @@ export default function StudentPage() {
 
       <section className={styles.section}>
         <div className={styles.sectionHeader}><h2 className={styles.sectionTitle}>现在最需要完成</h2></div>
-        {displayedTasks[0] ? <><Link className={styles.taskItem} href={displayedTasks[0].href}><span className={styles.taskUrgency} data-level="urgent">{displayedTasks[0].type === 'assignment' ? <ClipboardList size={16} /> : displayedTasks[0].type === 'contest' ? <Trophy size={16} /> : <ListChecks size={16} />}优先任务</span><span><strong>{displayedTasks[0].title}</strong><small>{displayedTasks[0].detail}</small></span><ArrowRight size={16} /></Link>{learningIncomplete && <p className={styles.inboxEmpty} role="status">{learningFeed.hasError ? '部分任务来源暂时无法加载，当前优先任务可能不完整。' : '其他任务仍在加载，优先级可能继续更新。'}</p>}</> : learningPending ? <SkeletonRegion rows={2} label="正在汇总学习任务" /> : learningAllFailed ? <LoadError compact message="学习任务暂时无法加载，尚不能判断是否存在待办" onRetry={retryLearningFeed} /> : learningIncomplete ? (learningFeed.hasError ? <LoadError compact message="部分学习任务暂时无法加载，尚不能确认没有待办" onRetry={retryLearningFeed} /> : <SkeletonRegion rows={2} label="正在汇总学习任务" />) : <p className={styles.inboxEmpty}>当前没有待完成的作业、训练或比赛，可以继续题单或自主练习。</p>}
+        {displayedTasks[0] ? <><Link prefetch={false} className={styles.taskItem} href={displayedTasks[0].href}><span className={styles.taskUrgency} data-level="urgent">{displayedTasks[0].type === 'assignment' ? <ClipboardList size={16} /> : displayedTasks[0].type === 'contest' ? <Trophy size={16} /> : <ListChecks size={16} />}优先任务</span><span><strong>{displayedTasks[0].title}</strong><small>{displayedTasks[0].detail}</small></span><ArrowRight size={16} /></Link>{learningIncomplete && <p className={styles.inboxEmpty} role="status">{learningFeed.hasError ? '部分任务来源暂时无法加载，当前优先任务可能不完整。' : '其他任务仍在加载，优先级可能继续更新。'}</p>}</> : learningPending ? <SkeletonRegion rows={2} label="正在汇总学习任务" /> : learningAllFailed ? <LoadError compact message="学习任务暂时无法加载，尚不能判断是否存在待办" onRetry={retryLearningFeed} /> : learningIncomplete ? (learningFeed.hasError ? <LoadError compact message="部分学习任务暂时无法加载，尚不能确认没有待办" onRetry={retryLearningFeed} /> : <SkeletonRegion rows={2} label="正在汇总学习任务" />) : <p className={styles.inboxEmpty}>当前没有待完成的作业、训练或比赛，可以继续题单或自主练习。</p>}
       </section>
 
       <div className={styles.metricGrid}>
@@ -82,7 +82,7 @@ export default function StudentPage() {
 
       <div className={styles.dashboardGrid}>
         <section className={styles.section}>
-          <div className={styles.sectionHeader}><h2 className={styles.sectionTitle}>近期学习安排</h2><span className={styles.sectionHint}><Link href={pathPrefix + '/homeworks'}>作业</Link> · <Link href={pathPrefix + '/training-sessions'}>训练</Link> · <Link href={pathPrefix + '/contests'}>比赛</Link></span></div>
+          <div className={styles.sectionHeader}><h2 className={styles.sectionTitle}>近期学习安排</h2><span className={styles.sectionHint}><Link prefetch={false} href={pathPrefix + '/homeworks'}>作业</Link> · <Link prefetch={false} href={pathPrefix + '/training-sessions'}>训练</Link> · <Link prefetch={false} href={pathPrefix + '/contests'}>比赛</Link></span></div>
           {learningPending ? <SkeletonRegion rows={4} /> : learningAllFailed ? <LoadError message="学习安排暂时无法加载" onRetry={retryLearningFeed} /> : <>
             {learningIncomplete && (learningFeed.hasError
               ? <LoadError compact message="部分学习任务暂时无法加载，以下内容可能不完整" onRetry={retryLearningFeed} />
@@ -92,7 +92,7 @@ export default function StudentPage() {
                 {displayedTasks.map(task => {
                   const label = task.actionLabel
                   const variant = task.status === 'ONGOING' || task.status === 'RUNNING' ? 'success' as const : task.status === 'OVERDUE' ? 'warning' as const : 'info' as const
-                  return <Link className={styles.listItem} key={task.id} href={task.href}><span className={styles.listMain}><span className={styles.listTitle}>{task.title}</span><span className={styles.listMeta}><span>{task.type === 'assignment' ? '作业' : task.type === 'training' ? '训练' : '比赛'}</span><span>{task.detail}</span></span></span><span className={styles.listEnd}><StatusBadge variant={variant}>{label}</StatusBadge><ArrowRight size={16} aria-hidden="true" /></span></Link>
+                  return <Link prefetch={false} className={styles.listItem} key={task.id} href={task.href}><span className={styles.listMain}><span className={styles.listTitle}>{task.title}</span><span className={styles.listMeta}><span>{task.type === 'assignment' ? '作业' : task.type === 'training' ? '训练' : '比赛'}</span><span>{task.detail}</span></span></span><span className={styles.listEnd}><StatusBadge variant={variant}>{label}</StatusBadge><ArrowRight size={16} aria-hidden="true" /></span></Link>
                 })}
               </div>
             ) : learningFeed.status === 'ready' ? <div className={styles.inlineEmpty}>当前没有待处理任务</div> : null}
@@ -101,16 +101,16 @@ export default function StudentPage() {
 
         {upcomingAssignmentTasks.length > 0 && <section className={styles.section}>
           <div className={styles.sectionHeader}><h2 className={styles.sectionTitle}>即将开始</h2><span className={styles.sectionHint}>不计入当前待完成任务</span></div>
-          <div className={styles.list}>{upcomingAssignmentTasks.slice(0, 5).map(task => <Link className={styles.listItem} key={task.id} href={task.href}><span className={styles.listMain}><span className={styles.listTitle}>{task.title}</span><span className={styles.listMeta}>{task.detail}</span></span><span className={styles.listEnd}><StatusBadge variant="info">即将开始</StatusBadge><ArrowRight size={16} aria-hidden="true" /></span></Link>)}</div>
+          <div className={styles.list}>{upcomingAssignmentTasks.slice(0, 5).map(task => <Link prefetch={false} className={styles.listItem} key={task.id} href={task.href}><span className={styles.listMain}><span className={styles.listTitle}>{task.title}</span><span className={styles.listMeta}>{task.detail}</span></span><span className={styles.listEnd}><StatusBadge variant="info">即将开始</StatusBadge><ArrowRight size={16} aria-hidden="true" /></span></Link>)}</div>
         </section>}
 
         <section className={styles.section}>
           <div className={styles.sectionHeader}><h2 className={styles.sectionTitle}>常用入口</h2></div>
           <div className={styles.actionList}>
-            <Link className={styles.actionLink} href={pathPrefix + '/teams'}><span className={styles.actionIcon}><UsersRound size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>我的团队</span></span><ArrowRight size={16} /></Link>
-            <Link className={styles.actionLink} href={pathPrefix + '/problem-lists'}><span className={styles.actionIcon}><ListChecks size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>题单</span></span><ArrowRight size={16} /></Link>
-            <Link className={styles.actionLink} href={pathPrefix + '/submissions'}><span className={styles.actionIcon}><BookOpenCheck size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>评测记录</span></span><ArrowRight size={16} /></Link>
-            {!personalMode && <Link className={styles.actionLink} href={pathPrefix + '/homeworks'}><span className={styles.actionIcon}><ClipboardList size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>全部作业</span></span><ArrowRight size={16} /></Link>}
+            <Link prefetch={false} className={styles.actionLink} href={pathPrefix + '/teams'}><span className={styles.actionIcon}><UsersRound size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>我的团队</span></span><ArrowRight size={16} /></Link>
+            <Link prefetch={false} className={styles.actionLink} href={pathPrefix + '/problem-lists'}><span className={styles.actionIcon}><ListChecks size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>题单</span></span><ArrowRight size={16} /></Link>
+            <Link prefetch={false} className={styles.actionLink} href={pathPrefix + '/submissions'}><span className={styles.actionIcon}><BookOpenCheck size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>评测记录</span></span><ArrowRight size={16} /></Link>
+            {!personalMode && <Link prefetch={false} className={styles.actionLink} href={pathPrefix + '/homeworks'}><span className={styles.actionIcon}><ClipboardList size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>全部作业</span></span><ArrowRight size={16} /></Link>}
           </div>
         </section>
       </div>

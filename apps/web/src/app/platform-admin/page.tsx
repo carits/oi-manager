@@ -30,16 +30,16 @@ export default function PlatformAdminPage() {
         <section className={styles.section}>
           <div className={styles.sectionHeader}><h2 className={styles.sectionTitle}>主要工作</h2></div>
           <div className={styles.actionList}>
-            <Link className={styles.actionLink} href="/platform-admin/users"><span className={styles.actionIcon}><Users size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>账号管理</span></span><ArrowRight size={16} /></Link>
-            <Link className={styles.actionLink} href="/platform-admin/problems"><span className={styles.actionIcon}><Library size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>题库管理</span></span><ArrowRight size={16} /></Link>
-            <Link className={styles.actionLink} href="/platform-admin/data-market"><span className={styles.actionIcon}><Database size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>数据商品</span></span><ArrowRight size={16} /></Link>
-            <Link className={styles.actionLink} href="/platform-admin/submissions"><span className={styles.actionIcon}><BookOpenCheck size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>评测记录</span></span><ArrowRight size={16} /></Link>
+            <Link prefetch={false} className={styles.actionLink} href="/platform-admin/users"><span className={styles.actionIcon}><Users size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>账号管理</span></span><ArrowRight size={16} /></Link>
+            <Link prefetch={false} className={styles.actionLink} href="/platform-admin/problems"><span className={styles.actionIcon}><Library size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>题库管理</span></span><ArrowRight size={16} /></Link>
+            <Link prefetch={false} className={styles.actionLink} href="/platform-admin/data-market"><span className={styles.actionIcon}><Database size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>数据商品</span></span><ArrowRight size={16} /></Link>
+            <Link prefetch={false} className={styles.actionLink} href="/platform-admin/submissions"><span className={styles.actionIcon}><BookOpenCheck size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>评测记录</span></span><ArrowRight size={16} /></Link>
           </div>
         </section>
         <section className={styles.section}>
           <div className={styles.sectionHeader}><h2 className={styles.sectionTitle}>外部 OJ</h2></div>
           <div className={styles.actionList}>
-            <Link className={styles.actionLink} href="/platform-admin/oj-accounts"><span className={styles.actionIcon}><ServerCog size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>提交账号</span></span><ArrowRight size={16} /></Link>
+            <Link prefetch={false} className={styles.actionLink} href="/platform-admin/oj-accounts"><span className={styles.actionIcon}><ServerCog size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>提交账号</span></span><ArrowRight size={16} /></Link>
           </div>
         </section>
       </div>

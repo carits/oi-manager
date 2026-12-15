@@ -19,7 +19,7 @@ export function ProblemReferenceLink({
   const pathname = usePathname()
   return <span className={styles.problemLink}>
     {showIdentity && <span className={styles.problemIdentity}>{getOjPlatformLabel(problem.platform)} · {problem.problemId}</span>}
-    <Link
+    <Link prefetch={false}
       className={styles.problemTitle}
       href={problemReferenceHref(pathname, problem.id)}
       target={openInNewTab ? '_blank' : undefined}

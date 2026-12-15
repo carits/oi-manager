@@ -173,7 +173,7 @@ function ScopedContributionTasks({
                     {!problemId && (
                       <TableCell>
                         {item.problem ? (
-                          <Link href={`/personal/problems/${encodeURIComponent(item.problem.id)}`}>
+                          <Link prefetch={false} href={`/personal/problems/${encodeURIComponent(item.problem.id)}`}>
                             {item.problem.title}
                           </Link>
                         ) : (

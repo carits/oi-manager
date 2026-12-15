@@ -187,9 +187,9 @@ export function AppShell({ children, initialSidebarExpanded = true }: AppShellPr
       const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : (index + (event.key === 'ArrowUp' ? -1 : 1) + items.length) % items.length
       items[next]?.focus()
     }}>
-      <Link className={styles.menuItem} href={accountPaths.profile} role="menuitem" onClick={() => setShowUserMenu(false)}><UserRound size={17} aria-hidden="true" />个人信息</Link>
-      <Link className={styles.menuItem} href={accountPaths.security} role="menuitem" onClick={() => setShowUserMenu(false)}><ShieldCheck size={17} aria-hidden="true" />账号安全</Link>
-      <Link className={styles.menuItem} href={accountPaths.binding} role="menuitem" onClick={() => setShowUserMenu(false)}><Link2 size={17} aria-hidden="true" />平台绑定</Link>
+      <Link prefetch={false} className={styles.menuItem} href={accountPaths.profile} role="menuitem" onClick={() => setShowUserMenu(false)}><UserRound size={17} aria-hidden="true" />个人信息</Link>
+      <Link prefetch={false} className={styles.menuItem} href={accountPaths.security} role="menuitem" onClick={() => setShowUserMenu(false)}><ShieldCheck size={17} aria-hidden="true" />账号安全</Link>
+      <Link prefetch={false} className={styles.menuItem} href={accountPaths.binding} role="menuitem" onClick={() => setShowUserMenu(false)}><Link2 size={17} aria-hidden="true" />平台绑定</Link>
       <div className={styles.menuDivider} />
       <Button variant="ghost" className={`${styles.menuItem} ${styles.logoutItem}`} type="button" role="menuitem" onClick={() => requestAction(logout)}><LogOut size={17} aria-hidden="true" />退出登录</Button>
     </div>}
@@ -202,7 +202,7 @@ export function AppShell({ children, initialSidebarExpanded = true }: AppShellPr
       <div className={styles.headerInner}>
         <div className={styles.headerStart}>
           <Button id="app-navigation-toggle" variant="ghost" type="button" className={styles.navigationToggle} onClick={() => setNavigationOpen(!(window.matchMedia('(min-width: 1100px)').matches ? desktopSidebarExpanded : drawerOpen))} aria-controls="app-sidebar" aria-expanded={isPersistentSidebar === null ? undefined : navigationOpen} aria-label={navigationToggleLabel} title={navigationToggleLabel}><Menu size={21} aria-hidden="true" /></Button>
-          <Link data-brand-scope={organizationContext ? 'organization' : 'platform'} className={organizationContext ? `${styles.brandLink} ${styles.organizationBrandLink}` : styles.brandLink} href={navigationHome(navigationContext)} aria-label={organizationContext ? `返回${brandName}首页` : '返回首页'}>
+          <Link prefetch={false} data-brand-scope={organizationContext ? 'organization' : 'platform'} className={organizationContext ? `${styles.brandLink} ${styles.organizationBrandLink}` : styles.brandLink} href={navigationHome(navigationContext)} aria-label={organizationContext ? `返回${brandName}首页` : '返回首页'}>
             {organizationContext
               ? showOrganizationLogo
                 ? <img className={styles.organizationLogo} src={brandUrl!} alt={brandName} onError={() => setFailedBrandUrl(brandUrl)} />

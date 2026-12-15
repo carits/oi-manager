@@ -260,7 +260,7 @@ export function PlatformAdmissionDialog({
                           </div>
                         </div>
                         {!item.passed && item.actionHref && (
-                          <Link
+                          <Link prefetch={false}
                             className={styles.actionLink}
                             href={item.actionHref.replace(/^\/problems\//, `${hrefPrefix}/problems/`)}
                             onClick={onClose}

@@ -1,22 +1,27 @@
 'use client'
 
-import { useParams, useRouter } from 'next/navigation'
 import { useEffect } from 'react'
+import dynamic from 'next/dynamic'
+import { useParams, useRouter } from 'next/navigation'
 import { useAuth } from '@/features/auth'
-import { TeamDetailPage } from '@/features/team'
-import { ContestDetailPage } from '@/features/contest/ContestDetailPage'
-import { ProblemDetail } from '@/features/problem/ProblemDetail'
-import { ProblemForm } from '@/features/problem/ProblemForm'
-import { ProblemNote } from '@/features/problem/ProblemNote'
-import { SubmissionDetailPage } from '@/features/submission'
-import { ProblemListDetailPage } from '@/features/problem/ProblemListDetailPage'
-import { NewProblemListPage } from '@/features/problem/NewProblemListPage'
-import { ContestStatementManagementPage } from '@/features/contest/ContestStatementManagementPage'
-import { TrainingSessionWorkspace } from '@/features/training-session/TrainingSessionWorkspace'
-import { AssignmentWorkspace } from '@/features/assignment'
-import { BlogDiscoveryDetail } from '@/features/blog'
 import { ContextualRecovery } from '@/components/navigation/ContextualRecovery'
-import { OrganizationLearnerDetailPage } from '@/features/organization-account'
+import { RouteLoadingFallback } from '@/components/ui/RouteLoadingFallback'
+
+const loading = () => <RouteLoadingFallback />
+
+const TeamDetailPage = dynamic(() => import('@/features/team').then(mod => mod.TeamDetailPage), { loading })
+const ContestDetailPage = dynamic(() => import('@/features/contest/ContestDetailPage').then(mod => mod.ContestDetailPage), { loading })
+const ProblemDetail = dynamic(() => import('@/features/problem/ProblemDetail').then(mod => mod.ProblemDetail), { loading })
+const ProblemForm = dynamic(() => import('@/features/problem/ProblemForm').then(mod => mod.ProblemForm), { loading })
+const ProblemNote = dynamic(() => import('@/features/problem/ProblemNote').then(mod => mod.ProblemNote), { loading })
+const SubmissionDetailPage = dynamic(() => import('@/features/submission').then(mod => mod.SubmissionDetailPage), { loading })
+const ProblemListDetailPage = dynamic(() => import('@/features/problem/ProblemListDetailPage').then(mod => mod.ProblemListDetailPage), { loading })
+const NewProblemListPage = dynamic(() => import('@/features/problem/NewProblemListPage').then(mod => mod.NewProblemListPage), { loading })
+const ContestStatementManagementPage = dynamic(() => import('@/features/contest/ContestStatementManagementPage').then(mod => mod.ContestStatementManagementPage), { loading })
+const TrainingSessionWorkspace = dynamic(() => import('@/features/training-session/TrainingSessionWorkspace').then(mod => mod.TrainingSessionWorkspace), { loading })
+const AssignmentWorkspace = dynamic(() => import('@/features/assignment').then(mod => mod.AssignmentWorkspace), { loading })
+const BlogDiscoveryDetail = dynamic(() => import('@/features/blog').then(mod => mod.BlogDiscoveryDetail), { loading })
+const OrganizationLearnerDetailPage = dynamic(() => import('@/features/organization-account').then(mod => mod.OrganizationLearnerDetailPage), { loading })
 
 export default function OrganizationResourcePage() {
   const { organizationId, module, segments } = useParams<{ organizationId: string; module: string; segments: string[] }>()

@@ -17,7 +17,7 @@ export interface TeamCardProps {
 
 export function TeamCard({ id, name, avatar, description, memberCount, schoolName, ownerName, isPublic, basePath = '/personal/teams' }: TeamCardProps) {
   return (
-    <Link href={`${basePath}/${id}`} className={styles.teamCard}>
+    <Link prefetch={false} href={`${basePath}/${id}`} className={styles.teamCard}>
       <div className={styles.teamCardHeader}>
         <span className={styles.teamAvatar}>{avatar ? <img src={getAssetUrl(avatar)} alt="" /> : name.charAt(0)}</span>
         <span className={styles.teamHeading}><span className={styles.teamName}>{name}</span><span className={styles.teamSchool}>{schoolName || '个人团队'}</span></span>

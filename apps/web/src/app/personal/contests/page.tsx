@@ -65,7 +65,7 @@ export default function PersonalContestsPage() {
           ? <div className={styles.empty}>当前筛选下没有比赛</div>
           : <div className={styles.list} aria-busy={refreshing || undefined}>{visible.map(item => {
               const status = statusMeta[runtimeStatus(item)]
-              return <Link key={item.id} className={styles.item} href={`/personal/contests/${item.id}`}><span className={styles.itemMain}><span className={styles.itemTitle}>{item.title}</span><span className={styles.itemMeta}><span><CalendarClock size={14} />{formatTime(item.startTime)} 至 {formatTime(item.endTime)}</span><span><ListChecks size={14} />{item.problemCount} 题</span></span></span><span className={styles.itemEnd}><StatusBadge variant={status.variant}>{status.label}</StatusBadge><ArrowRight size={17} /></span></Link>
+              return <Link prefetch={false} key={item.id} className={styles.item} href={`/personal/contests/${item.id}`}><span className={styles.itemMain}><span className={styles.itemTitle}>{item.title}</span><span className={styles.itemMeta}><span><CalendarClock size={14} />{formatTime(item.startTime)} 至 {formatTime(item.endTime)}</span><span><ListChecks size={14} />{item.problemCount} 题</span></span></span><span className={styles.itemEnd}><StatusBadge variant={status.variant}>{status.label}</StatusBadge><ArrowRight size={17} /></span></Link>
             })}</div>}
       </AsyncRegion>
     </PageFrame>

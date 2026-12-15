@@ -60,7 +60,7 @@ export function BlogListPage() {
     {!loading && !error && items.length === 0 ? <EmptyState icon={<BookOpenText size={32} />} title="还没有知识文章" action={<Button onClick={() => router.push('/personal/blogs/new')}>新建第一篇</Button>} /> : <div className={styles.blogGrid}>{items.map(item => {
       const title = item.draft?.title || item.currentVersion?.title || '未命名文章'
       const summary = item.draft?.summary || item.currentVersion?.summary
-      return <Link className={styles.blogCard} key={item.id} href={`/personal/blogs/${item.id}`}>
+      return <Link prefetch={false} className={styles.blogCard} key={item.id} href={`/personal/blogs/${item.id}`}>
         <div className={styles.cardTop}><span>{BLOG_TYPE_LABELS[item.type]}</span>{statusBadge(item.status)}</div>
         <h2>{title}</h2>{summary && <p>{summary}</p>}
         {(item.currentVersion?.classification?.series || item.currentVersion?.classification?.tags?.length) && <div className={styles.classificationSummary}>{item.currentVersion.classification.series && <span>系列：{item.currentVersion.classification.series.title}</span>}{item.currentVersion.classification.tags?.map(tag => <StatusBadge key={tag.id} variant="neutral">{tag.name}</StatusBadge>)}</div>}

@@ -83,7 +83,7 @@ export default function ProblemListPage({ canCreate = true, displayMode = 'table
       <AsyncRegion state={resource.state} onRetry={resource.retry} emptyText={activeTab === 'mine' ? '暂无题单' : '暂无共享题单'} skeletonRows={6}>
         {(_, refreshing) => displayMode === 'card' ? (
           <div className={styles.cardGrid} aria-busy={refreshing || undefined}>
-            {lists.map(list => <Link key={list.id} className={styles.listCard} href={detailHref(String(list.id))}><h2 className={styles.listTitle}>{list.title}</h2><p className={styles.listDescription}>{list.description || '暂无题单说明'}</p><div className={styles.listMeta}><span>{list._count?.Entries ?? 0} 题</span><span>{formatDate(list.updatedAt)}</span></div></Link>)}
+            {lists.map(list => <Link prefetch={false} key={list.id} className={styles.listCard} href={detailHref(String(list.id))}><h2 className={styles.listTitle}>{list.title}</h2><p className={styles.listDescription}>{list.description || '暂无题单说明'}</p><div className={styles.listMeta}><span>{list._count?.Entries ?? 0} 题</span><span>{formatDate(list.updatedAt)}</span></div></Link>)}
           </div>
         ) : (
           <Table
@@ -92,7 +92,7 @@ export default function ProblemListPage({ canCreate = true, displayMode = 'table
             rowKey={list => String(list.id)}
             emptyText="暂无题单"
             columns={[
-              { key: 'title', label: '标题', render: list => <Link className={styles.titleLink} href={detailHref(String(list.id))}>{list.title}</Link> },
+              { key: 'title', label: '标题', render: list => <Link prefetch={false} className={styles.titleLink} href={detailHref(String(list.id))}>{list.title}</Link> },
               { key: 'description', label: '描述', render: list => list.description || '—' },
               { key: 'count', label: '题目数', align: 'center', width: '96px', render: list => list._count?.Entries ?? 0 },
               { key: 'updatedAt', label: '更新时间', width: '120px', render: list => formatDate(list.updatedAt) },

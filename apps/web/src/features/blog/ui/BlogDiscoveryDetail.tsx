@@ -24,10 +24,10 @@ export function BlogDiscoveryDetail({ id, workspaceBasePath = '/blog', embedded 
     }
   }, [id])
   useEffect(() => { void load() }, [load])
-  if (error) return <main className={`${styles.detail} ${embedded ? styles.embedded : ''}`}><div className={styles.error} role="alert">{error}<Button size="sm" variant="outline" onClick={() => void load()}>重试</Button></div><Link href={workspaceBasePath}>返回知识广场</Link></main>
+  if (error) return <main className={`${styles.detail} ${embedded ? styles.embedded : ''}`}><div className={styles.error} role="alert">{error}<Button size="sm" variant="outline" onClick={() => void load()}>重试</Button></div><Link prefetch={false} href={workspaceBasePath}>返回知识广场</Link></main>
   if (!post?.currentVersion) return <main className={`${styles.detail} ${embedded ? styles.embedded : ''}`}>正在加载…</main>
   return <main className={`${styles.detail} ${embedded ? styles.embedded : ''}`}>
-    <nav><Link href={workspaceBasePath}>← 知识广场</Link></nav>
+    <nav><Link prefetch={false} href={workspaceBasePath}>← 知识广场</Link></nav>
     <article>
       <header>
         <div className={styles.meta}><span>{BLOG_TYPE_LABELS[post.type]}</span><span>{BLOG_VISIBILITY_LABELS[post.visibility]}</span><span>V{post.currentVersion.version}</span></div>
@@ -41,8 +41,8 @@ export function BlogDiscoveryDetail({ id, workspaceBasePath = '/blog', embedded 
       {post.seriesNavigation && <nav className={styles.seriesNav} aria-label="系列文章导航">
         <div><strong>{post.seriesNavigation.title}</strong><span>第 {post.seriesNavigation.index}/{post.seriesNavigation.total} 篇</span></div>
         <div>
-          {post.seriesNavigation.previous ? <Link href={`${workspaceBasePath}/${post.seriesNavigation.previous.slug || post.seriesNavigation.previous.id}`}>← {post.seriesNavigation.previous.title}</Link> : <span />}
-          {post.seriesNavigation.next && <Link href={`${workspaceBasePath}/${post.seriesNavigation.next.slug || post.seriesNavigation.next.id}`}>{post.seriesNavigation.next.title} →</Link>}
+          {post.seriesNavigation.previous ? <Link prefetch={false} href={`${workspaceBasePath}/${post.seriesNavigation.previous.slug || post.seriesNavigation.previous.id}`}>← {post.seriesNavigation.previous.title}</Link> : <span />}
+          {post.seriesNavigation.next && <Link prefetch={false} href={`${workspaceBasePath}/${post.seriesNavigation.next.slug || post.seriesNavigation.next.id}`}>{post.seriesNavigation.next.title} →</Link>}
         </div>
       </nav>}
       <BlogCommunityPanel postId={post.id} publicRead />

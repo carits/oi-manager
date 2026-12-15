@@ -34,7 +34,7 @@ export function PrimaryNavigation({ label, onNavigate }: { label: string; onNavi
       <div className={styles.navGroupLinks}>{group.items.map(item => {
         const href = context.organizationId && item.scope !== 'global' ? `/org/${encodeURIComponent(context.organizationId)}/${item.href}` : item.href
         const Icon = getNavigationIcon(item.label)
-        return <Link key={item.href} href={href} className={styles.sidebarLink} aria-current={active === item.label ? 'page' : undefined} title={item.label} onClick={onNavigate}>
+        return <Link prefetch={false} key={item.href} href={href} className={styles.sidebarLink} aria-current={active === item.label ? 'page' : undefined} title={item.label} onClick={onNavigate}>
           <Icon size={18} strokeWidth={1.8} aria-hidden="true" /><span>{item.label}</span>
         </Link>
       })}</div>

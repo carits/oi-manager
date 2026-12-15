@@ -128,7 +128,7 @@ export default function TeamProblemListsTab({ teamId, basePath, canManage, isOwn
                 className={unifiedStyles.u6}
               >
                 <div className={unifiedStyles.u7}>
-                  <Link
+                  <Link prefetch={false}
                     href={`${problemListsPrefix}/${item.problemListId}`}
                     className={unifiedStyles.u8}
                   >
@@ -173,7 +173,7 @@ export default function TeamProblemListsTab({ teamId, basePath, canManage, isOwn
           ) : myLists.length === 0 ? (
             <div className={unifiedStyles.u1}>
               <p>你还没有创建题单</p>
-              <Link href={`${problemListsPrefix}/new`} className={unifiedStyles.u14}>去创建</Link>
+              <Link prefetch={false} href={`${problemListsPrefix}/new`} className={unifiedStyles.u14}>去创建</Link>
             </div>
           ) : (
             <div className={unifiedStyles.u15}>

@@ -45,7 +45,7 @@ export default function TeamsTab({ schoolId, organizationId, sessionKey }: Teams
             key: 'name',
             label: '团队名称',
             render: (team) => (
-              <Link
+              <Link prefetch={false}
                 href={`/org/${organizationId}/teams/${team.id}`}
                 className={unifiedStyles.u1}
               >

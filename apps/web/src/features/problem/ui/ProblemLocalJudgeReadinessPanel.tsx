@@ -64,7 +64,7 @@ export function ProblemLocalJudgeReadinessPanel({ problemId, active, platformPro
       </div>
       <dl className={styles.readinessChecks}>{state.checks.filter(check => check.code !== 'DATA_UNCHANGED').map((check, index) => <div key={index}>
         <dt><span className={`${styles.readinessDot} ${check.passed ? styles.readinessDotPassed : styles.readinessDotPending}`} aria-hidden="true" />{labels[check.code] || '评测条件'}</dt>
-        <dd><span className={check.passed ? styles.readinessPassed : styles.readinessPending}>{check.passed ? '通过' : '待处理'}</span>{!check.passed && <Link href={problemManagementHref(workspace, problemId, { section: check.section, focus: check.focus })}>前往处理</Link>}</dd>
+        <dd><span className={check.passed ? styles.readinessPassed : styles.readinessPending}>{check.passed ? '通过' : '待处理'}</span>{!check.passed && <Link prefetch={false} href={problemManagementHref(workspace, problemId, { section: check.section, focus: check.focus })}>前往处理</Link>}</dd>
       </div>)}</dl>
       {platformWorkspace && <details><summary>Hack 验证用例</summary>
         <p>反例应使错误程序失败，非法输入应被输入检查程序拒绝；验证数据不会被采用。</p>

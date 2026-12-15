@@ -35,7 +35,7 @@ export function ActivityListCard({
   className,
 }: ActivityListCardProps) {
   return (
-    <Link
+    <Link prefetch={false}
       href={href}
       className={[styles.card, className].filter(Boolean).join(' ')}
       aria-label={ariaLabel || '打开详情'}

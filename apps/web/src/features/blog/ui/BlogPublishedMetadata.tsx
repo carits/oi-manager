@@ -44,7 +44,7 @@ export function BlogReferenceCards({ references, publicRead = false, showAccessL
       <strong>{referenceSnapshotTitle(reference)}</strong>
       {showAccessLimit && reference.accessMode !== 'PUBLIC' && <small>最大可见范围：{BLOG_VISIBILITY_LABELS[reference.accessMode] || '范围待确认'}</small>}
       {href
-        ? <Link className={styles.referenceLink} href={href}>{referenceActionLabel(reference.type)}<ArrowRight size={15} /></Link>
+        ? <Link prefetch={false} className={styles.referenceLink} href={href}>{referenceActionLabel(reference.type)}<ArrowRight size={15} /></Link>
         : reference.type === 'SUBMISSION_SNAPSHOT'
           ? <details className={styles.snapshotDetails}><summary>{referenceActionLabel(reference.type)}</summary><dl><div><dt>来源</dt><dd>{ojPlatformDisplayName(typeof snapshot.sourcePlatform === 'string' ? snapshot.sourcePlatform : null)} · {sourceProblemNumber}</dd></div><div><dt>结果</dt><dd>{judgeResultLabel(typeof snapshot.result === 'string' ? snapshot.result : null)}{typeof snapshot.score === 'number' ? ` · ${snapshot.score} 分` : ''}</dd></div><div><dt>语言</dt><dd>{getLanguageLabel(typeof snapshot.language === 'string' ? snapshot.language : null)}</dd></div></dl></details>
           : null}

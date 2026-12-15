@@ -81,7 +81,7 @@ export function OrganizationBrandingSettings({ organizationId, scope = 'organiza
     <h2>{terms.organization}品牌与专属入口</h2>
     <div className={styles.slugEditor}>
       <div className={styles.shareActions}>
-        <p className={styles.slugLink}>组织专属入口：<Link href={'/' + branding.slug}>/{branding.slug}</Link></p>
+        <p className={styles.slugLink}>组织专属入口：<Link prefetch={false} href={'/' + branding.slug}>/{branding.slug}</Link></p>
         <Button variant="secondary" onClick={share} disabled={saving}>分享</Button>
       </div>
       <label htmlFor="organization-share-slug">修改{terms.organization}专属入口后缀</label>

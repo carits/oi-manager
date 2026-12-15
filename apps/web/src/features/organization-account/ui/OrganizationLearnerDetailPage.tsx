@@ -113,7 +113,7 @@ export default function OrganizationLearnerDetailPage() {
       <PageHeader
         title={detail ? `${terms.learner}档案：${detail.name}` : `${terms.learner}档案`}
         breadcrumbs={[{ label: terms.organization, href: `/org/${organizationId}/overview` }, { label: `${terms.learner}档案` }]}
-        actions={<div className={styles.actions}><Link href={`/org/${organizationId}/management?tab=students`}><Button variant="outline" icon={<ArrowLeft size={16} />}>返回学员列表</Button></Link>{detail && <Button variant="secondary" disabled={saving || reloadPending} onClick={() => editing ? cancelEdit() : setEditing(true)}>{editing ? '取消编辑' : '编辑资料'}</Button>}</div>}
+        actions={<div className={styles.actions}><Link prefetch={false} href={`/org/${organizationId}/management?tab=students`}><Button variant="outline" icon={<ArrowLeft size={16} />}>返回学员列表</Button></Link>{detail && <Button variant="secondary" disabled={saving || reloadPending} onClick={() => editing ? cancelEdit() : setEditing(true)}>{editing ? '取消编辑' : '编辑资料'}</Button>}</div>}
       />
 
       {error ? <LoadError message={error} onRetry={() => setLoadAttempt(value => value + 1)} /> : !detail ? <p className={styles.loading} role="status">正在加载档案…</p> : (
@@ -163,19 +163,19 @@ export default function OrganizationLearnerDetailPage() {
           <section className={styles.card} aria-labelledby="learner-coaches">
             <h2 id="learner-coaches"><UsersRound size={18} aria-hidden="true" />教练归属</h2>
             {detail.assignments.length ? <ul className={styles.assignmentList}>{detail.assignments.map(item => <li key={item.id}><span>{item.coach?.name || '未知教练'}</span><span>{assignmentLabels[item.assignmentType] || '协作教练'} · {item.status === 'active' ? '有效' : '已结束'}</span></li>)}</ul> : <p className={styles.muted}>暂未分配教练</p>}
-            {detail.canManageCoaches && <Link className={styles.teachingLink} href={learnerCoachManagementHref(organizationId, detail.user.username)}>管理教练归属</Link>}
+            {detail.canManageCoaches && <Link prefetch={false} className={styles.teachingLink} href={learnerCoachManagementHref(organizationId, detail.user.username)}>管理教练归属</Link>}
           </section>
           <section className={styles.card} aria-labelledby="learner-activity">
             <h2 id="learner-activity">教学与活动</h2>
             <h3 className={styles.teachingHeading}>近期作业</h3>
             {detail.summary.assignments.length ? <ul className={styles.teachingList}>{detail.summary.assignments.map(item => <li key={item.id}>
-              <Link href={learnerAssignmentHref(organizationId, item.id)}>{item.title}</Link>
+              <Link prefetch={false} href={learnerAssignmentHref(organizationId, item.id)}>{item.title}</Link>
               <span>{learnerAssignmentStatus(item.status, item.learnerStatus)}</span>
               <span>截止：<time dateTime={item.dueAt}>{new Date(item.dueAt).toLocaleString('zh-CN')}</time></span>
             </li>)}</ul> : <p className={styles.muted}>暂无可查看的近期作业</p>}
             <h3 className={styles.teachingHeading}>近期训练</h3>
             {detail.summary.trainings.length ? <ul className={styles.teachingList}>{detail.summary.trainings.map(item => <li key={item.id}>
-              <Link href={learnerTrainingHref(organizationId, item)}>{item.title}</Link>
+              <Link prefetch={false} href={learnerTrainingHref(organizationId, item)}>{item.title}</Link>
               <span>{item.stageName} · {learnerStageStatus(item.stageStatus)}</span>
             </li>)}</ul> : <p className={styles.muted}>暂无可查看的近期训练</p>}
           </section>

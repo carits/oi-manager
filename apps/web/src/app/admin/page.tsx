@@ -30,17 +30,17 @@ export default function AdminPage() {
         <section className={styles.section}>
           <div className={styles.sectionHeader}><h2 className={styles.sectionTitle}>治理入口</h2></div>
           <div className={styles.actionList}>
-            <Link className={styles.actionLink} href="/admin/schools"><span className={styles.actionIcon}><School size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>学校管理</span></span><ArrowRight size={16} /></Link>
-            <Link className={styles.actionLink} href="/admin/users"><span className={styles.actionIcon}><Users size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>账号管理</span></span><ArrowRight size={16} /></Link>
-            <Link className={styles.actionLink} href="/admin/users/new-platform-admin"><span className={styles.actionIcon}><UserPlus size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>新增平台管理员</span></span><ArrowRight size={16} /></Link>
+            <Link prefetch={false} className={styles.actionLink} href="/admin/schools"><span className={styles.actionIcon}><School size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>学校管理</span></span><ArrowRight size={16} /></Link>
+            <Link prefetch={false} className={styles.actionLink} href="/admin/users"><span className={styles.actionIcon}><Users size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>账号管理</span></span><ArrowRight size={16} /></Link>
+            <Link prefetch={false} className={styles.actionLink} href="/admin/users/new-platform-admin"><span className={styles.actionIcon}><UserPlus size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>新增平台管理员</span></span><ArrowRight size={16} /></Link>
           </div>
         </section>
         <section className={styles.section}>
           <div className={styles.sectionHeader}><h2 className={styles.sectionTitle}>安全与连接</h2></div>
           <div className={styles.actionList}>
-            <Link className={styles.actionLink} href="/admin/security"><span className={styles.actionIcon}><ShieldCheck size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>账号安全</span></span><ArrowRight size={16} /></Link>
-            <Link className={styles.actionLink} href="/admin/platform-bindings"><span className={styles.actionIcon}><Link2 size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>平台绑定</span></span><ArrowRight size={16} /></Link>
-            <Link className={styles.actionLink} href="/admin/ops-reporting"><span className={styles.actionIcon}><ServerCog size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>运维上报</span></span><ArrowRight size={16} /></Link>
+            <Link prefetch={false} className={styles.actionLink} href="/admin/security"><span className={styles.actionIcon}><ShieldCheck size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>账号安全</span></span><ArrowRight size={16} /></Link>
+            <Link prefetch={false} className={styles.actionLink} href="/admin/platform-bindings"><span className={styles.actionIcon}><Link2 size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>平台绑定</span></span><ArrowRight size={16} /></Link>
+            <Link prefetch={false} className={styles.actionLink} href="/admin/ops-reporting"><span className={styles.actionIcon}><ServerCog size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>运维上报</span></span><ArrowRight size={16} /></Link>
           </div>
         </section>
       </div>
