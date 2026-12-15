@@ -17,6 +17,7 @@ import {
   getPlatformAdmission,
   listPlatformAdmissions,
   reviewPlatformAdmission,
+  visibilityLabels,
 } from '@/features/problem'
 import styles from './page.module.css'
 
@@ -145,7 +146,7 @@ export default function PlatformAdmissionsPage() {
         return
       }
       if (result.data.status === 'APPROVED') {
-        toast.success('审核通过，已独立复制收录至平台题库（默认仅授权使用）')
+        toast.success(`审核通过，已独立复制收录至平台题库（默认${visibilityLabels.private}）`)
       } else {
         toast.info(result.data.reviewNote || '已开始复制题目资产并在评测机复核，稍后点击「继续完成收录」即可')
       }
@@ -270,7 +271,7 @@ export default function PlatformAdmissionsPage() {
                   </Button>
                   {item.status === 'APPROVED' && item.approvedProblemId && (
                     <Link prefetch={false} className={styles.linkAction} href={`/platform-admin/problems/${item.approvedProblemId}/manage?section=publish`}>
-                      查看平台题目{item.approvedProblem ? `（${item.approvedProblem.problemId} · ${item.approvedProblem.visibility === 'public' ? '公开题库' : '仅授权使用'}）` : ''}
+                      查看平台题目{item.approvedProblem ? `（${item.approvedProblem.problemId} · ${item.approvedProblem.visibility === 'public' ? visibilityLabels.public : visibilityLabels.private}）` : ''}
                     </Link>
                   )}
                   {item.status === 'QUALIFYING' && item.candidate?.problemId && (

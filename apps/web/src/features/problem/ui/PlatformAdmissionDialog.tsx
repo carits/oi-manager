@@ -18,6 +18,7 @@ import {
   submitPlatformAdmission,
   withdrawPlatformAdmission,
 } from '../api/platformProblemAdminApi'
+import { visibilityLabels } from '../model/problemVisibilityPresentation'
 import styles from './PlatformAdmissionDialog.module.css'
 
 type PrecheckData = EndpointData<typeof ProblemContracts.precheckPlatformAdmission>
@@ -343,7 +344,7 @@ export function PlatformAdmissionDialog({
                   <div className={styles.detailMetaRow}>
                     <dt>已收录平台题目</dt>
                     <dd>
-                      {sourceDisplayLabel(detail.approvedProblem.platform, detail.approvedProblem.problemId)}（{detail.approvedProblem.visibility === 'public' ? '公开题库' : '仅授权使用'}）
+                      {sourceDisplayLabel(detail.approvedProblem.platform, detail.approvedProblem.problemId)}（{detail.approvedProblem.visibility === 'public' ? visibilityLabels.public : visibilityLabels.private}）
                     </dd>
                   </div>
                 )}

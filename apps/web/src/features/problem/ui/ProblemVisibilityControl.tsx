@@ -15,7 +15,12 @@ import {
   revokeProblemAccess,
   updateProblemVisibility,
 } from '../api/problemEditorApi'
-import { getVisibilityPresentation, normalizeProblemScope, type ProblemScopeLike } from '../model/problemVisibilityPresentation'
+import {
+  getVisibilityPresentation,
+  normalizeProblemScope,
+  visibilityLabels,
+  type ProblemScopeLike,
+} from '../model/problemVisibilityPresentation'
 import styles from './ProblemVisibilityControl.module.css'
 
 export interface ProblemVisibilityControlProps {
@@ -32,40 +37,19 @@ export interface ProblemVisibilityControlProps {
 
 const SCOPE_VISIBILITY_COPY = {
   platform: {
-    publicLabel: '公开',
-    privateLabel: '仅授权使用',
     ariaLabel: '切换平台题目可见范围',
-    createHint: '新建平台题目默认设为「仅授权使用」，保存创建后可切换为公开。',
-    publicConfirmTitle: '确认设为公开？',
-    publicConfirmMessage: '设为公开后，已发布的题目将在平台公开题库中展示，符合平台访问政策的用户可以搜索、查看和使用。',
-    publicConfirmAction: '确认公开',
-    privateConfirmTitle: '确认设为仅授权使用？',
-    privateConfirmMessage: '修改后，题目将从平台公开题库中移除，但不会撤回发布，也不会自动取消已有作业、训练和比赛中的题目引用。',
-    privateConfirmAction: '确认设为仅授权使用',
+    publicConfirmMessage: '发布后，符合平台访问权限的用户可搜索和使用该题目。',
+    privateConfirmMessage: '题目将从平台公开列表中移除，不会撤回发布，已有活动引用不受影响。',
   },
   organization: {
-    publicLabel: '组织内公开',
-    privateLabel: '关闭公开',
     ariaLabel: '切换组织题目可见范围',
-    createHint: '新建组织题目默认「关闭公开」，保存创建后可按需开启组织内公开。',
-    publicConfirmTitle: '确认开启组织内公开？',
-    publicConfirmMessage: '开启后，已发布的题目可被本组织内所有符合权限的教师搜索、查看并用于教学；其他学校和机构无法看到。',
-    publicConfirmAction: '确认组织内公开',
-    privateConfirmTitle: '确认关闭公开？',
-    privateConfirmMessage: '关闭公开后，仅创建者与有管理权限的组织管理员可见和管理，其他普通教师无法在组织题库发现本题；不会撤回发布，也不会影响已有作业、训练和比赛引用。',
-    privateConfirmAction: '确认关闭公开',
+    publicConfirmMessage: '发布后，本组织符合权限的教师可搜索和使用该题目。',
+    privateConfirmMessage: '其他普通教师将无法发现本题，已有活动引用不受影响。',
   },
   personal: {
-    publicLabel: '公开',
-    privateLabel: '仅自己可见',
     ariaLabel: '切换个人题目可见范围',
-    createHint: '新建个人题目默认「仅自己可见」，保存创建后可按需设为公开。',
-    publicConfirmTitle: '确认公开这道个人题目？',
-    publicConfirmMessage: '公开后，已发布的个人题目可被所有用户搜索、查看、提交及加入题单或训练；题目归属与编辑权限仍仅归您本人，隐藏测试数据与标程保持受保护状态。',
-    publicConfirmAction: '确认公开',
-    privateConfirmTitle: '确认设为仅自己可见？',
-    privateConfirmMessage: '修改后，其他用户将无法搜索或发现本题，但不会撤回发布，也不会影响您本人的历史记录或已有活动引用。',
-    privateConfirmAction: '确认仅自己可见',
+    publicConfirmMessage: '发布后，符合访问权限的全站用户可搜索和使用该题目，归属与编辑权限仍归您本人。',
+    privateConfirmMessage: '其他用户将无法发现本题，已有活动引用不受影响。',
   },
 } as const
 
@@ -131,7 +115,7 @@ export function ProblemVisibilityControl({
         return
       }
       const nextVis: ProblemVisibility = result.data.visibility === 'public' ? 'public' : 'private'
-      toast.success(`已设为${nextVis === 'public' ? copy.publicLabel : copy.privateLabel}`)
+      toast.success(`已设为${visibilityLabels[nextVis]}`)
       onVisibilityChanged?.({ visibility: nextVis, updatedAt: result.data.updatedAt })
       setPendingTarget(null)
     } catch (cause) {
@@ -185,23 +169,9 @@ export function ProblemVisibilityControl({
 
   return (
     <div className={embedded ? `${styles.root} ${styles.embedded}` : styles.root}>
-      <div className={styles.header}>
-        <div className={styles.headingGroup}>
-          <div className={styles.titleRow}>
-            <h4 className={styles.title}>可见范围</h4>
-            <StatusBadge variant={visibilityInfo.variant}>{visibilityInfo.text}</StatusBadge>
-          </div>
-          <p className={styles.detail}>{visibilityInfo.detail}</p>
-        </div>
-      </div>
-
-      {!problemId && (
-        <p className={styles.muted}>{copy.createHint}</p>
-      )}
-
-      {canSwitchNow && (
-        <div className={styles.switchRow}>
-          <span className={styles.switchLabel}>当前设置</span>
+      <div className={styles.controlRow}>
+        <h4 className={styles.title}>可见范围</h4>
+        {canSwitchNow ? (
           <div className={styles.segmented} role="group" aria-label={copy.ariaLabel}>
             <Button
               type="button"
@@ -212,7 +182,7 @@ export function ProblemVisibilityControl({
               disabled={visibilitySaving || (isPlatform && effectiveVisibility === 'private' && publicSwitchBlocked)}
               onClick={() => { if (effectiveVisibility !== 'public') setPendingTarget('public') }}
             >
-              {copy.publicLabel}
+              {visibilityLabels.public}
             </Button>
             <Button
               type="button"
@@ -223,11 +193,17 @@ export function ProblemVisibilityControl({
               disabled={visibilitySaving}
               onClick={() => { if (effectiveVisibility !== 'private') setPendingTarget('private') }}
             >
-              {copy.privateLabel}
+              {visibilityLabels.private}
             </Button>
           </div>
-        </div>
-      )}
+        ) : (
+          <StatusBadge variant={visibilityInfo.variant}>{visibilityInfo.text}</StatusBadge>
+        )}
+      </div>
+
+      <p className={styles.detail}>
+        {problemId ? visibilityInfo.detail : '新建题目默认设为私有，保存后可按需切换为公开。'}
+      </p>
 
       {showGrants && (
         <div className={styles.grantsSection}>
@@ -308,9 +284,10 @@ export function ProblemVisibilityControl({
         isOpen={pendingTarget !== null}
         onClose={() => { if (!visibilitySaving) setPendingTarget(null) }}
         onConfirm={() => void confirmVisibilitySwitch()}
-        title={pendingTarget === 'public' ? copy.publicConfirmTitle : copy.privateConfirmTitle}
+        title={pendingTarget === 'public' ? '设为公开？' : '设为私有？'}
         message={pendingTarget === 'public' ? copy.publicConfirmMessage : copy.privateConfirmMessage}
-        confirmText={pendingTarget === 'public' ? copy.publicConfirmAction : copy.privateConfirmAction}
+        confirmText="确认"
+        cancelText="取消"
       />
     </div>
   )

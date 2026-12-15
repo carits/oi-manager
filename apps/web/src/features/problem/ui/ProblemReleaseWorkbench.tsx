@@ -15,7 +15,7 @@ import {
   getProblemReleaseWorkbench,
   runProblemReleaseQualityCheck,
 } from '../api/problemJudgeSettingsApi'
-import { getPublishStatusPresentation } from '../model/problemVisibilityPresentation'
+import { getPublishStatusPresentation, visibilityLabels } from '../model/problemVisibilityPresentation'
 import { PlatformAdmissionDialog, platformAdmissionStatusPresentation } from './PlatformAdmissionDialog'
 import { ProblemVisibilityControl } from './ProblemVisibilityControl'
 import { QualityFailureDetailDialog } from './QualityFailureDetailDialog'
@@ -654,7 +654,7 @@ export function ProblemReleaseWorkbench({
               <div className={styles.publishMeta}>
                 {isApproved && admission?.approvedProblem && (
                   <span>
-                    平台题目：{admission.approvedProblem.platform} {admission.approvedProblem.problemId}（{admission.approvedProblem.visibility === 'public' ? '公开题库' : '仅授权使用'}）
+                    平台题目：{admission.approvedProblem.platform} {admission.approvedProblem.problemId}（{admission.approvedProblem.visibility === 'public' ? visibilityLabels.public : visibilityLabels.private}）
                   </span>
                 )}
               </div>

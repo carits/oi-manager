@@ -27,3 +27,4 @@ export {
   withdrawPlatformAdmission,
 } from './api/platformProblemAdminApi'
 export { listProblemTestSetSlots } from './api/problemJudgeSettingsApi'
+export { visibilityLabels } from './model/problemVisibilityPresentation'

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { getPublishStatusPresentation, getVisibilityPresentation } from './problemVisibilityPresentation'
+import {
+  getPublishStatusPresentation,
+  getVisibilityPresentation,
+  visibilityFilterOptions,
+  visibilityLabels,
+} from './problemVisibilityPresentation'
 
 describe('problemVisibilityPresentation', () => {
   it('unifies publish status to 草稿 / 已发布 across platform, organization, and personal libraries', () => {
@@ -11,46 +16,65 @@ describe('problemVisibilityPresentation', () => {
     expect(getPublishStatusPresentation('published', 'organization')).toEqual({ text: '已发布', variant: 'success' })
   })
 
-  it('keeps clean 2-option visibility labels orthogonal to publish status for all 3 library scopes', () => {
-    // 平台题库：公开 / 仅授权使用
+  it('unifies visibility labels to 公开 (blue/info) and 私有 (gray/neutral) across all 3 scopes while keeping scope-specific descriptions', () => {
+    expect(visibilityLabels).toEqual({ public: '公开', private: '私有' })
+    expect(visibilityFilterOptions).toEqual([
+      { value: '', label: '全部可见范围' },
+      { value: 'public', label: '公开' },
+      { value: 'private', label: '私有' },
+    ])
+
+    // 平台题库
     expect(getVisibilityPresentation('public', 'published', 'platform')).toMatchObject({
       text: '公开',
+      variant: 'info',
       effectivePublic: true,
     })
     expect(getVisibilityPresentation('private', 'published', 'platform')).toMatchObject({
-      text: '仅授权使用',
+      text: '私有',
+      variant: 'neutral',
+      detail: '仅平台管理员及已授权组织可访问。',
       effectivePublic: false,
     })
     expect(getVisibilityPresentation('public', 'draft', 'platform')).toMatchObject({
       text: '公开',
+      variant: 'info',
       effectivePublic: false,
     })
 
-    // 组织题库：组织内公开 / 关闭公开
+    // 组织题库
     expect(getVisibilityPresentation('private', 'published', 'organization')).toMatchObject({
-      text: '关闭公开',
+      text: '私有',
+      variant: 'neutral',
+      detail: '仅创建者及有管理权限的组织管理员可访问。',
       effectivePublic: false,
     })
     expect(getVisibilityPresentation('public', 'published', 'school')).toMatchObject({
-      text: '组织内公开',
+      text: '公开',
+      variant: 'info',
       effectivePublic: true,
     })
     expect(getVisibilityPresentation('public', 'draft', 'organization')).toMatchObject({
-      text: '组织内公开',
+      text: '公开',
+      variant: 'info',
       effectivePublic: false,
     })
 
-    // 个人题库：公开 / 仅自己可见
+    // 个人题库
     expect(getVisibilityPresentation('private', 'active', 'personal')).toMatchObject({
-      text: '仅自己可见',
+      text: '私有',
+      variant: 'neutral',
+      detail: '仅题目所有者本人可访问。',
       effectivePublic: false,
     })
     expect(getVisibilityPresentation('public', 'active', 'personal')).toMatchObject({
       text: '公开',
+      variant: 'info',
       effectivePublic: true,
     })
     expect(getVisibilityPresentation('public', 'draft', 'personal')).toMatchObject({
       text: '公开',
+      variant: 'info',
       effectivePublic: false,
     })
   })

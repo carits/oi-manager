@@ -13,7 +13,11 @@ import type { LibraryDirectory } from '../model/problemLibraries'
 import { ProblemTransferCenter } from './ProblemTransferCenter'
 import { Button } from '@/components/ui/Button'
 import { StatusBadge } from '@/components/ui/StatusBadge'
-import { getPublishStatusPresentation, getVisibilityPresentation } from '../model/problemVisibilityPresentation'
+import {
+  getPublishStatusPresentation,
+  getVisibilityPresentation,
+  visibilityFilterOptions,
+} from '../model/problemVisibilityPresentation'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useUrlQuery } from '@/hooks/useUrlQuery'
 import { useAuth } from '@/features/auth'
@@ -586,7 +590,7 @@ function PlatformProblemCatalog() {
               </div>
               <label>本地评测<Select aria-label="筛选本地评测就绪情况" value={readinessFilter} onChange={event => updateQuery({ publicReadiness: event.target.value || null, publicPage: null })}><option value="">全部就绪情况</option><option value="ready">已就绪</option><option value="not_ready">条件未齐全</option><option value="pending">等待数据更新</option></Select></label>
               <label>发布状态<Select aria-label="筛选发布状态" value={statusFilter} onChange={event => updateQuery({ publicStatus: event.target.value || null, publicPage: null })}><option value="">全部状态</option><option value="draft">草稿</option><option value="published">已发布</option><option value="archived">已归档</option></Select></label>
-              <label>可见范围<Select aria-label="筛选可见范围" value={visibilityFilter} onChange={event => updateQuery({ publicVisibility: event.target.value || null, publicPage: null })}><option value="">全部可见范围</option><option value="public">公开题库</option><option value="private">仅授权使用</option></Select></label>
+              <label>可见范围<Select aria-label="筛选可见范围" value={visibilityFilter} onChange={event => updateQuery({ publicVisibility: event.target.value || null, publicPage: null })}>{visibilityFilterOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</Select></label>
               <Button variant="ghost" onClick={() => updateQuery({ publicPlatform: null, publicQ: null, publicStatus: null, publicVisibility: null, publicReadiness: null, publicPage: null })}
                 className={unifiedStyles.u28}>
                 重置

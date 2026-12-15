@@ -122,7 +122,7 @@ describe('题目编辑模块子组件 UI/UX 契约', () => {
     expect(html).not.toContain('📥')
   })
 
-  it('发布设置支持三类题库可见范围切换，且不再展示重复的申请收录跳转入口', () => {
+  it('发布设置统一展示公开/私有切换，无重复状态标签和「当前设置」文字，且不再展示重复的申请收录跳转入口', () => {
     const platformHtml = renderToStaticMarkup(
       <ProblemPublishingSettings
         problemId="10"
@@ -142,8 +142,10 @@ describe('题目编辑模块子组件 UI/UX 契约', () => {
     )
     expect(platformHtml).toContain('平台题库')
     expect(platformHtml).toContain('公开')
-    expect(platformHtml).toContain('仅授权使用')
+    expect(platformHtml).toContain('私有')
     expect(platformHtml).toContain('切换平台题目可见范围')
+    expect(platformHtml).not.toContain('仅授权使用')
+    expect(platformHtml).not.toContain('当前设置')
 
     const schoolHtml = renderToStaticMarkup(
       <ProblemPublishingSettings
@@ -162,10 +164,34 @@ describe('题目编辑模块子组件 UI/UX 契约', () => {
         onAdd={vi.fn()}
       />,
     )
-    expect(schoolHtml).toContain('关闭公开')
-    expect(schoolHtml).toContain('组织内公开')
+    expect(schoolHtml).toContain('公开')
+    expect(schoolHtml).toContain('私有')
+    expect(schoolHtml).toContain('仅创建者及有管理权限的组织管理员可访问。')
     expect(schoolHtml).toContain('切换组织题目可见范围')
+    expect(schoolHtml).not.toContain('关闭公开')
+    expect(schoolHtml).not.toContain('组织内公开')
+    expect(schoolHtml).not.toContain('当前设置')
     expect(schoolHtml).not.toContain('申请收录至平台题库')
+
+    const readonlySchoolHtml = renderToStaticMarkup(
+      <ProblemPublishingSettings
+        problemId="11"
+        libraryScope="organization"
+        showStatus={false}
+        status="published"
+        visibility="private"
+        canManageVisibility={false}
+        bindings={[]}
+        fetching={false}
+        onStatusChange={vi.fn()}
+        onBindingChange={vi.fn()}
+        onFetch={vi.fn()}
+        onRemove={vi.fn()}
+        onAdd={vi.fn()}
+      />,
+    )
+    expect(readonlySchoolHtml).toContain('私有')
+    expect(readonlySchoolHtml).not.toContain('切换组织题目可见范围')
 
     const personalHtml = renderToStaticMarkup(
       <ProblemPublishingSettings
@@ -185,8 +211,10 @@ describe('题目编辑模块子组件 UI/UX 契约', () => {
       />,
     )
     expect(personalHtml).toContain('公开')
-    expect(personalHtml).toContain('仅自己可见')
+    expect(personalHtml).toContain('私有')
     expect(personalHtml).toContain('切换个人题目可见范围')
+    expect(personalHtml).not.toContain('仅自己可见')
+    expect(personalHtml).not.toContain('当前设置')
     expect(personalHtml).not.toContain('前往申请平台收录')
   })
 

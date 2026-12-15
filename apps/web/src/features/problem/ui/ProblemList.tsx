@@ -13,7 +13,11 @@ import { Pencil, Plus, RotateCcw, Search } from 'lucide-react'
 import { useAuth } from '@/features/auth'
 import { useResource } from '@/hooks/useResource'
 import { libraryLabel, libraryTargetForWorkspace, visibleWorkspaceLibraries, type LibraryDirectory, type LibraryScope } from '../model/problemLibraries'
-import { getPublishStatusPresentation, getVisibilityPresentation } from '../model/problemVisibilityPresentation'
+import {
+  getPublishStatusPresentation,
+  getVisibilityPresentation,
+  visibilityFilterOptions,
+} from '../model/problemVisibilityPresentation'
 import { ProblemTransferCenter } from './ProblemTransferCenter'
 import { problemManagementHref } from '../model/problemManagementRouting'
 import { OJ_PLATFORMS, ojPlatformDisplayName } from '@/lib/oj-platforms'
@@ -67,24 +71,6 @@ const statusOptions = [
   { value: 'draft', label: '草稿' },
   { value: 'published', label: '已发布' },
 ]
-
-const visibilityFilterOptions: Record<LibraryScope, Array<{ value: string; label: string }>> = {
-  platform: [
-    { value: '', label: '全部可见范围' },
-    { value: 'public', label: '公开' },
-    { value: 'private', label: '仅授权使用' },
-  ],
-  organization: [
-    { value: '', label: '全部可见范围' },
-    { value: 'public', label: '组织内公开' },
-    { value: 'private', label: '关闭公开' },
-  ],
-  personal: [
-    { value: '', label: '全部可见范围' },
-    { value: 'public', label: '公开' },
-    { value: 'private', label: '仅自己可见' },
-  ],
-}
 
 const statusBadge = (status: Problem['status'], scope: LibraryScope) => {
   const info = getPublishStatusPresentation(status, scope)
@@ -245,7 +231,7 @@ export function ProblemList({ role }: ProblemListProps) {
           )}
           {showVisibilityFilter && (
             <Select className={styles.search} aria-label="可见范围" value={visibility} onChange={event => navigate({ visibility: event.target.value || null, page: null })}>
-              {visibilityFilterOptions[library].map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+              {visibilityFilterOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
             </Select>
           )}
           {activeTab === 'organization' && creators.data && creators.data.length > 0 && (
