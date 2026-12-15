@@ -56,12 +56,12 @@
   gap: 1rem;
 }
 
-.u10 {
-  display: block;
-  font-size: 0.875rem;
-  font-weight: 500;
-  margin-bottom: 0.25rem;
+.u9 label {
+  display: grid;
+  gap: var(--space-1);
 }
+
+
 
 .u11 {
   width: 100%;

@@ -39,6 +39,8 @@ import {
   updateTrainingVisibility,
 } from '../api/trainingSessionApi'
 import { clearSavedTrainingLocalDraft, readTrainingLocalDraft, trainingDraftStorage, writeTrainingLocalDraft, type TrainingLocalDraft } from '../model/training-local-draft'
+import { activityClock, activityDuration } from '@/lib/activityTime'
+import { TrainingStageDetail } from './TrainingStageDetail'
 import { TrainingStageEditorDialog } from './TrainingStageEditorDialog'
 import {
   TrainingProblemPanel,
@@ -58,14 +60,6 @@ type TrainingStage = TrainingWorkspace['session']['Rounds'][number]
 
 const stageStatusText: Record<string, string> = { PENDING: '未开始', RUNNING: '进行中', PAUSED: '已暂停', ENDED: '已结束' }
 
-function formatDuration(seconds: number) {
-  const value = Math.max(0, Math.floor(seconds))
-  const hours = Math.floor(value / 3600)
-  const minutes = Math.floor((value % 3600) / 60)
-  const remainder = value % 60
-  return hours ? hours + ':' + String(minutes).padStart(2, '0') + ':' + String(remainder).padStart(2, '0') : minutes + ':' + String(remainder).padStart(2, '0')
-}
-
 function RuntimeClock({ elapsed, runningSince, limit }: { elapsed: number; runningSince?: string | null; limit?: number | null }) {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
@@ -74,7 +68,7 @@ function RuntimeClock({ elapsed, runningSince, limit }: { elapsed: number; runni
     return () => window.clearInterval(timer)
   }, [runningSince])
   const live = elapsed + (runningSince ? Math.max(0, Math.floor((now - new Date(runningSince).getTime()) / 1000)) : 0)
-  return <span>{formatDuration(Math.max(0, Number(limit || 0) - live))} 剩余</span>
+  return <span>{limit == null ? '已用 ' + activityClock(live) : '剩余 ' + activityClock(limit - live)}</span>
 }
 
 function trainingSubmissionStatus(status?: string | null, result?: string | null) {
@@ -95,7 +89,7 @@ function trainingSubmissionStatus(status?: string | null, result?: string | null
 function stageProblems(stage: TrainingWorkspace['session']['Rounds'][number] | undefined, groupId?: string): SessionProblem[] {
   if (!stage) return []
   return stage.Assignments
-    .filter(assignment => !groupId || assignment.groupId === groupId)
+    .filter(assignment => assignment.active && (!groupId || assignment.groupId === groupId))
     .slice()
     .sort((left, right) => left.orderIndex - right.orderIndex)
     .filter((assignment, index, items) => items.findIndex(item => item.sessionProblemId === assignment.sessionProblemId) === index)
@@ -147,7 +141,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const draftDirtyRef = useRef(false)
   const draftMemoryRef = useRef<Record<string, TrainingLocalDraft>>({})
   const [defaultVisibility, setDefaultVisibility] = useState<{ problemIdVisible: boolean; solutionReleasePolicy: 'NEVER' | 'AFTER_STAGE' | 'ALWAYS'; includeAdminInRanking: boolean }>({ problemIdVisible: true, solutionReleasePolicy: 'ALWAYS', includeAdminInRanking: false })
-  const [stageEditor, setStageEditor] = useState<{ scope: string; stageId?: string } | null>(null)
+  const [stageEditor, setStageEditor] = useState<{ scope: string; stageId?: string; review?: TrainingStage } | null>(null)
   const [deleteStageId, setDeleteStageId] = useState('')
   const [endStageId, setEndStageId] = useState('')
   const [advanceStageId, setAdvanceStageId] = useState('')
@@ -177,7 +171,10 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   ) => {
     const next = new URLSearchParams(pendingNavigationQuery.current ?? searchParams.toString())
     const scopeChanged = (patch.stage && patch.stage !== next.get('stage')) || (patch.group && patch.group !== next.get('group'))
-    if (scopeChanged) next.delete('rankingPage')
+    if (scopeChanged || patch.tab === 'ranking') {
+      next.delete('rankingPage')
+      next.delete('rankingQ')
+    }
     if (scopeChanged || patch.trainingUser) {
       for (const key of ['trainingProblem', 'trainingUser', 'trainingKeyword', 'trainingResult', 'trainingLanguage', 'trainingHistory', 'trainingPage']) next.delete(key)
     }
@@ -565,9 +562,9 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const controlStage = currentStage || data.session.Rounds.find(stage => stage.lifecycle === 'PENDING')
   const otherStages = data.session.Rounds.filter(stage => stage.id !== controlStage?.id)
   const renderStageControl = (stage: TrainingStage) => <article className={styles.stageTimelineItem} key={stage.id}>
-    <div><strong>{stage.name}</strong><span>{stageStatusText[stage.lifecycle]} · {Math.round(Number(stage.timeLimitSeconds || 0) / 60)} 分钟 · {stage.Groups.length} 组</span></div>
+    <div><strong>{stage.name}</strong><span>{stageStatusText[stage.lifecycle]} · {activityDuration(stage.timeLimitSeconds)} · {stage.Groups.length} 组</span></div>
     <div className={styles.stageActions}>
-      <Button size="sm" variant="outline" icon={<Edit3 size={15} />} disabled={Boolean(busy)} onClick={() => setStageEditor({ scope: workspaceScope, stageId: stage.id })}>{stage.lifecycle === 'ENDED' ? '查看' : '设置'}</Button>
+      <Button size="sm" variant="outline" icon={stage.lifecycle === 'ENDED' ? undefined : <Edit3 size={15} />} disabled={Boolean(busy)} onClick={() => setStageEditor({ scope: workspaceScope, stageId: stage.id, review: stage.lifecycle === 'ENDED' ? stage : undefined })}>{stage.lifecycle === 'ENDED' ? '查看结果' : '设置'}</Button>
       {stage.lifecycle === 'PENDING' && <Button size="sm" icon={<Play size={15} />} disabled={Boolean(data.session.currentRoundId) || Boolean(busy)} onClick={() => void stageCommand(stage.id, 'START')}>开始</Button>}
       {stage.lifecycle === 'RUNNING' && <Button size="sm" variant="outline" icon={<Pause size={15} />} disabled={Boolean(busy)} onClick={() => void stageCommand(stage.id, 'PAUSE')}>暂停</Button>}
       {stage.lifecycle === 'PAUSED' && <Button size="sm" icon={<Play size={15} />} disabled={Boolean(busy)} onClick={() => void stageCommand(stage.id, 'RESUME')}>继续</Button>}
@@ -823,14 +820,30 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       /> : <p className={styles.muted}>{rankingError || '当前阶段没有组内排名。'}</p>)}
     </> : classroomTab !== 'attachments' && data.manager ? <p className={styles.muted}>当前没有可查看的阶段。</p> : null}
 
-    {data.manager && stageEditor?.scope === workspaceScope && <TrainingStageEditorDialog
+    {data.manager && stageEditor?.scope === workspaceScope && (stageEditor.review ? <TrainingStageDetail
+      stage={stageEditor.review}
+      session={data.session}
+      onClose={() => setStageEditor(null)}
+      onView={(groupId, problemId) => {
+        const stage = stageEditor.review!
+        const tab = problemId ? 'problems' : 'ranking'
+        setStageEditor(null)
+        viewStageIdRef.current = stage.id
+        viewGroupIdRef.current = groupId
+        setViewStageId(stage.id)
+        setViewGroupId(groupId)
+        setSelectedId(problemId || stageProblems(stage, groupId)[0]?.id || '')
+        setClassroomTab(tab)
+        navigateActivity({ stage: stage.id, group: groupId, problem: problemId || '', tab })
+      }}
+    /> : <TrainingStageEditorDialog
       sessionId={sessionId}
       workspace={data}
       stageId={stageEditor.stageId}
       saving={busy === 'stage-save'}
       run={run}
       onClose={() => setStageEditor(null)}
-    />}
+    />)}
 
     <FormDialog isOpen={Boolean(extendStageId)} onClose={() => setExtendStageId('')} onSubmit={() => { const id = extendStageId; setExtendStageId(''); void stageCommand(id, 'EXTEND', { seconds: extendMinutes * 60 }) }} title="延长阶段时间" submitText="确认延长">
       <label className={styles.field}>增加分钟<Input type="number" min={1} value={extendMinutes} onChange={event => setExtendMinutes(Number(event.target.value))} /></label>

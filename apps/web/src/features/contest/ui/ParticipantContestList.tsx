@@ -1,5 +1,7 @@
 'use client'
 
+import { activityPeriod } from '@/lib/activityTime'
+import { useContestClock } from './useContestClock'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { ArrowRight, CalendarClock, ListChecks } from 'lucide-react'
@@ -31,10 +33,6 @@ const statusMeta = {
   finished: { label: '已结束', variant: 'neutral' as const },
 }
 
-const formatTime = (value: string) => new Date(value).toLocaleString('zh-CN', {
-  month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
-})
-
 export function ParticipantContestList({ endpoint, basePath, organizationLabel }: {
   endpoint: string
   basePath: string
@@ -47,7 +45,7 @@ export function ParticipantContestList({ endpoint, basePath, organizationLabel }
   const activeStatus: StatusFilter = ['ongoing', 'upcoming', 'finished'].includes(rawStatus || '') ? rawStatus! : 'all'
   const resource = useResource<ContestItem[]>(endpoint, { sessionKey, keepPreviousData: false, dedupingInterval: 30000 })
   const contests = resource.data || []
-  const now = Date.now()
+  const now = useContestClock(contests)
   const visible = contests
     .filter(item => activeStatus === 'all' || contestLifecycle(item, now) === activeStatus)
     .sort((a, b) => compareContestSchedules(a, b, now))
@@ -72,7 +70,7 @@ export function ParticipantContestList({ endpoint, basePath, organizationLabel }
                   <span className={styles.itemMain}>
                     <span className={styles.itemTitle}>{item.title}</span>
                     <span className={styles.itemMeta}>
-                      <span><CalendarClock size={14} />{formatTime(item.startTime)} 至 {formatTime(item.endTime)}</span>
+                      <span><CalendarClock size={14} />{activityPeriod(item.startTime, item.endTime)}</span>
                       <span><ListChecks size={14} />{item.problemCount} 题</span>
                       {organizationLabel && item.source === 'school' && <span>{organizationLabel}范围</span>}
                     </span>

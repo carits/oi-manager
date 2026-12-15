@@ -1,5 +1,7 @@
 'use client'
 
+import { activityPeriod, activityClock } from '@/lib/activityTime'
+import { localDateTimeZoneLabel, localDateTimeToIso, toLocalDateTimeInput } from '@/lib/localDateTime'
 import { publicErrorMessage } from '@/lib/humanErrors'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import unifiedStyles from './ContestDetailPage.unified.module.css'
@@ -117,6 +119,8 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
   const [makeupTitle, setMakeupTitle] = useState('')
   const [makeupStartTime, setMakeupStartTime] = useState('')
   const [makeupEndTime, setMakeupEndTime] = useState('')
+  const [makeupDirty, setMakeupDirty] = useState(false)
+  const creatingMakeup = useRef(false)
   const [makeupLoading, setMakeupLoading] = useState(false)
   const [showRejudgeModal, setShowRejudgeModal] = useState(false)
   const [ioSettingsProblemId, setIoSettingsProblemId] = useState<string | null>(null)
@@ -213,9 +217,10 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
     { dedupingInterval: 30000, isEmpty: () => false, sessionKey },
   )
 
-  const isUpcoming = contest?.status === 'upcoming'
   const isFinished = contest ? isContestFinished(contest) : false
-  const hideContent = isUpcoming && !contest.isAdmin
+  const status = isFinished ? 'finished' : contest?.runtimeStatus || contest?.status
+  const isUpcoming = status === 'upcoming'
+  const hideContent = isUpcoming && !contest?.isAdmin
   const selectedProblem = problems.find(p => p.id === selectedProblemId)
   const languageChoices = useSubmissionLanguageChoices(
     actions.showSubmitModal && selectedProblem
@@ -235,7 +240,7 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
 
   // Countdown timer + status boundary detection
   useEffect(() => {
-    if (!contest) return
+    if (!contest || status === 'finished') return
     const start = new Date(contest.startTime)
     const end = new Date(contest.endTime)
     let refreshed = false
@@ -244,34 +249,22 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
       const now = new Date()
       // Detect status boundary: time crossed but frontend state is stale
       if (!refreshed) {
-        if (contest.status === 'upcoming' && now >= start) {
+        if (status === 'upcoming' && now >= start) {
           refresh()
           refreshed = true
-        } else if (contest.status === 'ongoing' && now > end) {
+        } else if (status === 'ongoing' && now > end) {
           refresh()
           refreshed = true
         }
       }
-      if (now < start) {
-        const diff = start.getTime() - now.getTime()
-        const h = Math.floor(diff / 3600000)
-        const m = Math.floor((diff % 3600000) / 60000)
-        const s = Math.floor((diff % 60000) / 1000)
-        setTimeDisplay(`距离开始: ${h}h ${m}m ${s}s`)
-      } else if (now <= end) {
-        const diff = end.getTime() - now.getTime()
-        const h = Math.floor(diff / 3600000)
-        const m = Math.floor((diff % 3600000) / 60000)
-        const s = Math.floor((diff % 60000) / 1000)
-        setTimeDisplay(`剩余: ${h}h ${m}m ${s}s`)
-      } else {
-        setTimeDisplay('已结束')
-      }
+      const target = now < start ? start : end
+      const remaining = Math.ceil((target.getTime() - now.getTime()) / 1000)
+      setTimeDisplay(now > end ? '已结束' : (now < start ? '距开始 ' : '剩余 ') + activityClock(remaining))
     }
     update()
     const timer = setInterval(update, 1000)
     return () => clearInterval(timer)
-  }, [contest, refresh])
+  }, [contest, refresh, status])
 
   useUnsavedChanges(`contest-detail:${contestId}`, noteSaving || recordSaving, `${noteSaving}:${recordSaving}`)
 
@@ -327,12 +320,42 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
       : contest.type === 'contest'
         ? listHref('contest', navigationContext)
         : `${basePath}?tab=contest`
-  const statusColors: Record<string, { bg: string; color: string }> = {
-    upcoming: { bg: 'var(--info-light)', color: 'var(--info-text)' },
-    ongoing: { bg: 'var(--success-light)', color: 'var(--success-text)' },
-    finished: { bg: 'var(--bg-muted)', color: 'var(--text-secondary)' },
+  const makeupStart = localDateTimeToIso(makeupStartTime)
+  const makeupEnd = localDateTimeToIso(makeupEndTime)
+  const makeupError = !makeupTitle.trim() ? '请填写作业标题'
+    : !makeupStart || !makeupEnd ? '请选择开始和结束时间'
+    : makeupEnd <= makeupStart ? '结束时间必须晚于开始时间' : ''
+  function openMakeup() {
+    if (!contest) return
+    const start = new Date()
+    const end = new Date(start)
+    end.setDate(end.getDate() + 7)
+    setMakeupTitle(contest.title.slice(0, 193) + ' - 补题练习')
+    setMakeupStartTime(toLocalDateTimeInput(start))
+    setMakeupEndTime(toLocalDateTimeInput(end))
+    setMakeupDirty(false)
+    setShowMakeupModal(true)
   }
-  const sc = statusColors[contest.status] || statusColors.upcoming
+  async function submitMakeup() {
+    if (creatingMakeup.current || makeupError) return
+    creatingMakeup.current = true
+    setMakeupLoading(true)
+    try {
+      const res = await createContestMakeupHomework(contestId, {
+        title: makeupTitle.trim(), startTime: makeupStart, endTime: makeupEnd,
+      })
+      if (!res.ok) throw res.error
+      setShowMakeupModal(false)
+      const href = resourceHref('homework', navigationContext, res.data.id)
+      if (href) router.push(href)
+      else toast.success('已创建补题作业')
+    } catch (err: unknown) {
+      toast.error(publicErrorMessage(err, '创建失败'))
+    } finally {
+      creatingMakeup.current = false
+      setMakeupLoading(false)
+    }
+  }
 
   // ========== Render ==========
 
@@ -340,17 +363,28 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
     <div className={styles.page}>
       <div className={styles.headerArea}>
         <div className={styles.hero}>
-          <div className={styles.eyebrow}><span>{tl}工作台</span>{contest.sourceContestId && <StatusBadge variant="info">补题练习</StatusBadge>}<StatusBadge variant={contest.status === 'ongoing' ? 'success' : contest.status === 'upcoming' ? 'info' : 'neutral'}>{contest.status === 'upcoming' ? '未开始' : contest.status === 'ongoing' ? '进行中' : '已结束'}</StatusBadge></div>
+          <div className={styles.eyebrow}>{contest.sourceContestId && <StatusBadge variant="info">补题练习</StatusBadge>}<StatusBadge variant={status === 'ongoing' ? 'success' : status === 'upcoming' ? 'info' : 'neutral'}>{status === 'upcoming' ? '即将开始' : status === 'ongoing' ? '进行中' : '已结束'}</StatusBadge>
+            <span>{fmtLabel} · {contest.problemCount} 题</span>
+            <span>{activityPeriod(contest.startTime, contest.endTime)}</span>
+          </div>
           <PageHeader
             title={contest.title}
-            breadcrumbs={[{ label: tl, href: backUrl }, { label: contest.title }]}
-            actions={<div className={styles.actions}>{!isFinished && <span className={styles.countdown}>{timeDisplay}</span>}{contest.isAdmin && <Button variant="outline" icon={<BookOpenCheck size={16} />} onClick={() => router.push(`${pathname.replace(/\/$/, '')}/statements`)}>题面选择</Button>}{contest.isAdmin && <Button variant="outline" icon={<RotateCcw size={16} />} onClick={() => setShowRejudgeModal(true)}>重测</Button>}{contest.isAdmin && isFinished && contest.organizationId && <Button variant="outline" icon={<FilePlus2 size={16} />} onClick={() => { setMakeupTitle(`${contest.title} - 补题练习`); setMakeupStartTime(new Date().toISOString().slice(0, 16)); setMakeupEndTime(new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString().slice(0, 16)); setShowMakeupModal(true) }}>创建补题作业</Button>}{contest.isAdmin && <Button variant="secondary" icon={<Edit3 size={16} />} onClick={() => actions.setShowEditModal(true)}>编辑</Button>}{contest.isAdmin && <Button variant="danger" icon={<Trash2 size={16} />} onClick={() => actions.setShowDeleteConfirm(true)}>删除</Button>}</div>}
+            breadcrumbs={[{ label: tl, href: backUrl }]}
+            actions={<div className={styles.actions}>
+              {!isFinished && <span className={styles.countdown}>{timeDisplay}</span>}
+              {contest.isAdmin && isFinished && contest.organizationId && contest.type === 'contest' && contest.problemCount > 0 &&
+                <Button variant="outline" icon={<FilePlus2 size={16} />} onClick={openMakeup}>创建补题作业</Button>}
+              {contest.isAdmin && <Button variant="secondary" icon={<Edit3 size={16} />} onClick={() => actions.setShowEditModal(true)}>编辑</Button>}
+            </div>}
           />
-          <div className={styles.stats}>
-            <div className={styles.stat}><span className={styles.statLabel}>赛制</span><span className={styles.statValue}>{fmtLabel}</span></div>
-            <div className={styles.stat}><span className={styles.statLabel}>题目</span><span className={styles.statValue}>{contest.problemCount} 题</span></div>
-            <div className={styles.stat}><span className={styles.statLabel}>时间范围</span><span className={styles.statValue}>{new Date(contest.startTime).toLocaleString('zh-CN')} 至 {new Date(contest.endTime).toLocaleString('zh-CN')}</span></div>
-          </div>
+          {contest.isAdmin && <details className={styles.management}>
+            <summary>更多管理操作</summary>
+            <div>
+              <Button variant="outline" icon={<BookOpenCheck size={16} />} onClick={() => router.push(`${pathname.replace(/\/$/, '')}/statements`)}>题面选择</Button>
+              <Button variant="outline" icon={<RotateCcw size={16} />} onClick={() => setShowRejudgeModal(true)}>重测</Button>
+              <Button variant="danger" icon={<Trash2 size={16} />} onClick={() => actions.setShowDeleteConfirm(true)}>删除</Button>
+            </div>
+          </details>}
         </div>
       </div>
 
@@ -388,7 +422,7 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
             <div className={styles.lockedInner}><LockKeyhole size={36} aria-hidden="true" />
             <h2 className={unifiedStyles.u1}>{tl}尚未开始</h2>
             <p className={unifiedStyles.u2}>
-              开始时间：{new Date(contest.startTime).toLocaleString('zh-CN')}
+              开始后自动显示题目。
             </p>
             </div>
           </div>
@@ -431,7 +465,7 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
             recordLastSaved={recordLastSaved}
             recordEditMode={recordEditMode}
             setRecordEditMode={setRecordEditMode}
-            trainingStatus={contest.status as 'upcoming' | 'ongoing' | 'finished'}
+            trainingStatus={status as 'upcoming' | 'ongoing' | 'finished'}
             onSubmitClick={() => actions.setShowSubmitModal(true)}
             onManageContentClick={() => setShowContentSelectionModal(true)}
             onConfigureIo={() => {
@@ -495,7 +529,7 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
 
         {activeTab === 'attachments' && (
           <ActivityMaterialsPanel kind="contest" id={contestId}
-            scopeKey={`${sessionKey}:${organizationId || 'personal'}`} refreshKey={contest.status} />
+            scopeKey={`${sessionKey}:${organizationId || 'personal'}`} refreshKey={status} />
         )}
 
         {activeTab === 'ranking' && canViewRanking && (
@@ -580,11 +614,11 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
       />
 
       {/* Submit Code Modal */}
-      {actions.showSubmitModal && contest.status === 'ongoing' && <SubmissionCodeDialog
+      {actions.showSubmitModal && status === 'ongoing' && <SubmissionCodeDialog
         isOpen
         onClose={() => actions.setShowSubmitModal(false)}
         title={(() => {
-          const trainingFinished = (contest.status as string) === 'finished' || new Date() > new Date(contest.endTime)
+          const trainingFinished = isFinished || new Date() > new Date(contest.endTime)
           const hideProblemId = !contest.problemIdVisible && !trainingFinished && !contest.isAdmin
           const platformPrefix = selectedProblem?.platform ? `${ojPlatformDisplayName(selectedProblem.platform)} ` : ''
           const problemIdPart = hideProblemId ? '' : (selectedProblem?.platformProblemId || '')
@@ -655,73 +689,17 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
         loading={actions.deleting}
       />
 
-      {/* Makeup Homework Modal */}
-      <FormDialog
-        isOpen={showMakeupModal}
-        onClose={() => setShowMakeupModal(false)}
-        title="创建补题作业"
-        size="md"
-      >
-        <div className={unifiedStyles.u9}>
-          <div>
-            <label className={unifiedStyles.u10}>标题</label>
-            <Input
-              value={makeupTitle}
-              onChange={e => setMakeupTitle(e.target.value)}
-              className={unifiedStyles.u11}
-            />
-          </div>
-          <div>
-            <label className={unifiedStyles.u10}>开始时间</label>
-            <Input
-              type="datetime-local"
-              value={makeupStartTime}
-              onChange={e => setMakeupStartTime(e.target.value)}
-              className={unifiedStyles.u11}
-            />
-          </div>
-          <div>
-            <label className={unifiedStyles.u10}>结束时间</label>
-            <Input
-              type="datetime-local"
-              value={makeupEndTime}
-              onChange={e => setMakeupEndTime(e.target.value)}
-              className={unifiedStyles.u11}
-            />
-          </div>
-          <div className={unifiedStyles.u12}>
-            <Button variant="primary"
-              onClick={() => setShowMakeupModal(false)}
-              className={unifiedStyles.u13}
-            >
-              取消
-            </Button>
-            <Button variant="ghost"
-              onClick={async () => {
-                setMakeupLoading(true)
-                try {
-                  const res = await createContestMakeupHomework(contestId, {
-                    title: makeupTitle,
-                    startTime: makeupStartTime ? new Date(makeupStartTime).toISOString() : undefined,
-                    endTime: new Date(makeupEndTime).toISOString(),
-                  })
-                  if (!res.ok) throw res.error
-                  setShowMakeupModal(false)
-                  const homeworkHref = resourceHref('homework', navigationContext, res.data.id)
-                  if (homeworkHref) router.push(homeworkHref)
-                } catch (err: unknown) {
-                  toast.error(publicErrorMessage(err, '创建失败'))
-                } finally {
-                  setMakeupLoading(false)
-                }
-              }}
-              disabled={makeupLoading || !makeupEndTime}
-            >
-              {makeupLoading ? '创建中...' : '创建'}
-            </Button>
-          </div>
+      {showMakeupModal && <FormDialog isOpen onClose={() => setShowMakeupModal(false)}
+        title="创建补题作业" size="md" description={'本场比赛的题目去重后全部设为必做。' + localDateTimeZoneLabel()}
+        onSubmit={submitMakeup} loading={makeupLoading} dirty={makeupDirty}
+        submitText="创建作业" submitDisabled={Boolean(makeupError)}>
+        <div className={unifiedStyles.u9} onChange={() => setMakeupDirty(true)}>
+          <label>作业标题<Input required maxLength={200} disabled={makeupLoading} value={makeupTitle} onChange={e => setMakeupTitle(e.target.value)} /></label>
+          <label>开始时间<Input type="datetime-local" required disabled={makeupLoading} value={makeupStartTime} onChange={e => setMakeupStartTime(e.target.value)} /></label>
+          <label>结束时间<Input type="datetime-local" required disabled={makeupLoading} value={makeupEndTime} onChange={e => setMakeupEndTime(e.target.value)} /></label>
+          {makeupError && <p role="alert">{makeupError}</p>}
         </div>
-      </FormDialog>
+      </FormDialog>}
     </div>
   )
 }

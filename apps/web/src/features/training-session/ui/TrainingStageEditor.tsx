@@ -1,5 +1,6 @@
 'use client'
 
+import { activityDuration } from '@/lib/activityTime'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Plus, Trash2, UserMinus, UserPlus } from 'lucide-react'
 import { UserAvatar } from '@/components/user/UserAvatar'
@@ -203,8 +204,8 @@ export function TrainingStageEditor(props: Props) {
         <div><h3>阶段设置</h3><p>时间到后，阶段自动结束。</p></div>
         <div className={styles.compactGrid}>
           {readOnly
-            ? <><div className={styles.readOnlyField}><span>阶段名称</span><strong>{stageName}</strong></div><div className={styles.readOnlyField}><span>时长</span><strong>{durationMinutes} 分钟</strong></div></>
-            : <><label className={styles.field}>阶段名称<Input value={stageName} maxLength={200} onChange={event => onStageNameChange(event.target.value)} /></label><label className={styles.field}>时长（分钟）<Input disabled={activeStructureLocked} type="number" min={1} max={10080} value={durationMinutes} onChange={event => onDurationChange(Number(event.target.value))} />{activeStructureLocked && <small>阶段开始后请使用“延时”增加时长。</small>}</label></>}
+            ? <><div className={styles.readOnlyField}><span>阶段名称</span><strong>{stageName}</strong></div><div className={styles.readOnlyField}><span>时长</span><strong>{activityDuration(durationMinutes * 60)}</strong></div></>
+            : <><label className={styles.field}>阶段名称<Input value={stageName} maxLength={200} onChange={event => onStageNameChange(event.target.value)} /></label><label className={styles.field}>时长（分钟）<Input disabled={activeStructureLocked} type="number" min={1} max={10080} value={durationMinutes} onChange={event => onDurationChange(Number(event.target.value))} /><small>{activeStructureLocked ? '阶段开始后请使用“延时”增加时长。' : '最长 7 天'}</small></label></>}
         </div>
       </section>
 
@@ -222,7 +223,7 @@ export function TrainingStageEditor(props: Props) {
           <div><h3>分组、学生与赛制</h3><p>每名学生在本阶段只属于一个组。</p></div>
           {!readOnly && <Button type="button" variant="secondary" size="sm" icon={<Plus size={15} />} disabled={groups.length >= 50} title={groups.length >= 50 ? '每个阶段最多设置 50 个分组' : undefined} onClick={addGroup}>添加分组</Button>}
         </div>
-        <div className={styles.problemGroupTabs} role="tablist" aria-label="阶段分组">
+        {groups.length > 1 && <div className={styles.problemGroupTabs} role="tablist" aria-label="阶段分组">
           {groups.map(group => <Button
             key={group.clientKey}
             type="button"
@@ -232,7 +233,7 @@ export function TrainingStageEditor(props: Props) {
             aria-selected={group.clientKey === activeGroup?.clientKey}
             onClick={() => { setActiveGroupKey(group.clientKey); setMemberPanelOpen(false) }}
           >{group.name || '未命名组'} · {group.members.length}人 · {group.format} · {group.problemIds.length}题</Button>)}
-        </div>
+        </div>}
 
         {activeGroup && <div className={styles.stageGroupEditor}>
           <div className={styles.compactGrid}>
@@ -242,7 +243,7 @@ export function TrainingStageEditor(props: Props) {
           </div>
 
           <div className={styles.stageMemberHeader}>
-            <strong>{activeGroup.name}学生</strong>
+            <strong>学生名单</strong>
             <span>{persisted
               ? `${activeGroup.members.filter(member => persistedMemberIdSet.has(String(member.userId))).length} 人已安排 · ${activeGroup.members.filter(member => !persistedMemberIdSet.has(String(member.userId))).length} 人本次新增`
               : `${activeGroup.members.filter(member => member.action !== 'INVITE').length} 人拟加入 · ${activeGroup.members.filter(member => member.action === 'INVITE').length} 人保存后邀请`}</span>
@@ -250,14 +251,17 @@ export function TrainingStageEditor(props: Props) {
             {!readOnly && <Button type="button" size="sm" variant="ghost" aria-label={'删除' + activeGroup.name} title={groups.length === 1 ? '至少保留一个分组' : activeGroup.members.length ? '请先移动或移除组内学生' : '删除空组'} disabled={groups.length === 1 || Boolean(activeGroup.members.length)} onClick={deleteActiveGroup}><Trash2 size={16} /></Button>}
           </div>
 
-          {!memberPanelOpen && <div className={styles.stageMemberList}>
+          {!memberPanelOpen && !activeGroup.members.length && <p className={styles.muted}>本组还没有学生。</p>}
+          {!memberPanelOpen && activeGroup.members.length > 0 && <details key={activeGroup.clientKey}>
+            <summary>查看名单（{activeGroup.members.length} 人）</summary>
+            <div className={styles.stageMemberList}>
             {displayedMembers.map(member => <div className={styles.stageMemberChip} key={member.userId}>
               <UserAvatar className={styles.stagePersonAvatar} avatar={member.avatar} username={member.username} name={member.displayName} size="sm" decorative />
               <span className={styles.stagePersonText}><strong>{member.displayName}</strong><small>@{member.username}{member.action === 'INVITE' ? ' · 保存后邀请' : ''}</small></span>
             </div>)}
-            {!activeGroup.members.length && <p className={styles.muted}>本组还没有学生。</p>}
             {activeGroup.members.length > memberDisplayLimit && <Button type="button" size="sm" variant="ghost" onClick={() => setMemberDisplayLimit(limit => limit + ROSTER_RENDER_BATCH)}>显示更多成员（剩余 {activeGroup.members.length - memberDisplayLimit} 人）</Button>}
-          </div>}
+            </div>
+          </details>}
 
           {memberPanelOpen && !readOnly && <div className={styles.stageStudentManager}>
             <div className={styles.stageManagedMembers}>
@@ -300,11 +304,11 @@ export function TrainingStageEditor(props: Props) {
       </section>
 
       {activeGroup && <section className={styles.setupSection + ' ' + styles.problemSetupSection}>
-        <div><h3>{activeGroup.name}题目</h3></div>
-        {readOnly ? <div role="tabpanel" aria-label={activeGroup.name + '题目'} className={styles.stageReadOnlyProblems}>
-          {referencesForTrainingGroup(activeGroup, catalog).map((reference, index) => <div key={reference.problem.id}><span>{index + 1}</span><span className={styles.stageReadOnlyProblemContent}>{reference.alias ? <><strong>{reference.alias}</strong><ProblemReferenceLink problem={reference.problem} showIdentity={false} /></> : <ProblemReferenceLink problem={reference.problem} showIdentity={false} />}</span></div>)}
+        <div><h3>训练题目</h3></div>
+        {readOnly ? <div role={groups.length > 1 ? 'tabpanel' : 'region'} aria-label={activeGroup.name + ' · 训练题目'} className={styles.stageReadOnlyProblems}>
+          {referencesForTrainingGroup(activeGroup, catalog).map((reference, index) => <div key={reference.problem.id}><span>{index + 1}</span><span className={styles.stageReadOnlyProblemContent}>{reference.alias && reference.alias.trim() !== reference.problem.title.trim() ? <><strong>{reference.alias}</strong><ProblemReferenceLink problem={reference.problem} showIdentity={false} /></> : <ProblemReferenceLink problem={reference.problem} showIdentity={false} />}</span></div>)}
           {!activeGroup.problemIds.length && <p className={styles.muted}>本组没有保存的题目。</p>}
-        </div> : groups.map(group => <div key={group.clientKey} role="tabpanel" aria-label={group.name + '题目'} hidden={group.clientKey !== activeGroup.clientKey}>
+        </div> : groups.map(group => <div key={group.clientKey} role={groups.length > 1 ? 'tabpanel' : 'region'} aria-label={group.name + ' · 训练题目'} hidden={group.clientKey !== activeGroup.clientKey}>
           <ProblemListEditor
             references={referencesForTrainingGroup(group, catalog)}
             onReplace={references => replaceProblems(group.clientKey, references)}
@@ -323,11 +327,11 @@ export function TrainingStageEditor(props: Props) {
       <h3>本阶段安排</h3>
       <dl>
         <div><dt>学生</dt><dd>{summary.confirmedCount} 人{persisted ? '已安排' : '拟加入'}{summary.inviteCount ? `，${summary.inviteCount} 人${persisted ? '待接受邀请' : '保存后邀请'}` : ''}</dd></div>
-        <div><dt>阶段</dt><dd>{stageName || '未命名'} · {durationMinutes || 0} 分钟</dd></div>
+        <div><dt>阶段</dt><dd>{stageName || '未命名'} · {activityDuration(durationMinutes * 60)}</dd></div>
         <div><dt>分组</dt><dd>{summary.groupCount} 组</dd></div>
-        <div><dt>题目</dt><dd>{summary.distinctProblemCount} 道不同题目</dd></div>
+        <div><dt>题目</dt><dd>{summary.distinctProblemCount} 题{groups.length > 1 && '（去重）'}</dd></div>
       </dl>
-      <div className={styles.stageSummaryGroups}>{groups.map(group => <Button type="button" variant="text" key={group.clientKey} onClick={() => setActiveGroupKey(group.clientKey)}><strong>{group.name || '未命名组'}</strong><span>{group.members.filter(member => member.action !== 'INVITE').length} 人{group.members.some(member => member.action === 'INVITE') ? `，${group.members.filter(member => member.action === 'INVITE').length} 人${persisted ? '待接受' : '保存后邀请'}` : ''} · {group.format} · {group.problemIds.length} 题</span></Button>)}</div>
+      {groups.length > 1 && <div className={styles.stageSummaryGroups}>{groups.map(group => <Button type="button" variant="text" key={group.clientKey} onClick={() => setActiveGroupKey(group.clientKey)}><strong>{group.name || '未命名组'}</strong><span>{group.members.filter(member => member.action !== 'INVITE').length} 人{group.members.some(member => member.action === 'INVITE') ? `，${group.members.filter(member => member.action === 'INVITE').length} 人${persisted ? '待接受' : '保存后邀请'}` : ''} · {group.format} · {group.problemIds.length} 题</span></Button>)}</div>}
       {validationMessage && <p className={styles.validationError}>{validationMessage}</p>}
     </aside>
   </div><ConfirmDialog isOpen={Boolean(pendingDeleteGroupKey)} onClose={() => setPendingDeleteGroupKey('')} onConfirm={() => removeGroup(pendingDeleteGroupKey)} title="删除这个空分组？" message="该分组尚未保存的题目安排会一并丢弃。" confirmText="删除分组" danger /></>

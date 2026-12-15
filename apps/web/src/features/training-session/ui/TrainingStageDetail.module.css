@@ -1,0 +1,14 @@
+.review { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.groups { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.review h3 { font-size: var(--text-base); }
+.review table { width: 100%; border-collapse: collapse; table-layout: fixed; font-variant-numeric: tabular-nums; }
+.review th, .review td { text-align: center; padding: 12px 6px; border-bottom: 1px solid var(--border); }
+.review th:first-child { width: 52%; text-align: left; }
+.review thead { background: var(--bg-muted); color: var(--text-secondary); }
+.review th button { text-align: left; color: var(--primary); cursor: pointer; font: inherit; overflow-wrap: anywhere; }
+.review th button:hover { text-decoration: underline; }
+.note { color: var(--text-secondary); margin: 0; }
+.review small, .members span { color: var(--text-secondary); font-size: var(--text-label); font-weight: 400; display: block; }
+.review details + details { border-top: 1px solid var(--border); }
+.review summary { padding-block: 12px; font-weight: 600; cursor: pointer; }
+.members { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(155px,100%),1fr)); gap: 12px; list-style: none; padding: 12px 0; max-height: 16rem; overflow: auto; }

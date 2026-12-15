@@ -164,7 +164,7 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
   const create = async (action: SubmitAction) => {
     if (submitting) return
     setAttempted(true)
-    const metadataError = !title.trim() ? '请填写训练名称' : !organizationId && !scopeTeamId ? '请选择训练团队' : !stageName.trim() ? '请填写阶段名称' : !Number.isFinite(durationMinutes) || durationMinutes < 1 ? '阶段时长至少为 1 分钟' : durationMinutes > 10080 ? '阶段时长不能超过 7 天' : ''
+    const metadataError = !title.trim() ? '请填写训练名称' : !organizationId && !scopeTeamId ? '请选择训练团队' : !stageName.trim() ? '请填写阶段名称' : !Number.isInteger(durationMinutes) || durationMinutes < 1 ? '阶段时长请填写正整数（分钟）' : durationMinutes > 10080 ? '阶段时长不能超过 7 天' : ''
     const error = metadataError || getTrainingGroupValidation(groups, blockedByGroup, action === 'start' ? 'start' : 'draft').message
     if (error) {
       toast.error(error)

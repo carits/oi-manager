@@ -167,7 +167,7 @@ export function TrainingStageEditorDialog({ sessionId, workspace, stageId, savin
   const saveStage = async (startImmediately = false) => {
     if (saving || stageReadOnly || !ready) return
     setStageAttempted(true)
-    const metadataError = !stageName.trim() ? '请填写阶段名称' : !Number.isFinite(durationMinutes) || durationMinutes < 1 ? '阶段时长至少为 1 分钟' : durationMinutes > 10080 ? '阶段时长不能超过 7 天' : ''
+    const metadataError = !stageName.trim() ? '请填写阶段名称' : !Number.isInteger(durationMinutes) || durationMinutes < 1 ? '阶段时长请填写正整数（分钟）' : durationMinutes > 10080 ? '阶段时长不能超过 7 天' : ''
     const error = metadataError || getTrainingGroupValidation(groups, blockedByGroup, startImmediately || activeStageStructureLocked ? 'start' : 'draft').message
     if (error) {
       toast.error(error)

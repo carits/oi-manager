@@ -1,5 +1,7 @@
 'use client'
 
+import { activityDuration } from '@/lib/activityTime'
+import { localDateTimeZoneLabel, toLocalDateTimeInput } from '@/lib/localDateTime'
 import { publicErrorMessage } from '@/lib/humanErrors'
 import { useState, useEffect, useRef } from 'react'
 import collisionStyles from './ContestFormModal.collision.module.css'
@@ -12,11 +14,6 @@ import { ConfirmDialog, FormDialog } from '@/components/ui/Dialogs'
 import { useAuth } from '@/features/auth'
 import { ProblemListEditor, type AddProblemReferences } from '@/features/problem-selection'
 import { assertContestProblemMembership, contestProblemDeletions, contestProblemOrders, contestProblemSnapshot } from '../model/contestSaveIntegrity'
-
-function toLocalDatetimeString(date: Date): string {
-  const pad = (value: number) => String(value).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
-}
 
 type StepResponse<T> = { success: boolean; data?: T; message?: string }
 function responseData<T>(response: StepResponse<T>, message: string): T {
@@ -196,10 +193,10 @@ function ContestFormEditor({ isOpen, onClose, teamId, schoolId, organizationId, 
       if (now.getMinutes() > 0 || now.getSeconds() > 0) hours += 1
       if (hours >= 22) { date.setDate(date.getDate() + 1); hours = 8 }
       date.setHours(hours, 0, 0, 0)
-      setStartTime(toLocalDatetimeString(date))
+      setStartTime(toLocalDateTimeInput(date))
       const end = new Date(date)
       end.setHours(end.getHours() + 3)
-      setEndTime(toLocalDatetimeString(end))
+      setEndTime(toLocalDateTimeInput(end))
       readyRef.current = true
       return () => { cancelled = true }
     }
@@ -238,11 +235,11 @@ function ContestFormEditor({ isOpen, onClose, teamId, schoolId, organizationId, 
         setProblemIdVisible(info.problemIdVisible ?? false)
         setSolutionVisible(info.solutionVisible ?? false)
         setIncludeAdminInRanking(info.includeAdminInRanking ?? false)
-        const start = toLocalDatetimeString(new Date(info.startTime))
+        const start = toLocalDateTimeInput(new Date(info.startTime))
         setStartTime(start)
         setOriginalStartTimeStr(start)
         setOriginalStartTime(new Date(info.startTime))
-        setEndTime(toLocalDatetimeString(new Date(info.endTime)))
+        setEndTime(toLocalDateTimeInput(new Date(info.endTime)))
         if (config) {
           setRatingScope(config.scope || 'NONE')
           setRatingWeight(String(config.weight ?? 1))
@@ -626,6 +623,9 @@ function ContestFormEditor({ isOpen, onClose, teamId, schoolId, organizationId, 
                 {mode !== 'contest' && <label><span className={unifiedStyles.fieldLabel}>赛制</span><Select aria-label="赛制" value={format} disabled={saving} onChange={event => setFormat(event.target.value as typeof format)}><option value="ioi">IOI（即时反馈 + 部分分）</option><option value="icpc">ICPC（即时反馈 + AC / 罚时）</option><option value="oi">OI（赛中不反馈，赛后统一公布）</option></Select></label>}
                 <label><span className={unifiedStyles.fieldLabel}>开始时间 *</span><Input type="datetime-local" value={startTime} disabled={saving} onChange={event => setStartTime(event.target.value)} /></label>
                 <label><span className={unifiedStyles.fieldLabel}>结束时间 *</span><Input type="datetime-local" value={endTime} disabled={saving} onChange={event => setEndTime(event.target.value)} /></label>
+                <p className={unifiedStyles.fullField}>{localDateTimeZoneLabel()}
+                  {Date.parse(endTime) > Date.parse(startTime) && ' · 时长 ' + activityDuration((Date.parse(endTime) - Date.parse(startTime)) / 1000)}
+                </p>
               </div>
             </section>
 

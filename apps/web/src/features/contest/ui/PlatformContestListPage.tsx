@@ -1,5 +1,8 @@
 'use client'
 
+import { contestLifecycle, compareContestSchedules } from '@/lib/contestOrdering'
+import { activityPeriod } from '@/lib/activityTime'
+import { useContestClock } from './useContestClock'
 import { useState } from 'react'
 import { CalendarClock, Plus } from 'lucide-react'
 import { useAuth } from '@/features/auth'
@@ -31,10 +34,6 @@ const statusPresentation = {
   finished: { label: '已结束', variant: 'neutral' as const },
 }
 
-function displayTime(value: string) {
-  return new Date(value).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
-}
-
 export function PlatformContestListPage({ basePath }: { basePath: '/admin' | '/platform-admin' }) {
   const { sessionKey } = useAuth()
   const [creating, setCreating] = useState(false)
@@ -43,6 +42,7 @@ export function PlatformContestListPage({ basePath }: { basePath: '/admin' | '/p
     dedupingInterval: 15_000,
   })
 
+  const now = useContestClock(resource.data || [])
   return (
     <PageFrame>
       <PageHeader
@@ -52,8 +52,8 @@ export function PlatformContestListPage({ basePath }: { basePath: '/admin' | '/p
       <AsyncRegion state={resource.state} onRetry={resource.retry} emptyText="尚未创建平台比赛" skeletonRows={5}>
         {(contests, refreshing) => (
           <div className={activityStyles.list} aria-busy={refreshing || undefined}>
-            {contests.map(contest => {
-              const status = statusPresentation[contest.status as keyof typeof statusPresentation] || statusPresentation.upcoming
+            {[...contests].sort((a, b) => compareContestSchedules(a, b, now)).map(contest => {
+              const status = statusPresentation[contestLifecycle(contest, now)]
               const ratingLabel = contest.ratingConfig?.scope === 'BOTH'
                 ? '全局 + 组织 Rating'
                 : contest.ratingConfig?.scope === 'GLOBAL'
@@ -68,7 +68,7 @@ export function PlatformContestListPage({ basePath }: { basePath: '/admin' | '/p
                   kindLabel={contest.format.toUpperCase()}
                   status={<StatusBadge variant={status.variant}>{status.label}</StatusBadge>}
                   meta={[
-                    <><CalendarClock size={15} />{displayTime(contest.startTime)} 至 {displayTime(contest.endTime)}</>,
+                    <><CalendarClock size={15} />{activityPeriod(contest.startTime, contest.endTime)}</>,
                     <>{ratingLabel}</>,
                   ]}
                   stats={[{ value: contest.problemCount, label: '题目' }, { value: contest.participantCount, label: '参与人数' }]}

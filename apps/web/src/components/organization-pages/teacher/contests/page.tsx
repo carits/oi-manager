@@ -47,7 +47,7 @@ export default function TeacherContestsPage() {
           {scopeType === 'organization' && scopeId ? <TeamContestList
             key={scopeId} organizationId={scopeId} basePath={pathPrefix} isAdmin={canManage} mode='contest'
             onQuickCreateClose={fromOverview ? () => router.replace(pathPrefix + '/overview') : undefined}
-          /> : scopeType === 'team' && scopeId ? <TeamContestList teamId={scopeId} basePath={pathPrefix} isAdmin mode='contest' /> : null}
+          /> : scopeType === 'team' && scopeId ? <TeamContestList key={scopeId} teamId={scopeId} basePath={pathPrefix} isAdmin mode='contest' /> : null}
         </>}
       </AsyncRegion>
     </PageFrame>
