@@ -12,6 +12,7 @@ import { SkeletonRegion } from '@/components/ui/AsyncRegion'
 import { TableRoot, TableHead, TableBody, TableRow, TableHeaderCell, TableCell } from '@/components/ui/TablePrimitives'
 import { createClientUUID } from '@/lib/uuid'
 import { useToast } from '@/components/ui/Toast'
+import { UserIdentityLink } from '@/features/user-profile'
 import { adjustAiTokenPool, getAiTokenUsage, getEvaluationBudget } from '../api/aiGovernanceApi'
 import styles from '../AiGovernance.module.css'
 
@@ -148,7 +149,7 @@ export function PlatformAiGovernancePage() {
       </div>
       <div className={styles.tableScroll}>
         <TableRoot><TableHead><TableRow><TableHeaderCell>用户</TableHeaderCell><TableHeaderCell>今日额度</TableHeaderCell><TableHeaderCell>已消费</TableHeaderCell><TableHeaderCell>预占</TableHeaderCell><TableHeaderCell>可用</TableHeaderCell></TableRow></TableHead><TableBody>
-          {evaluation?.users.length ? evaluation.users.map(item => <TableRow key={item.id}><TableCell>{item.username}</TableCell><TableCell>{item.limitCredits}</TableCell><TableCell>{item.consumedCredits}</TableCell><TableCell>{item.reservedCredits}</TableCell><TableCell>{item.availableCredits}</TableCell></TableRow>) : <TableRow><TableCell colSpan={6}>今日暂无用户评估消耗</TableCell></TableRow>}
+          {evaluation?.users.length ? evaluation.users.map(item => <TableRow key={item.id}><TableCell><UserIdentityLink id={item.subjectId} name={item.username} /></TableCell><TableCell>{item.limitCredits}</TableCell><TableCell>{item.consumedCredits}</TableCell><TableCell>{item.reservedCredits}</TableCell><TableCell>{item.availableCredits}</TableCell></TableRow>) : <TableRow><TableCell colSpan={6}>今日暂无用户评估消耗</TableCell></TableRow>}
         </TableBody></TableRoot>
       </div>
     </section>

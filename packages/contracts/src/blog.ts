@@ -75,7 +75,7 @@ export const BlogDiscoveryDetailSchema = z.looseObject({
   type: BlogPostTypeSchema,
   visibility: BlogVisibilitySchema,
   publishedAt: DateTimeWireSchema.nullable().optional(),
-  author: z.looseObject({ username: z.string() }),
+  author: z.looseObject({ id: z.union([z.string(), z.number()]).optional(), username: z.string() }),
   currentVersion: z.looseObject({
     title: z.string(),
     summary: z.string().nullable().optional(),

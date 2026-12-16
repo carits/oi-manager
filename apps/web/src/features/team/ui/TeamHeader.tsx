@@ -13,6 +13,7 @@ import { useToast } from '@/components/ui/Toast'
 import type { TeamDetail } from '@/features/team'
 import type { TeamPermission } from '@/features/team'
 import { uploadTeamAvatar } from '@/features/team'
+import { UserIdentityLink } from '@/features/user-profile'
 import { getAssetUrl } from '@/lib/assets'
 import styles from './Team.module.css'
 
@@ -125,7 +126,7 @@ export function TeamHeader({
               <span className={styles.roleTag}>{team.isPublic ? <Users size={14} aria-hidden="true" /> : <LockKeyhole size={14} aria-hidden="true" />}{visibilityLabel}</span>
             </div>
             <div className={styles.teamOverviewMeta}>
-              <span><Crown size={14} aria-hidden="true" />所有者 {ownerName}</span>
+              <span><Crown size={14} aria-hidden="true" />所有者 <UserIdentityLink id={team.owner?.id} name={ownerName} username={team.owner?.username} /></span>
               <span><School size={14} aria-hidden="true" />{scopeLabel}</span>
               <span><Users size={14} aria-hidden="true" />成员 {memberCount}</span>
               <span><ShieldCheck size={14} aria-hidden="true" />管理员 {adminCount}</span>

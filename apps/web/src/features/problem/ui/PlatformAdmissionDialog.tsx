@@ -9,6 +9,7 @@ import { ConfirmDialog, DetailDialog } from '@/components/ui/Dialogs'
 import { Input } from '@/components/ui/FormControls'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { useToast } from '@/components/ui/Toast'
+import { UserIdentityLink } from '@/features/user-profile'
 import { publicErrorMessage } from '@/lib/humanErrors'
 import { ojPlatformDisplayName } from '@/lib/oj-platforms'
 import {
@@ -334,7 +335,7 @@ export function PlatformAdmissionDialog({
                 </div>
                 <div className={styles.detailMetaRow}>
                   <dt>申请人</dt>
-                  <dd>{detail.applicant?.username || '-'}</dd>
+                  <dd>{detail.applicant?.username ? <UserIdentityLink id={detail.applicantUserId} name={detail.applicant.username} openInNewTab /> : '-'}</dd>
                 </div>
                 <div className={styles.detailMetaRow}>
                   <dt>提交时间</dt>

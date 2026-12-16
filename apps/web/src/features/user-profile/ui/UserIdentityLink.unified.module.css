@@ -31,3 +31,8 @@
   color: var(--primary);
   text-decoration: none;
 }
+
+.u3:hover .u1,
+.u3:focus-visible .u1 {
+  text-decoration: underline;
+}

@@ -10,6 +10,7 @@ import { Textarea } from '@/components/ui/FormControls'
 import { useToast } from '@/components/ui/Toast'
 import styles from './BlogWorkspace.module.css'
 import { useAuth } from '@/features/auth'
+import { UserIdentityLink } from '@/features/user-profile'
 import {
   createBlogComment,
   getBlogCommunity,
@@ -132,7 +133,7 @@ export function BlogCommunityPanel({ postId, publicRead = false }: { postId: str
   }
 
   const renderComment = (comment: Comment, reply = false) => <article className={reply ? styles.commentReply : styles.comment} key={comment.id}>
-    <header><strong>{comment.author.username}</strong><time>{new Date(comment.createdAt).toLocaleString('zh-CN')}</time></header>
+    <header><strong><UserIdentityLink id={comment.author.id} name={comment.author.username} /></strong><time>{new Date(comment.createdAt).toLocaleString('zh-CN')}</time></header>
     <p>{comment.content}</p>
     {comment.status === 'visible' && <div className={styles.communityActions}>{!reply && <Button size="sm" variant="ghost" onClick={() => setReplyTo(comment)}>回复</Button>}<Button size="sm" variant="ghost" icon={<Flag size={14} />} onClick={() => void report(comment.id)}>举报</Button>{comment.canDelete && <Button size="sm" variant="ghost" icon={<Trash2 size={14} />} onClick={() => void remove(comment.id)}>删除</Button>}</div>}
     {!reply && comment.replies?.map(item => renderComment(item, true))}

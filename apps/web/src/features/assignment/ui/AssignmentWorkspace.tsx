@@ -19,6 +19,7 @@ import { PageHeader } from '@/components/ui/PageHeader'
 import { SubmissionCodeDialog, SubmissionDetailModal } from '@/features/submission'
 import { ActivityContentTabs, ActivityMaterialsPanel, ActivitySolutionPanel, ActivityProblemStatus, formatActivityAverageScore, formatActivityScore, activityProblemLabel, type ActivityContentTab, type ActivitySolution } from '@/features/activity-content'
 import { UserAvatar } from '@/components/user/UserAvatar'
+import { UserIdentityLink } from '@/features/user-profile'
 import { assignmentLearningStatusLabel, assignmentProgressLabel, assignmentProgressNotes, assignmentProblemScore, assignmentProblemVerdict } from '../model/progressPresentation'
 import { Pagination } from '@/components/ui/Pagination'
 import { Section } from '@/components/ui/Section'
@@ -349,7 +350,7 @@ function ManagerWorkspace({ assignment, activityVersion }: { assignment: Assignm
         </TableRow></TableHead>
         <TableBody>{displayed.recipients.map(recipient => <TableRow key={recipient.id}>
           {batchMode && !readOnly && <TableCell className={styles.selectionColumn}><Input type="checkbox" aria-label={`选择 ${recipient.user.displayName}`} checked={selectedIds.includes(recipient.id)} disabled={matrixUnavailable} onChange={event => select(event.target.checked ? [...selectedIds, recipient.id] : selectedIds.filter(id => id !== recipient.id))} /></TableCell>}
-          <TableHeaderCell scope="row" className={styles.matrixSticky}><div className={styles.studentIdentity}><UserAvatar avatar={recipient.user.avatar} username={recipient.user.username} name={recipient.user.displayName} size="sm" decorative /><div><strong>{recipient.user.displayName}</strong><small>@{recipient.user.username}</small></div></div></TableHeaderCell>
+          <TableHeaderCell scope="row" className={styles.matrixSticky}><div className={styles.studentIdentity}><UserIdentityLink id={recipient.user.id} userType="student" name={recipient.user.displayName} username={recipient.user.username} avatar={recipient.user.avatar} avatarOnly size={32} /><div><UserIdentityLink id={recipient.user.id} userType="student" name={recipient.user.displayName} username={recipient.user.username} /><small>@{recipient.user.username}</small></div></div></TableHeaderCell>
           {matrixProblems.map(problem => {
             const cell = (recipient.cells || recipient.progress).find(item => item.assignmentProblemId === Number(problem.id))
             const label = cell ? assignmentProgressLabel(cell) : ''
@@ -472,7 +473,7 @@ export function AssignmentWorkspace() {
     <PageHeader title={assignment?.title || '作业'} description={assignment?.description || undefined} actions={<><Button variant="secondary" icon={<ArrowLeft size={16} />} onClick={() => requestNavigation(`/org/${params.organizationId}/homeworks`)}>返回列表</Button>{canEditAssignment && !editOpen && <Button onClick={() => updateEditor(true)}>编辑</Button>}{canCancel && <Button variant="secondary" onClick={() => setConfirmCancel(true)}>取消作业</Button>}</>} />
     <AsyncRegion state={resource.state} onRetry={resource.retry} emptyText="作业不存在" skeletonRows={6}>
       {() => assignment && <div className={styles.stack}>
-        <div className={styles.assignmentMeta}>{status && <Badge variant={status.variant}>{status.label}</Badge>}{assignment.creator && <span><UserRound size={15} />布置人：{assignment.creator.displayName}</span>}{assignment.status === 'SCHEDULED' && <span>开放 {formatAssignmentTime(assignment.openAt)}</span>}<span>{assignment.deadlineAt ? `截止 ${formatAssignmentTime(assignment.deadlineAt)}` : '不限时'}</span><span>{assignment.problemCount} 道题</span><span>{assignment.recipientCount} 人</span>{assignment.status === 'RELEASED' && <span>成绩已公布</span>}</div>
+        <div className={styles.assignmentMeta}>{status && <Badge variant={status.variant}>{status.label}</Badge>}{assignment.creator && <span><UserRound size={15} />布置人：<UserIdentityLink id={assignment.creator.id} userType="teacher" name={assignment.creator.displayName} username={assignment.creator.username} /></span>}{assignment.status === 'SCHEDULED' && <span>开放 {formatAssignmentTime(assignment.openAt)}</span>}<span>{assignment.deadlineAt ? `截止 ${formatAssignmentTime(assignment.deadlineAt)}` : '不限时'}</span><span>{assignment.problemCount} 道题</span><span>{assignment.recipientCount} 人</span>{assignment.status === 'RELEASED' && <span>成绩已公布</span>}</div>
         {editOpen && <AssignmentEditorPanel key={id} isOpen assignment={assignment} organizationId={String(params.organizationId)}
           onClose={() => updateEditor(false)} onDirtyChange={setEditorDirty}
           onSaved={next => { setLocal(next); updateEditor(false); void resource.retry() }} />}

@@ -34,6 +34,7 @@ export type AssignmentShape = Prisma.AssignmentGetPayload<{ include: typeof ASSI
 export function assignmentCreatorIdentity(creator: AssignmentShape['CreatorMembership']) {
   const displayName = creator.TeacherProfile?.name.trim() || creator.User.username
   return {
+    id: creator.userId,
     displayName,
     username: creator.User.username,
     title: creator.TeacherProfile?.title || null,

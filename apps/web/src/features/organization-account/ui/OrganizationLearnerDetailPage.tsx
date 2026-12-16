@@ -11,6 +11,7 @@ import { OrganizationContracts, type EndpointData } from '@oi-manager/contracts'
 import { getOrganizationLearnerDetailByMembership, updateOrganizationStudent } from '../api/organizationAccountApi'
 import { MemberTransferPermissionsDialog } from './MemberTransferPermissionsDialog'
 import { useAuth } from '@/features/auth'
+import { UserIdentityLink } from '@/features/user-profile'
 import { getOrganizationTerms } from '@/lib/organizationTerms'
 import { PageFrame } from '@/components/ui/PageFrame'
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -139,7 +140,7 @@ export default function OrganizationLearnerDetailPage() {
             <h2 id="learner-overview"><UserRound size={18} aria-hidden="true" />基本资料</h2>
             <dl className={styles.details}>
               <div><dt>姓名</dt><dd>{detail.name}</dd></div>
-              <div><dt>平台账号</dt><dd>{detail.user.username}</dd></div>
+              <div><dt>平台账号</dt><dd><UserIdentityLink id={detail.user.id} userType="student" name={detail.user.username} /></dd></div>
               <div><dt>组织类型</dt><dd>{typeLabel(detail.organizationType, terms.organization)}</dd></div>
               <div><dt>性别</dt><dd>{detail.gender || '未填写'}</dd></div>
               <div><dt>入学年份</dt><dd>{detail.enrollmentYear || '未填写'}</dd></div>

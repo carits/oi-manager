@@ -67,6 +67,7 @@ export async function listOwnProblemSubmissions(
     const submission = projectSubmissionJudgeResult(rawSubmission)
     return ({
     id: submission.id,
+    userId: rawSubmission.userId,
     username: rawSubmission.User.username,
     oj: submission.oj,
     problemId: submission.problemId,

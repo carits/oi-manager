@@ -41,6 +41,7 @@ hljs.registerLanguage('scala', scala)
 hljs.registerLanguage('swift', swift)
 hljs.registerLanguage('typescript', typescript)
 import { Button } from '@/components/ui/Button'
+import { UserIdentityLink } from '@/features/user-profile'
 import { JudgeResultBadge } from '@/components/ui/JudgeResultBadge'
 import { canonicalizeJudgeResult, getLanguageLabel, judgeFailureSummary, judgeResultLabel } from '@/lib/judge-constants'
 import { ojPlatformDisplayName } from '@/lib/oj-platforms'
@@ -125,7 +126,7 @@ export function SubmissionDetailContent({ detail }: { detail: SubmissionDetailDt
       </section>
 
       <section className={styles.meta} aria-label="提交信息">
-        <span>提交人：{detail.submitterName || detail.username}</span>
+        <span>提交人：<UserIdentityLink id={detail.userId} name={detail.submitterName || detail.username} username={detail.username} /></span>
         <span>提交时间：{new Date(detail.submittedAt).toLocaleString('zh-CN')}</span>
         {!detail.problemSourceHidden && sourceLabel && detail.sourceProblemId && <span>来源：{sourceLabel} · {detail.sourceProblemId}</span>}
       </section>

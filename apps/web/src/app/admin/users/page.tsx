@@ -8,6 +8,7 @@ import { Input, Select, Textarea } from '@/components/ui/FormControls'
 import { Button } from '@/components/ui/Button'
 import { useRouter } from 'next/navigation'
 import { useAuth } from '@/features/auth'
+import { UserIdentityLink } from '@/features/user-profile'
 import { Pagination } from '@/components/ui/Pagination'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
 import { PasswordResetModal } from '@/components/ui/PasswordResetModal'
@@ -201,7 +202,7 @@ export default function AdminUsersPage() {
                   ) : (
                     users.map((user) => (
                       <TableRow key={user.id} className={unifiedStyles.u17}>
-                        <TableCell className={unifiedStyles.u18}>{user.username}</TableCell>
+                        <TableCell className={unifiedStyles.u18}><UserIdentityLink id={user.id} name={user.username} /></TableCell>
                         <TableCell className={unifiedStyles.u19}>{user.profile?.name || '-'}</TableCell>
                         <TableCell className={unifiedStyles.u19}>{organizationRoleLabel(user.accountRole)}</TableCell>
                         <TableCell className={unifiedStyles.u19}>{user.profile?.schoolName || '-'}</TableCell>

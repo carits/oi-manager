@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { MarkdownRenderer } from '@/components/ui/MarkdownRenderer'
+import { UserIdentityLink } from '@/features/user-profile'
 import { BLOG_TYPE_LABELS, BLOG_VISIBILITY_LABELS, type BlogClassificationSnapshot, type BlogPostType, type BlogVisibility } from '../model/blog-contract'
 import { BlogClassificationView, BlogReferenceCards, type PublishedBlogReference } from './BlogPublishedMetadata'
 import { BlogCommunityPanel } from './BlogCommunityPanel'
@@ -33,7 +34,7 @@ export function BlogDiscoveryDetail({ id, workspaceBasePath = '/blog', embedded 
         <div className={styles.meta}><span>{BLOG_TYPE_LABELS[post.type]}</span><span>{BLOG_VISIBILITY_LABELS[post.visibility]}</span><span>V{post.currentVersion.version}</span></div>
         <h1>{post.currentVersion.title}</h1>
         {post.currentVersion.summary && <p>{post.currentVersion.summary}</p>}
-        <small>{post.author.username}{post.publishedAt ? ` · ${new Date(post.publishedAt).toLocaleString('zh-CN')}` : ''}</small>
+        <small><UserIdentityLink id={post.author.id} name={post.author.username} />{post.publishedAt ? ` · ${new Date(post.publishedAt).toLocaleString('zh-CN')}` : ''}</small>
         <BlogClassificationView classification={post.currentVersion.classification} />
       </header>
       <MarkdownRenderer content={post.currentVersion.contentMarkdown} securityProfile="knowledge" />

@@ -16,19 +16,27 @@ interface UserIdentityLinkProps {
   avatar?: string | null
   avatarOnly?: boolean
   showUsername?: boolean
+  openInNewTab?: boolean
   currentSuffix?: string
   size?: number
   style?: CSSProperties
   className?: string
 }
 
-function normalizeUserType(userType?: string | null, personalMode?: boolean): ProfileUserType | null {
-  if (personalMode || userType === 'user') return 'user'
-  if (userType === 'teacher' || userType === 'student') return userType
-  return null
+function normalizeUserId(id?: string | number | null): string | null {
+  if (id == null) return null
+  const value = String(id).trim()
+  return /^[1-9]\d*$/.test(value) ? value : null
 }
 
-function profileHref(id: string | number, userType: ProfileUserType): string {
+function normalizeUserType(userType?: string | null, personalMode?: boolean): ProfileUserType {
+  if (personalMode || userType === 'user') return 'user'
+  if (userType === 'teacher' || userType === 'student') return userType
+  if (userType === 'school_principal' || userType === 'organization_admin') return 'teacher'
+  return 'user'
+}
+
+function profileHref(id: string, userType: ProfileUserType): string {
   return '/profile/' + userType + '/' + id
 }
 
@@ -45,16 +53,18 @@ export function UserIdentityLink({
   avatar,
   avatarOnly = false,
   showUsername = false,
+  openInNewTab = false,
   currentSuffix,
   size = 40,
   style,
   className,
 }: UserIdentityLinkProps) {
-  const pathname = usePathname()
+  const pathname = usePathname() || ''
   const personalMode = isPersonalPath(pathname)
+  const normalizedId = normalizeUserId(id)
   const normalizedType = normalizeUserType(userType, personalMode)
   const label = displayName(name, username, personalMode)
-  const href = id && normalizedType ? profileHref(id, normalizedType) : null
+  const href = normalizedId ? profileHref(normalizedId, normalizedType) : null
   const avatarStyle = {
     '--identity-size': `${size}px`,
     '--identity-avatar': avatar ? `url(${getAssetUrl(avatar)})` : 'none',
@@ -81,7 +91,14 @@ export function UserIdentityLink({
   if (!href) return content
 
   return (
-    <Link prefetch={false} href={href} onClick={(event) => event.stopPropagation()} className={`${unifiedStyles.u3} ${className || ''}`.trim()}>
+    <Link
+      prefetch={false}
+      href={href}
+      target={openInNewTab ? '_blank' : undefined}
+      rel={openInNewTab ? 'noopener noreferrer' : undefined}
+      onClick={(event) => event.stopPropagation()}
+      className={`${unifiedStyles.u3} ${className || ''}`.trim()}
+    >
       {content}
     </Link>
   )

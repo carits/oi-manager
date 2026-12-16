@@ -10,6 +10,7 @@ import { Pagination } from '@/components/ui/Pagination'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
 import { PasswordResetModal } from '@/components/ui/PasswordResetModal'
 import { useToast } from '@/components/ui/Toast'
+import { UserIdentityLink } from '@/features/user-profile'
 import { listManagedUsers, updateManagedUserStatus, type ManagedUser as User } from '@/features/user-admin'
 import { organizationRoleLabel } from '@/lib/humanPresentation'
 
@@ -187,7 +188,7 @@ export default function PlatformAdminUsersPage() {
                   ) : (
                     users.map((user) => (
                       <TableRow key={user.id} className={unifiedStyles.u16}>
-                        <TableCell className={unifiedStyles.u17}>{user.username}</TableCell>
+                        <TableCell className={unifiedStyles.u17}><UserIdentityLink id={user.id} name={user.username} /></TableCell>
                         <TableCell className={unifiedStyles.u18}>{user.profile?.name || '-'}</TableCell>
                         <TableCell className={unifiedStyles.u18}>{organizationRoleLabel(user.accountRole)}</TableCell>
                         <TableCell className={unifiedStyles.u18}>{user.profile?.schoolName || '-'}</TableCell>

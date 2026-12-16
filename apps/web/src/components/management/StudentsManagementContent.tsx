@@ -228,7 +228,7 @@ export default function StudentsManagementContent() {
           columns={[
             {
               key: 'name', label: terms.learner, width: '28%',
-              render: (student) => <IdentityCell name={student.name} username={student.user?.username} avatar={student.user?.avatar} />
+              render: (student) => <IdentityCell name={student.name} username={student.user?.username} avatar={student.user?.avatar} userId={student.user?.id} userType="student" />
             },
             {
               key: 'rating', label: 'Rating', width: '12%',

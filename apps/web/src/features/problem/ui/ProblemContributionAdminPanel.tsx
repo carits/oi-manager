@@ -19,6 +19,7 @@ import {
   TableRow,
 } from '@/components/ui/TablePrimitives'
 import { useToast } from '@/components/ui/Toast'
+import { UserIdentityLink } from '@/features/user-profile'
 import { publicErrorMessage } from '@/lib/humanErrors'
 import { getLanguageLabel, judgeResultLabel } from '@/lib/judge-constants'
 import {
@@ -416,7 +417,7 @@ export function ProblemContributionAdminPanel({
                     <Fragment key={item.id}>
                       <TableRow>
                         <TableCell>{new Date(item.createdAt).toLocaleString('zh-CN')}</TableCell>
-                        <TableCell>{item.username || '—'}</TableCell>
+                        <TableCell>{item.username ? <UserIdentityLink id={item.userId} name={item.username} /> : '—'}</TableCell>
                         <TableCell>{item.contributionOrganizationName || '个人贡献'}</TableCell>
                         <TableCell>
                           {item.inputMode === 'data' ? '直接输入' : getLanguageLabel(item.generatorLanguage)}

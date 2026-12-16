@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 import { ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { UserAvatar } from '@/components/user/UserAvatar'
+import { UserIdentityLink } from '@/features/user-profile'
 import styles from './ManagementList.module.css'
 
 const ActionMenuContext = createContext<() => void>(() => {})
@@ -13,8 +14,18 @@ export function ManagementToolbar({ children, total, noun, filters = false }: { 
   return <div className={styles.toolbar} data-layout={filters ? 'filters' : undefined}>{children}<span className={styles.count}>共 {total} 名{noun}</span></div>
 }
 
-export function IdentityCell({ name, username, avatar }: { name: string; username?: string; avatar?: string | null }) {
-  return <div className={styles.identity}><UserAvatar avatar={avatar} username={username} name={name} size="sm" decorative /><span className={styles.identityText}><span className={styles.identityName}>{name}</span>{username && <span className={styles.identityUsername}>{username}</span>}</span></div>
+export function IdentityCell({ name, username, avatar, userId, userType }: { name: string; username?: string; avatar?: string | null; userId?: string | number | null; userType?: string | null }) {
+  return <div className={styles.identity}>
+    {userId != null
+      ? <UserIdentityLink id={userId} userType={userType} name={name} username={username} avatar={avatar} avatarOnly size={32} />
+      : <UserAvatar avatar={avatar} username={username} name={name} size="sm" decorative />}
+    <span className={styles.identityText}>
+      {userId != null
+        ? <UserIdentityLink id={userId} userType={userType} name={name} username={username} className={styles.identityName} />
+        : <span className={styles.identityName}>{name}</span>}
+      {username && <span className={styles.identityUsername}>{username}</span>}
+    </span>
+  </div>
 }
 
 export function ActionMenu({ children }: { children: ReactNode }) {

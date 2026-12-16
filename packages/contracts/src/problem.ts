@@ -484,6 +484,7 @@ export const ProblemAttachmentSchema = z.object({
 
 export const ProblemSubmissionListItemSchema = z.object({
   id: z.number().int().positive(),
+  userId: z.number().int().positive().optional(),
   username: z.string(),
   result: z.string(),
   timeUsed: z.number().nullable().optional(),

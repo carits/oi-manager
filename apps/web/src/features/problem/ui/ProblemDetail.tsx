@@ -16,6 +16,7 @@ import { Input, Select, Textarea } from '@/components/ui/FormControls'
 import { Pagination } from '@/components/ui/Pagination'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useAuth } from '@/features/auth'
+import { UserIdentityLink } from '@/features/user-profile'
 import { currentWorkspacePrefix } from '@/lib/workspacePath'
 import { problemManagementHref, safeProblemReturnTo } from '../model/problemManagementRouting'
 import { getPublishStatusPresentation, getVisibilityPresentation } from '../model/problemVisibilityPresentation'
@@ -118,6 +119,7 @@ interface Attachment {
 
 interface ProblemSubmission {
   id: number
+  userId?: number
   username: string
   result: string
   timeUsed?: number | null
@@ -815,7 +817,9 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
                         <TableCell className={unifiedStyles.u43}>
                           <Button size="sm" variant="ghost" onClick={() => router.push(`${pathPrefix}/submissions/${s.id}`)}>#{s.id}</Button>
                         </TableCell>
-                        <TableCell className={unifiedStyles.u44}>{s.username}</TableCell>
+                        <TableCell className={unifiedStyles.u44}>
+                          <UserIdentityLink id={s.userId ?? user?.userId} name={s.username} />
+                        </TableCell>
                         <TableCell className={unifiedStyles.u44}>
                           <JudgeResultBadge result={s.result} />
                         </TableCell>

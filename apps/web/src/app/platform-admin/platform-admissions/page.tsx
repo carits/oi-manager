@@ -11,6 +11,7 @@ import { Input, Select, Textarea } from '@/components/ui/FormControls'
 import { MarkdownRenderer } from '@/components/ui/MarkdownRenderer'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { useToast } from '@/components/ui/Toast'
+import { UserIdentityLink } from '@/features/user-profile'
 import { publicErrorMessage } from '@/lib/humanErrors'
 import {
   approvePlatformAdmission,
@@ -237,7 +238,7 @@ export default function PlatformAdmissionsPage() {
                   </div>
                   <div className={styles.cardMeta}>
                     <span>来源：{sourceScopeText(item)}</span>
-                    <span>申请人：{item.applicant?.username || `用户 #${item.applicantUserId}`}</span>
+                    <span>申请人：<UserIdentityLink id={item.applicantUserId} name={item.applicant?.username || `用户 #${item.applicantUserId}`} /></span>
                     {item.authorDeclaration?.authorName && <span>原作者：{item.authorDeclaration.authorName}</span>}
                     <span>提交时间：{new Date(item.createdAt).toLocaleString('zh-CN')}</span>
                   </div>
@@ -362,7 +363,7 @@ export default function PlatformAdmissionsPage() {
                   </div>
                   <div>
                     <dt>申请人</dt>
-                    <dd>{detail.applicant?.username || `用户 #${detail.applicantUserId}`}</dd>
+                    <dd><UserIdentityLink id={detail.applicantUserId} name={detail.applicant?.username || `用户 #${detail.applicantUserId}`} openInNewTab /></dd>
                   </div>
                   {detail.authorDeclaration?.authorName && (
                     <div>

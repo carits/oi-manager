@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button'
 import { Select } from '@/components/ui/FormControls'
 import { Section } from '@/components/ui/Section'
 import { StatusBadge } from '@/components/ui/StatusBadge'
+import { UserIdentityLink } from '@/features/user-profile'
 import styles from './TrainingRatingPanel.module.css'
 import { finalizeContestRating, getContestRating, getContestRatingParticipation, rebuildContestRating, updateContestRatingParticipation } from '@/features/contest-rating/api/contestRatingApi'
 import type { ContestRatingData, ContestRatingParticipation } from '@oi-manager/contracts'
@@ -188,7 +189,7 @@ export function TrainingRatingPanel({ trainingId, training, onChanged }: {
           <summary>查看最终榜单与计算规则（{data.standing.entries.length}）</summary>
           <div className={styles.entries}>
             {data.standing.entries.map(entry => <div key={entry.userId} className={styles.entry}>
-              <strong>#{entry.rank} {entry.user?.username || '未知用户'}</strong>
+              <strong>#{entry.rank} <UserIdentityLink id={entry.userId} name={entry.user?.username || '未知用户'} /></strong>
               <span>{entry.totalScore !== null && entry.totalScore !== undefined
                 ? `${entry.totalScore} 分`
                 : `${entry.solvedCount || 0} 题 · ${entry.penaltySeconds || 0} 秒`}{data.batches.flatMap(batch => batch.changes.map(change => ({ ...change, batch }))).filter(change => change.userId === entry.userId).map(change => ` · ${scopeText(change.batch.scope, change.batch.track, change.batch.organization?.shortName || change.batch.organization?.name)} ${change.ratingBefore} → ${change.ratingAfter}（${change.appliedDelta >= 0 ? '+' : ''}${change.appliedDelta}）`).join('')}</span>

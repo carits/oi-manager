@@ -9,6 +9,7 @@ import { useParams } from 'next/navigation'
 import { Pagination } from '@/components/ui/Pagination'
 import { PageLoadingFrame } from '@/components/ui/PageLoadingFrame'
 import { getPlatformSchool, getPlatformSchoolStudents, getPlatformSchoolTeachers, type PlatformSchool as School, type PlatformSchoolStudent as Student, type PlatformSchoolTeacher as Teacher } from '@/features/platform-organization'
+import { UserIdentityLink } from '@/features/user-profile'
 import { useUrlQuery } from '@/hooks/useUrlQuery'
 
 export default function AdminSchoolDetailPage() {
@@ -230,8 +231,8 @@ export default function AdminSchoolDetailPage() {
                       <TableBody>
                         {teachers.map((teacher) => (
                           <TableRow key={teacher.id} className={unifiedStyles.u19}>
-                            <TableCell className={unifiedStyles.u21}>{teacher.name}</TableCell>
-                            <TableCell className={unifiedStyles.u21}>{teacher.user.username}</TableCell>
+                            <TableCell className={unifiedStyles.u21}><UserIdentityLink id={teacher.user.id} userType={teacher.user.organizationRole || 'teacher'} name={teacher.name} /></TableCell>
+                            <TableCell className={unifiedStyles.u21}><UserIdentityLink id={teacher.user.id} userType={teacher.user.organizationRole || 'teacher'} name={teacher.user.username} /></TableCell>
                             <TableCell className={unifiedStyles.u21}>{teacher.title || '-'}</TableCell>
                             <TableCell className={unifiedStyles.u21}>
                               <span className={`${unifiedStyles.roleBadge} ${teacher.user.organizationRole === 'school_principal' ? unifiedStyles.principalBadge : unifiedStyles.teacherBadge}`}>

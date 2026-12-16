@@ -6,6 +6,7 @@ import { activityProblemLabel } from '@/features/activity-content'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Plus, Trash2, UserMinus, UserPlus } from 'lucide-react'
 import { UserAvatar } from '@/components/user/UserAvatar'
+import { UserIdentityLink } from '@/features/user-profile'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/Dialogs'
 import { Input, Select } from '@/components/ui/FormControls'
@@ -345,8 +346,12 @@ export function TrainingStageEditor(props: Props) {
                   <TableBody>
                     {displayedRosterMembers.map(member => (
                       <TableRow key={member.userId}>
-                        <TableCell>{member.displayName || member.username}</TableCell>
-                        <TableCell className={styles.rosterUsername}>@{member.username}</TableCell>
+                        <TableCell>
+                          <UserIdentityLink id={member.userId} userType="student" name={member.displayName || member.username} openInNewTab />
+                        </TableCell>
+                        <TableCell className={styles.rosterUsername}>
+                          <UserIdentityLink id={member.userId} userType="student" name={`@${member.username}`} openInNewTab />
+                        </TableCell>
                         {activeHasPending && <TableCell>{member.action === 'INVITE' ? (persisted ? '待接受' : '待邀请') : '已加入'}</TableCell>}
                       </TableRow>
                     ))}

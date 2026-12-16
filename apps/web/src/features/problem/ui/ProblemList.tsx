@@ -11,6 +11,7 @@ import { Input, Select } from '@/components/ui/FormControls'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { Pencil, Plus, RotateCcw, Search } from 'lucide-react'
 import { useAuth } from '@/features/auth'
+import { UserIdentityLink } from '@/features/user-profile'
 import { useResource } from '@/hooks/useResource'
 import { libraryLabel, libraryTargetForWorkspace, visibleWorkspaceLibraries, type LibraryDirectory, type LibraryScope } from '../model/problemLibraries'
 import {
@@ -307,7 +308,14 @@ export function ProblemList({ role }: ProblemListProps) {
             { key: 'visibility', label: '可见范围', width: '130px', render: (problem: Problem) => visibilityBadge(problem, library) },
           ] : []),
           ...(activeTab === 'organization' || isPersonalPublicTab ? [
-            { key: 'ownerName', label: '创建人', width: '140px' },
+            {
+              key: 'ownerName',
+              label: '创建人',
+              width: '140px',
+              render: (problem: Problem) => problem.ownerName
+                ? <UserIdentityLink id={problem.ownerId} name={problem.ownerName} />
+                : '-',
+            },
           ] : []),
           ...(activeTab === 'organization' ? [
             { key: 'publishedAt', label: '发布时间', width: '150px', render: (problem: Problem) => problem.publishedAt ? new Date(problem.publishedAt).toLocaleDateString('zh-CN') : '-' },

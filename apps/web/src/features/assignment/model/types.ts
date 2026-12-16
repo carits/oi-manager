@@ -42,6 +42,7 @@ export interface AssignmentRecipient {
 }
 
 export interface AssignmentCreator {
+  id?: string | number
   displayName: string
   username: string
   title?: string | null

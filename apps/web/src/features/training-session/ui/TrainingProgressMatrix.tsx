@@ -6,6 +6,7 @@ import { DetailDialog } from '@/components/ui/Dialogs'
 import { Input } from '@/components/ui/FormControls'
 import { LoadError } from '@/components/ui/LoadError'
 import { UserAvatar } from '@/components/user/UserAvatar'
+import { UserIdentityLink } from '@/features/user-profile'
 import {
   ActivityRankPanel,
   ActivityRankTable,
@@ -179,6 +180,7 @@ export function TrainingProgressMatrix({
       title={selectedStudent ? `${selectedStudent.user.displayName}的逐题情况` : '学生逐题情况'}
       description={`${ranking.stageName} · ${ranking.groupName} · ${ranking.format}`}
       size="lg"
+      footer={selectedStudent ? <UserIdentityLink id={selectedStudent.user.id} userType="student" name="查看个人主页" openInNewTab /> : undefined}
     >
       {selectedStudent && <div className={styles.studentProblemList}>
         {ranking.problems.map(problem => {
@@ -220,7 +222,7 @@ export function TrainingProgressMatrix({
             : <div className={styles.noSubmitterList}>
               {nonSubmitters.users.map(user => <div key={user.id}>
                 <UserAvatar avatar={user.avatar} username={user.username} name={user.displayName} size="xs" decorative />
-                <span>{user.displayName} <small>@{user.username}</small></span>
+                <UserIdentityLink id={user.id} userType="student" name={user.displayName} username={user.username} showUsername openInNewTab />
               </div>)}
               <small>共 {nonSubmitters.total} 人未提交 · 第 {nonSubmitters.page} / {Math.max(1, nonSubmitters.pageCount)} 页</small>
               {nonSubmitters.pageCount > 1 && <div className={styles.noSubmitterPager}>

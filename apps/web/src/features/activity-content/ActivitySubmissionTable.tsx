@@ -10,7 +10,7 @@ import {
   TableRoot,
   TableRow,
 } from '@/components/ui/TablePrimitives'
-import { UserAvatar } from '@/components/user/UserAvatar'
+import { UserIdentityLink } from '@/features/user-profile'
 import { JudgeResultBadge } from '@/components/ui/JudgeResultBadge'
 import type { StatusBadgeVariant } from '@/components/ui/StatusBadge'
 import { submissionColumns, submissionTime } from './submissionLayout'
@@ -116,8 +116,11 @@ export function ActivitySubmissionTable({
               </span>
             </TableCell>}
             {showUser && <TableCell>{row.user && <span className={styles.userIdentity}>
-              <UserAvatar avatar={row.user.avatar} username={row.user.username} name={row.user.displayName} size="sm" decorative className={styles.submissionAvatar} />
-              <span className={styles.userText}><strong title={row.user.displayName}>{row.user.displayName}</strong><small title={`@${row.user.username}`}>@{row.user.username}</small></span>
+              <UserIdentityLink id={row.user.id} name={row.user.displayName} username={row.user.username} avatar={row.user.avatar} avatarOnly size={32} className={styles.submissionAvatar} />
+              <span className={styles.userText}>
+                <UserIdentityLink id={row.user.id} name={row.user.displayName} username={row.user.username} />
+                <small title={`@${row.user.username}`}>@{row.user.username}</small>
+              </span>
             </span>}</TableCell>}
             <TableCell><JudgeResultBadge result={row.result || row.resultLabel} label={row.resultLabel} variant={row.resultTone ? resultToneVariant[row.resultTone] : undefined} />{showCounted && row.counted && <small className={styles.counted}>计入当前成绩</small>}</TableCell>
             {showScore && <TableCell className={styles.numericCell}>{row.score ?? '-'}</TableCell>}

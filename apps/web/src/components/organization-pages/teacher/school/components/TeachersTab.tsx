@@ -37,6 +37,7 @@ interface School {
 
 interface Teacher {
   id: string
+  userId?: string | number
   name: string
   title: string | null
   email: string | null
@@ -282,7 +283,7 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
         columns={[
           {
             key: 'name', label: terms.coach, width: '30%',
-            render: (teacher) => <IdentityCell name={teacher.name} username={teacher.user?.username} avatar={teacher.user?.avatar} />
+            render: (teacher) => <IdentityCell name={teacher.name} username={teacher.user?.username} avatar={teacher.user?.avatar} userId={teacher.userId} userType={teacher.memberRole || 'teacher'} />
           },
           {
             key: 'role', label: '身份', width: '18%',
