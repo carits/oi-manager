@@ -29,6 +29,7 @@ vi.mock('@/hooks/useResource', () => ({
         problemId: '1000',
         title: '整数查找',
         status: 'published',
+        ownerId: '319',
         ownerName: '测试教师',
         permissions: { canEdit: true },
         solveStatus: 'accepted',
@@ -50,5 +51,8 @@ it.each([
   expect(page).toContain('>标题</th>')
   expect(page).toContain('整数查找')
   expect(page).toContain(keptLabel)
+  if (library === 'organization') {
+    expect(page).toContain('href="/profile/user/319"')
+  }
   expect(page).not.toMatch(/本地评测|待完善|正式 10|样例 0/)
 })

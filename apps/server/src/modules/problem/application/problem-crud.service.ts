@@ -387,6 +387,7 @@ export async function listProblems(input: {
       libraryScope: wireScope(problem.libraryScope), status: problem.status, visibility: problem.visibility,
       difficulty: publicDifficulty(problem), timeLimit: problem.timeLimit, memoryLimit: problem.memoryLimit,
       createdAt: problem.createdAt, updatedAt: problem.updatedAt, ojBindings: problem.ojBindings,
+      ownerId: problem.ownerId,
       ownerName: Owner.username,
       judgeConfigurationPresent: Boolean(problem.judgeConfig?.trim()),
       localEvaluation,

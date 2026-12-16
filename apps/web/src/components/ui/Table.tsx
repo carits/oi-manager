@@ -67,6 +67,7 @@ export function Table<T extends { id?: string | number }>({
   const getKey = (item: T, index: number) => String(rowKey?.(item) || item.id || index)
   const activateRow = (event: React.KeyboardEvent<HTMLTableRowElement>, item: T) => {
     if (!onRowClick || (event.key !== 'Enter' && event.key !== ' ')) return
+    if ((event.target as HTMLElement).closest('a,button')) return
     event.preventDefault()
     onRowClick(item)
   }
@@ -92,7 +93,10 @@ export function Table<T extends { id?: string | number }>({
               className={`${styles.tableRow} ${isCurrentRow?.(item) ? variant === 'ranking' ? styles.tableRowRankingCurrent : styles.tableRowCurrent : ''}`.trim()}
               data-clickable={Boolean(onRowClick)}
               tabIndex={onRowClick ? 0 : undefined}
-              onClick={() => onRowClick?.(item)}
+              onClick={event => {
+                if (!onRowClick || (event.target as HTMLElement).closest('a,button')) return
+                onRowClick(item)
+              }}
               onKeyDown={event => activateRow(event, item)}
             >
               {columns.map(column => (
