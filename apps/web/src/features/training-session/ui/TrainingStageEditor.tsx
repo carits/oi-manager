@@ -347,7 +347,19 @@ export function TrainingStageEditor(props: Props) {
                     {displayedRosterMembers.map(member => (
                       <TableRow key={member.userId}>
                         <TableCell>
-                          <UserIdentityLink id={member.userId} userType="student" name={member.displayName || member.username} openInNewTab />
+                          <span className={styles.rosterPerson}>
+                            <UserIdentityLink
+                              id={member.userId}
+                              userType="student"
+                              name={member.displayName || member.username}
+                              username={member.username}
+                              avatar={member.avatar}
+                              avatarOnly
+                              size={28}
+                              openInNewTab
+                            />
+                            <UserIdentityLink id={member.userId} userType="student" name={member.displayName || member.username} openInNewTab />
+                          </span>
                         </TableCell>
                         <TableCell className={styles.rosterUsername}>
                           <UserIdentityLink id={member.userId} userType="student" name={member.username} openInNewTab />

@@ -144,3 +144,66 @@
 
 .problemExtras { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); min-width: 0; }
 .problemExtras .problemCompactField { min-width: 76px; }
+
+.participantGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--space-2);
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.participantOption {
+  display: grid;
+  grid-template-columns: 18px 32px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  cursor: pointer;
+}
+
+.participantOption:hover {
+  border-color: var(--primary);
+  background: var(--bg-muted);
+}
+
+.participantCheckbox {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+
+.participantAvatar {
+  width: 32px;
+  min-width: 32px;
+  max-width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+}
+
+.participantText {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.participantText strong,
+.participantText small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.participantText strong {
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+}
+
+.participantText small {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}

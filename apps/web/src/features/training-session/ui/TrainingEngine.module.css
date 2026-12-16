@@ -1126,6 +1126,13 @@
   border-bottom: 0;
 }
 
+.rosterPerson {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
 .rosterUsername {
   color: var(--text-muted);
 }

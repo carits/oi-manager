@@ -5,7 +5,6 @@ import { Button } from '@/components/ui/Button'
 import { DetailDialog } from '@/components/ui/Dialogs'
 import { Input } from '@/components/ui/FormControls'
 import { LoadError } from '@/components/ui/LoadError'
-import { UserAvatar } from '@/components/user/UserAvatar'
 import { UserIdentityLink } from '@/features/user-profile'
 import {
   ActivityRankPanel,
@@ -221,7 +220,7 @@ export function TrainingProgressMatrix({
             ? <p className={styles.muted}>本组学生均已在本阶段提交。</p>
             : <div className={styles.noSubmitterList}>
               {nonSubmitters.users.map(user => <div key={user.id}>
-                <UserAvatar avatar={user.avatar} username={user.username} name={user.displayName} size="xs" decorative />
+                <UserIdentityLink id={user.id} userType="student" name={user.displayName} username={user.username} avatar={user.avatar} avatarOnly size={28} openInNewTab />
                 <UserIdentityLink id={user.id} userType="student" name={user.displayName} username={user.username} showUsername openInNewTab />
               </div>)}
               <small>共 {nonSubmitters.total} 人未提交 · 第 {nonSubmitters.page} / {Math.max(1, nonSubmitters.pageCount)} 页</small>

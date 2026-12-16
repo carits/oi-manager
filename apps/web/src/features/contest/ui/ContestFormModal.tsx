@@ -11,6 +11,7 @@ import apiClient from '@/lib/apiClient'
 import { useToast } from '@/components/ui/Toast'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog, FormDialog } from '@/components/ui/Dialogs'
+import { UserAvatar } from '@/components/user/UserAvatar'
 import { useAuth } from '@/features/auth'
 import { ProblemListEditor, type AddProblemReferences } from '@/features/problem-selection'
 import { assertContestProblemMembership, contestProblemDeletions, contestProblemOrders, contestProblemSnapshot } from '../model/contestSaveIntegrity'
@@ -635,10 +636,11 @@ function ContestFormEditor({ isOpen, onClose, teamId, schoolId, organizationId, 
                 <span>{selectedParticipants.length} 人已选择 · 直接加入 {selectedParticipants.filter(item => item.action !== 'INVITE').length} 人 · 邀请 {selectedParticipants.filter(item => item.action === 'INVITE').length} 人</span>
               </div>
               <Input aria-label="搜索参赛学生" value={participantQuery} disabled={saving || participantLoading} onChange={event => setParticipantQuery(event.target.value)} placeholder="搜索姓名或用户名" />
-              {participantLoading ? <p>正在加载参赛学生…</p> : participantError ? <p role="alert">{participantError}</p> : <div className={unifiedStyles.formGrid}>
-                {visibleParticipantCandidates.map(candidate => <label key={candidate.userId} className={unifiedStyles.checkboxLabel}>
-                  <Input type="checkbox" checked={selectedParticipantIds.includes(candidate.userId)} disabled={saving} onChange={() => toggleParticipant(candidate.userId)} className={unifiedStyles.checkbox} />
-                  <span><strong>{candidate.displayName}</strong> <small>{candidate.username} · {candidate.action === 'INVITE' ? '需接受邀请' : '可直接加入'}</small></span>
+              {participantLoading ? <p>正在加载参赛学生…</p> : participantError ? <p role="alert">{participantError}</p> : <div className={unifiedStyles.participantGrid}>
+                {visibleParticipantCandidates.map(candidate => <label key={candidate.userId} className={unifiedStyles.participantOption}>
+                  <Input type="checkbox" checked={selectedParticipantIds.includes(candidate.userId)} disabled={saving} onChange={() => toggleParticipant(candidate.userId)} className={unifiedStyles.participantCheckbox} />
+                  <UserAvatar className={unifiedStyles.participantAvatar} avatar={candidate.avatar} username={candidate.username} name={candidate.displayName} size="sm" decorative />
+                  <span className={unifiedStyles.participantText}><strong>{candidate.displayName}</strong><small>{candidate.username} · {candidate.action === 'INVITE' ? '需接受邀请' : '可直接加入'}</small></span>
                 </label>)}
                 {visibleParticipantCandidates.length === 0 && <p>没有符合条件的学生。</p>}
               </div>}
