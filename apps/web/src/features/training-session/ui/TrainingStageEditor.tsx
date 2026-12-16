@@ -4,7 +4,7 @@ import { activityDuration } from '@/lib/activityTime'
 import { ojPlatformDisplayName } from '@/lib/oj-platforms'
 import { activityProblemLabel } from '@/features/activity-content'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Plus, Trash2, UserMinus, UserPlus } from 'lucide-react'
+import { ArrowRightLeft, Plus, Trash2, UserMinus, UserPlus } from 'lucide-react'
 import { UserAvatar } from '@/components/user/UserAvatar'
 import { UserIdentityLink } from '@/features/user-profile'
 import { Button } from '@/components/ui/Button'
@@ -117,9 +117,14 @@ export function TrainingStageEditor(props: Props) {
   const [activeGroupKey, setActiveGroupKey] = useState(groups[0]?.clientKey || '')
   const [memberPanelOpen, setMemberPanelOpen] = useState(false)
   const [rosterQuery, setRosterQuery] = useState('')
+  const [manageMemberQuery, setManageMemberQuery] = useState('')
   const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([])
   const [moveDestinationKey, setMoveDestinationKey] = useState('')
+  const [otherSourceGroupKey, setOtherSourceGroupKey] = useState('')
+  const [otherMemberQuery, setOtherMemberQuery] = useState('')
+  const [selectedOtherMemberIds, setSelectedOtherMemberIds] = useState<string[]>([])
   const [memberDisplayLimit, setMemberDisplayLimit] = useState(ROSTER_RENDER_BATCH)
+  const [otherMemberDisplayLimit, setOtherMemberDisplayLimit] = useState(ROSTER_RENDER_BATCH)
   const [pendingDeleteGroupKey, setPendingDeleteGroupKey] = useState('')
   const persistedMemberIdSet = useMemo(() => new Set(persistedMemberIds), [persistedMemberIds])
 
@@ -133,14 +138,27 @@ export function TrainingStageEditor(props: Props) {
 
   useEffect(() => {
     setMemberDisplayLimit(ROSTER_RENDER_BATCH)
+    setOtherMemberDisplayLimit(ROSTER_RENDER_BATCH)
     setSelectedMemberIds([])
+    setSelectedOtherMemberIds([])
     setMoveDestinationKey('')
+    setOtherSourceGroupKey('')
     setRosterQuery('')
+    setManageMemberQuery('')
+    setOtherMemberQuery('')
   }, [activeGroupKey])
 
   const activeGroup = groups.find(group => group.clientKey === activeGroupKey) || groups[0]
+  const otherGroups = useMemo(
+    () => groups.filter(group => group.clientKey !== activeGroup?.clientKey),
+    [activeGroup?.clientKey, groups],
+  )
+  const effectiveMoveDestinationKey = useMemo(() => {
+    if (moveDestinationKey && otherGroups.some(group => group.clientKey === moveDestinationKey)) return moveDestinationKey
+    return otherGroups.length === 1 ? otherGroups[0].clientKey : ''
+  }, [moveDestinationKey, otherGroups])
   const assignedGroupByUser = useMemo(
-    () => new Map(groups.flatMap(group => group.members.map(member => [member.userId, group.clientKey] as const))),
+    () => new Map(groups.flatMap(group => group.members.map(member => [String(member.userId), group.clientKey] as const))),
     [groups],
   )
   const filteredRosterMembers = useMemo(() => {
@@ -152,8 +170,36 @@ export function TrainingStageEditor(props: Props) {
       || (member.username || '').toLowerCase().includes(q),
     )
   }, [activeGroup?.members, rosterQuery])
+  const filteredManagedMembers = useMemo(() => {
+    const members = activeGroup?.members || []
+    const q = manageMemberQuery.trim().toLowerCase()
+    if (!q) return members
+    return members.filter(member =>
+      (member.displayName || '').toLowerCase().includes(q)
+      || (member.username || '').toLowerCase().includes(q),
+    )
+  }, [activeGroup?.members, manageMemberQuery])
+  const otherGroupMembers = useMemo(
+    () => otherGroups.flatMap(group => group.members.map(member => ({
+      member,
+      sourceGroupKey: group.clientKey,
+      sourceGroupName: group.name || '未命名组',
+    }))),
+    [otherGroups],
+  )
+  const filteredOtherMembers = useMemo(() => {
+    const q = otherMemberQuery.trim().toLowerCase()
+    return otherGroupMembers.filter(item => {
+      if (otherSourceGroupKey && item.sourceGroupKey !== otherSourceGroupKey) return false
+      if (!q) return true
+      return (item.member.displayName || '').toLowerCase().includes(q)
+        || (item.member.username || '').toLowerCase().includes(q)
+        || item.sourceGroupName.toLowerCase().includes(q)
+    })
+  }, [otherGroupMembers, otherMemberQuery, otherSourceGroupKey])
   const displayedRosterMembers = filteredRosterMembers.slice(0, memberDisplayLimit)
-  const displayedMembers = activeGroup?.members.slice(0, memberDisplayLimit) || []
+  const displayedMembers = filteredManagedMembers.slice(0, memberDisplayLimit)
+  const displayedOtherMembers = filteredOtherMembers.slice(0, otherMemberDisplayLimit)
   const activeConfirmedCount = activeGroup ? activeGroup.members.filter(member => member.action !== 'INVITE').length : 0
   const activeInviteCount = activeGroup ? activeGroup.members.length - activeConfirmedCount : 0
   const activeHasPending = activeInviteCount > 0
@@ -232,7 +278,7 @@ export function TrainingStageEditor(props: Props) {
 
   const addOrMoveCandidate = (participant: TrainingSetupParticipant) => {
     if (!activeGroup || readOnly) return
-    const assignedKey = groupsRef.current.find(group => group.members.some(member => member.userId === participant.userId))?.clientKey
+    const assignedKey = groupsRef.current.find(group => group.members.some(member => String(member.userId) === String(participant.userId)))?.clientKey
     if (assignedKey && assignedKey !== activeGroup.clientKey) {
       commitGroups(moveTrainingGroupParticipants(groupsRef.current, [participant.userId], activeGroup.clientKey))
       return
@@ -247,15 +293,27 @@ export function TrainingStageEditor(props: Props) {
     commitGroups(result.groups)
     const details = [
       result.alreadyInTarget ? String(result.alreadyInTarget) + ' 人已在本组' : '',
-      result.alreadyInOtherGroups ? String(result.alreadyInOtherGroups) + ' 人已在其他组，未移动' : '',
+      result.alreadyInOtherGroups ? String(result.alreadyInOtherGroups) + ' 人已在其他组，未移动（可在上方“从其他组调入”批量移入）' : '',
     ].filter(Boolean).join('，')
     toast.success('已加入 ' + result.added + ' 人' + (details ? '；' + details : ''))
   }
 
   const moveSelected = () => {
-    if (!selectedMemberIds.length || !moveDestinationKey || readOnly) return
-    commitGroups(moveTrainingGroupParticipants(groupsRef.current, selectedMemberIds, moveDestinationKey))
+    if (!selectedMemberIds.length || !effectiveMoveDestinationKey || readOnly) return
+    const targetName = groupsRef.current.find(group => group.clientKey === effectiveMoveDestinationKey)?.name || '目标组'
+    const count = selectedMemberIds.length
+    commitGroups(moveTrainingGroupParticipants(groupsRef.current, selectedMemberIds, effectiveMoveDestinationKey))
     setSelectedMemberIds([])
+    toast.success(`已将 ${count} 人移至“${targetName}”`)
+  }
+
+  const pullFromOtherGroups = (userIds: Array<string | number>, singleName?: string) => {
+    if (!activeGroup || !userIds.length || readOnly) return
+    const movingIdSet = new Set(userIds.map(String))
+    commitGroups(moveTrainingGroupParticipants(groupsRef.current, userIds, activeGroup.clientKey))
+    setSelectedOtherMemberIds(current => current.filter(id => !movingIdSet.has(id)))
+    const targetName = activeGroup.name || '本组'
+    toast.success(singleName ? `已将“${singleName}”移入“${targetName}”` : `已将 ${userIds.length} 人移入“${targetName}”`)
   }
 
   const removeSelected = () => {
@@ -303,7 +361,7 @@ export function TrainingStageEditor(props: Props) {
             size="sm"
             variant={group.clientKey === activeGroup?.clientKey ? 'primary' : 'secondary'}
             aria-selected={group.clientKey === activeGroup?.clientKey}
-            onClick={() => { setActiveGroupKey(group.clientKey); setMemberPanelOpen(false) }}
+            onClick={() => setActiveGroupKey(group.clientKey)}
           >{group.name || '未命名组'}（{group.members.length}）</Button>)}
         </div>}
 
@@ -376,40 +434,184 @@ export function TrainingStageEditor(props: Props) {
 
           {memberPanelOpen && !readOnly && <div className={styles.stageStudentManager}>
             <div className={styles.stageManagedMembers}>
-              <strong>本组成员</strong>
-              {activeGroup.members.length ? <div className={styles.memberChecklist}>{displayedMembers.map(member => <label className={styles.stageMemberSelection} key={member.userId}>
+              <div className={styles.memberBlockHeader}>
+                <strong>本组成员（{activeGroup.members.length} 人）</strong>
+                {filteredManagedMembers.length > 0 && (
+                  <div className={styles.memberBlockActions}>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        const visibleIds = filteredManagedMembers.map(member => String(member.userId))
+                        const allSelected = visibleIds.every(id => selectedMemberIds.includes(id))
+                        setSelectedMemberIds(current => allSelected
+                          ? current.filter(id => !visibleIds.includes(id))
+                          : [...new Set([...current, ...visibleIds])])
+                      }}
+                    >
+                      {filteredManagedMembers.every(member => selectedMemberIds.includes(String(member.userId))) ? '取消全选' : '全选当前'}
+                    </Button>
+                    {selectedMemberIds.length > 0 && (
+                      <Button type="button" size="sm" variant="ghost" onClick={() => setSelectedMemberIds([])}>清空已选</Button>
+                    )}
+                  </div>
+                )}
+              </div>
+              {activeGroup.members.length > 0 && (
+                <Input
+                  aria-label="筛选本组成员"
+                  placeholder="搜索本组学生姓名或用户名……"
+                  value={manageMemberQuery}
+                  onChange={event => { setManageMemberQuery(event.target.value); setMemberDisplayLimit(ROSTER_RENDER_BATCH) }}
+                />
+              )}
+              {displayedMembers.length ? <div className={styles.memberChecklist}>{displayedMembers.map(member => <label className={styles.stageMemberSelection} key={member.userId}>
                 <Input type="checkbox" aria-label={`选择${member.displayName}`} checked={selectedMemberIds.includes(String(member.userId))} onChange={event => setSelectedMemberIds(current => event.target.checked ? [...new Set([...current, String(member.userId)])] : current.filter(id => id !== String(member.userId)))} />
                 <UserAvatar className={styles.stagePersonAvatar} avatar={member.avatar} username={member.username} name={member.displayName} size="sm" decorative />
                 <span className={styles.stagePersonText}><strong>{member.displayName}</strong><small>{member.username}{member.action === 'INVITE' ? (persisted ? ' · 待接受' : ' · 待邀请') : persisted && !persistedMemberIdSet.has(String(member.userId)) ? ' · 新增' : ''}</small></span>
-              </label>)}</div> : <p className={styles.muted}>暂未添加学生。</p>}
-              {activeGroup.members.length > memberDisplayLimit && <Button type="button" size="sm" variant="ghost" onClick={() => setMemberDisplayLimit(limit => limit + ROSTER_RENDER_BATCH)}>显示更多成员（剩余 {activeGroup.members.length - memberDisplayLimit} 人）</Button>}
+              </label>)}</div> : <p className={styles.muted}>{manageMemberQuery.trim() ? '本组未找到匹配的学生。' : '暂未添加学生。'}</p>}
+              {filteredManagedMembers.length > memberDisplayLimit && <Button type="button" size="sm" variant="ghost" onClick={() => setMemberDisplayLimit(limit => limit + ROSTER_RENDER_BATCH)}>显示更多成员（剩余 {filteredManagedMembers.length - memberDisplayLimit} 人）</Button>}
               {selectedMemberIds.length > 0 && <div className={styles.stageBatchMove}>
-                {groups.length > 1 && <><label className={styles.field}>移到<Select value={moveDestinationKey} onChange={event => setMoveDestinationKey(event.target.value)}><option value="">选择目标组</option>{groups.filter(group => group.clientKey !== activeGroup.clientKey).map(group => <option key={group.clientKey} value={group.clientKey}>{group.name}</option>)}</Select></label><Button type="button" disabled={!moveDestinationKey} onClick={moveSelected}>移动所选学生</Button></>}
-                <Button type="button" variant="danger" icon={<UserMinus size={15} />} onClick={removeSelected}>从本阶段移除</Button>
+                <div className={styles.stageBatchBar}>
+                  <span className={styles.batchCount}>已选 {selectedMemberIds.length} 人</span>
+                  {otherGroups.length > 0 && <>
+                    <Select aria-label="选择目标组" value={effectiveMoveDestinationKey} onChange={event => setMoveDestinationKey(event.target.value)}>
+                      {otherGroups.length > 1 && <option value="">选择目标组</option>}
+                      {otherGroups.map(group => <option key={group.clientKey} value={group.clientKey}>{group.name || '未命名组'}（{group.members.length}）</option>)}
+                    </Select>
+                    <Button type="button" size="sm" icon={<ArrowRightLeft size={14} />} disabled={!effectiveMoveDestinationKey} onClick={moveSelected}>
+                      {effectiveMoveDestinationKey
+                        ? `移到“${otherGroups.find(group => group.clientKey === effectiveMoveDestinationKey)?.name || '目标组'}”`
+                        : '移动所选学生'}
+                    </Button>
+                  </>}
+                  <Button type="button" size="sm" variant="danger" icon={<UserMinus size={14} />} onClick={removeSelected}>从本阶段移除</Button>
+                </div>
               </div>}
             </div>
 
-            <TrainingParticipantPicker
-              key={activeGroup.clientKey}
-              candidateScope={candidateScope}
-              teams={teams}
-              selectedUserIds={activeGroup.members.map(member => String(member.userId))}
-              targetLabel={activeGroup.name}
-              readOnly={readOnly}
-              onCandidate={addOrMoveCandidate}
-              onTeamParticipants={addTeamParticipants}
-              getCandidateState={candidate => {
-                const assignedKey = assignedGroupByUser.get(candidate.userId)
-                const assignedName = groups.find(group => group.clientKey === assignedKey)?.name
-                const inTarget = assignedKey === activeGroup.clientKey
-                return {
-                  disabled: inTarget,
-                  variant: inTarget ? 'secondary' : 'outline',
-                  label: inTarget ? '已在本组' : assignedKey ? '移入本组' : candidate.action === 'INVITE' ? '邀请加入本组' : '加入本组',
-                  detail: assignedName || (candidate.action === 'INVITE' ? '保存后发送邀请' : '可直接加入'),
-                }
-              }}
-            />
+            {otherGroups.length > 0 && <div className={styles.stageTransferIn}>
+              <div className={styles.memberBlockHeader}>
+                <strong>从其他组调入本组（{otherGroupMembers.length} 人）</strong>
+                {filteredOtherMembers.length > 0 && (
+                  <div className={styles.memberBlockActions}>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        const visibleIds = filteredOtherMembers.map(item => String(item.member.userId))
+                        const allSelected = visibleIds.every(id => selectedOtherMemberIds.includes(id))
+                        setSelectedOtherMemberIds(current => allSelected
+                          ? current.filter(id => !visibleIds.includes(id))
+                          : [...new Set([...current, ...visibleIds])])
+                      }}
+                    >
+                      {filteredOtherMembers.every(item => selectedOtherMemberIds.includes(String(item.member.userId))) ? '取消全选' : '全选当前'}
+                    </Button>
+                    {selectedOtherMemberIds.length > 0 && (
+                      <Button type="button" size="sm" variant="ghost" onClick={() => setSelectedOtherMemberIds([])}>清空已选</Button>
+                    )}
+                  </div>
+                )}
+              </div>
+              {otherGroupMembers.length > 0 ? <>
+                <div className={styles.memberFilterRow}>
+                  {otherGroups.length > 1 && (
+                    <Select
+                      aria-label="按原分组筛选"
+                      value={otherSourceGroupKey}
+                      onChange={event => { setOtherSourceGroupKey(event.target.value); setOtherMemberDisplayLimit(ROSTER_RENDER_BATCH) }}
+                    >
+                      <option value="">全部其他组（{otherGroupMembers.length}）</option>
+                      {otherGroups.map(group => <option key={group.clientKey} value={group.clientKey}>{group.name || '未命名组'}（{group.members.length}）</option>)}
+                    </Select>
+                  )}
+                  <Input
+                    aria-label="筛选其他组成员"
+                    placeholder="搜索其他组学生姓名或用户名……"
+                    value={otherMemberQuery}
+                    onChange={event => { setOtherMemberQuery(event.target.value); setOtherMemberDisplayLimit(ROSTER_RENDER_BATCH) }}
+                  />
+                </div>
+                {displayedOtherMembers.length ? <div className={styles.memberChecklist}>
+                  {displayedOtherMembers.map(({ member, sourceGroupName }) => {
+                    const memberId = String(member.userId)
+                    return (
+                      <div className={styles.stageOtherMemberRow} key={memberId}>
+                        <label className={styles.stageOtherMemberCheck}>
+                          <Input
+                            type="checkbox"
+                            aria-label={`选择调入${member.displayName}`}
+                            checked={selectedOtherMemberIds.includes(memberId)}
+                            onChange={event => setSelectedOtherMemberIds(current => event.target.checked
+                              ? [...new Set([...current, memberId])]
+                              : current.filter(id => id !== memberId))}
+                          />
+                          <UserAvatar className={styles.stagePersonAvatar} avatar={member.avatar} username={member.username} name={member.displayName} size="sm" decorative />
+                          <span className={styles.stagePersonText}>
+                            <strong>{member.displayName}</strong>
+                            <small>{member.username} · 来自 {sourceGroupName}</small>
+                          </span>
+                        </label>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => pullFromOtherGroups([member.userId], member.displayName || member.username)}
+                        >
+                          移入
+                        </Button>
+                      </div>
+                    )
+                  })}
+                </div> : <p className={styles.muted}>未找到符合条件的其他组成员。</p>}
+                {filteredOtherMembers.length > otherMemberDisplayLimit && (
+                  <Button type="button" size="sm" variant="ghost" onClick={() => setOtherMemberDisplayLimit(limit => limit + ROSTER_RENDER_BATCH)}>
+                    显示更多成员（剩余 {filteredOtherMembers.length - otherMemberDisplayLimit} 人）
+                  </Button>
+                )}
+                {selectedOtherMemberIds.length > 0 && <div className={styles.stageBatchMove}>
+                  <div className={styles.stageBatchBar}>
+                    <span className={styles.batchCount}>已选 {selectedOtherMemberIds.length} 人</span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      icon={<ArrowRightLeft size={14} />}
+                      onClick={() => pullFromOtherGroups(selectedOtherMemberIds)}
+                    >
+                      移入“{activeGroup.name || '本组'}”（{selectedOtherMemberIds.length} 人）
+                    </Button>
+                  </div>
+                </div>}
+              </> : <p className={styles.muted}>其他分组当前没有可调入的学生。</p>}
+            </div>}
+
+            <div className={styles.stageAddExternal}>
+              <strong>添加新学生</strong>
+              <TrainingParticipantPicker
+                key={activeGroup.clientKey}
+                candidateScope={candidateScope}
+                teams={teams}
+                selectedUserIds={activeGroup.members.map(member => String(member.userId))}
+                targetLabel={activeGroup.name}
+                readOnly={readOnly}
+                onCandidate={addOrMoveCandidate}
+                onTeamParticipants={addTeamParticipants}
+                getCandidateState={candidate => {
+                  const assignedKey = assignedGroupByUser.get(String(candidate.userId))
+                  const assignedName = groups.find(group => group.clientKey === assignedKey)?.name
+                  const inTarget = assignedKey === activeGroup.clientKey
+                  return {
+                    disabled: inTarget,
+                    variant: inTarget ? 'secondary' : 'outline',
+                    label: inTarget ? '已在本组' : assignedKey ? '移入本组' : candidate.action === 'INVITE' ? '邀请加入本组' : '加入本组',
+                    detail: assignedName || (candidate.action === 'INVITE' ? '保存后发送邀请' : '可直接加入'),
+                  }
+                }}
+              />
+            </div>
           </div>}
         </div>}
       </section>

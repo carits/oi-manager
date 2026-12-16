@@ -1133,6 +1133,89 @@
   min-width: 0;
 }
 
+.memberBlockHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.memberBlockActions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.memberFilterRow {
+  display: grid;
+  grid-template-columns: minmax(140px, 200px) minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.memberFilterRow > input:only-child {
+  grid-column: 1 / -1;
+}
+
+.stageTransferIn,
+.stageAddExternal {
+  display: grid;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.stageOtherMemberRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+}
+
+.stageOtherMemberRow:hover {
+  border-color: var(--primary);
+  background: var(--bg-muted);
+}
+
+.stageOtherMemberCheck {
+  display: grid;
+  grid-template-columns: 18px 32px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  cursor: pointer;
+}
+
+.stageOtherMemberCheck > input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+
+.stageBatchBar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.batchCount {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 720px) {
+  .memberFilterRow {
+    grid-template-columns: 1fr;
+  }
+}
+
 .rosterUsername {
   color: var(--text-muted);
 }

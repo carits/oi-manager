@@ -108,11 +108,11 @@ export function addTrainingParticipants(
 ): AddParticipantsResult {
   const base = groups.length ? groups : initialTrainingGroups()
   const target = base.find(group => group.clientKey === destinationKey) || base[0]
-  const assigned = new Map(base.flatMap(group => group.members.map(member => [member.userId, group.clientKey] as const)))
-  const unique = [...new Map(participants.map(item => [item.userId, item])).values()]
-  const additions = unique.filter(item => !assigned.has(item.userId))
-  const alreadyInTarget = unique.filter(item => assigned.get(item.userId) === target.clientKey).length
-  const alreadyInOtherGroups = unique.filter(item => assigned.has(item.userId) && assigned.get(item.userId) !== target.clientKey).length
+  const assigned = new Map(base.flatMap(group => group.members.map(member => [String(member.userId), group.clientKey] as const)))
+  const unique = [...new Map(participants.map(item => [String(item.userId), item])).values()]
+  const additions = unique.filter(item => !assigned.has(String(item.userId)))
+  const alreadyInTarget = unique.filter(item => assigned.get(String(item.userId)) === target.clientKey).length
+  const alreadyInOtherGroups = unique.filter(item => assigned.has(String(item.userId)) && assigned.get(String(item.userId)) !== target.clientKey).length
   return {
     groups: base.map(group => group.clientKey === target.clientKey
       ? { ...group, members: [...group.members, ...additions] }
@@ -124,17 +124,23 @@ export function addTrainingParticipants(
 }
 
 export function moveTrainingGroupParticipants(groups: CreateTrainingGroup[], userIds: Array<string | number>, destinationKey: string) {
-  const moving = new Set(userIds)
-  const selected = groups.flatMap(group => group.members).filter(member => moving.has(member.userId))
+  const moving = new Set(userIds.map(String))
+  const selected = groups.flatMap(group => group.members).filter(member => moving.has(String(member.userId)))
   if (!selected.length || !groups.some(group => group.clientKey === destinationKey)) return groups
   return groups.map(group => group.clientKey === destinationKey
-    ? { ...group, members: [...group.members.filter(member => !moving.has(member.userId)), ...selected.filter(member => !group.members.some(existing => existing.userId === member.userId))] }
-    : { ...group, members: group.members.filter(member => !moving.has(member.userId)) })
+    ? {
+        ...group,
+        members: [
+          ...group.members.filter(member => !moving.has(String(member.userId))),
+          ...selected.filter(member => !group.members.some(existing => String(existing.userId) === String(member.userId))),
+        ],
+      }
+    : { ...group, members: group.members.filter(member => !moving.has(String(member.userId))) })
 }
 
 export function removeTrainingGroupParticipants(groups: CreateTrainingGroup[], userIds: Array<string | number>) {
-  const removing = new Set(userIds)
-  return groups.map(group => ({ ...group, members: group.members.filter(member => !removing.has(member.userId)) }))
+  const removing = new Set(userIds.map(String))
+  return groups.map(group => ({ ...group, members: group.members.filter(member => !removing.has(String(member.userId))) }))
 }
 
 export function removeEmptyTrainingGroup(groups: CreateTrainingGroup[], clientKey: string) {

@@ -144,4 +144,91 @@ describe('TrainingStageEditor 统一布局与精简展示', () => {
     expect(text).toContain('分组安排')
     expect(text).toContain('2 题（去重）')
   })
+
+  it('多分组支持双向调配：既可在本组移出到其他组，也可直接从其他组单个或批量调入本组', async () => {
+    const initialGroups: CreateTrainingGroup[] = [
+      {
+        clientKey: 'g-1',
+        name: '基础组',
+        format: 'OI',
+        members: [
+          { userId: 101, displayName: '张一', username: 'zhang1', avatar: null, className: null, teamNames: [], action: 'EXISTING' },
+          { userId: 102, displayName: '李二', username: 'li2', avatar: null, className: null, teamNames: [], action: 'EXISTING' },
+        ],
+        problemIds: ['p1'],
+        problemAliases: {},
+      },
+      {
+        clientKey: 'g-2',
+        name: '提高组',
+        format: 'IOI',
+        members: [
+          { userId: 103, displayName: '王三', username: 'wang3', avatar: null, className: null, teamNames: [], action: 'EXISTING' },
+        ],
+        problemIds: ['p2'],
+        problemAliases: {},
+      },
+    ]
+
+    let latestGroups = initialGroups
+    const renderEditor = async (groups: CreateTrainingGroup[]) => {
+      await act(async () => {
+        root.render(
+          <TrainingStageEditor
+            mode="edit"
+            persisted
+            stageName="第二阶段"
+            durationMinutes={90}
+            visibility={{ problemIdVisible: null, solutionReleasePolicy: null, includeAdminInRanking: null }}
+            sessionDefaults={{ problemIdVisible: true, solutionReleasePolicy: 'AFTER_STAGE', includeAdminInRanking: false }}
+            groups={groups}
+            catalog={baseCatalog}
+            blockedByGroup={{}}
+            candidateScope={{ sessionId: '7', organizationId: '42' }}
+            onStageNameChange={vi.fn()}
+            onDurationChange={vi.fn()}
+            onVisibilityChange={vi.fn()}
+            onGroupsChange={next => { latestGroups = next }}
+            onCatalogChange={vi.fn()}
+            onBlockedChange={vi.fn()}
+          />,
+        )
+      })
+    }
+
+    await renderEditor(latestGroups)
+
+    // 打开管理学生面板
+    const manageBtn = Array.from(host.querySelectorAll('button')).find(btn => btn.textContent?.includes('管理学生'))
+    expect(manageBtn).toBeTruthy()
+    await act(async () => { manageBtn!.click() })
+
+    // 切换到「提高组」时管理面板应保持展开，且能看到「从其他组调入本组」中的张一、李二
+    const tab2 = Array.from(host.querySelectorAll<HTMLButtonElement>('button[role="tab"]')).find(btn => btn.textContent?.includes('提高组'))
+    expect(tab2).toBeTruthy()
+    await act(async () => { tab2!.click() })
+    expect(host.textContent).toContain('从其他组调入本组（2 人）')
+    expect(host.textContent).toContain('来自 基础组')
+
+    // 1. 单个一键「移入」：把张一从基础组直接拉入提高组
+    const pullBtn = Array.from(host.querySelectorAll('button')).find(btn => btn.textContent?.trim() === '移入')
+    expect(pullBtn).toBeTruthy()
+    await act(async () => { pullBtn!.click() })
+    await renderEditor(latestGroups)
+
+    expect(latestGroups.find(g => g.clientKey === 'g-1')?.members.map(m => m.userId)).toEqual([102])
+    expect(latestGroups.find(g => g.clientKey === 'g-2')?.members.map(m => m.userId)).toEqual([103, 101])
+
+    // 2. 反向从本组（提高组）移出到基础组（双分组自动预选目标组，无需手选下拉）
+    const wangCheck = host.querySelector('input[aria-label="选择王三"]') as HTMLInputElement | null
+    expect(wangCheck).toBeTruthy()
+    await act(async () => { wangCheck!.click() })
+    const moveOutBtn = Array.from(host.querySelectorAll('button')).find(btn => btn.textContent?.includes('移到“基础组”'))
+    expect(moveOutBtn).toBeTruthy()
+    await act(async () => { moveOutBtn!.click() })
+    await renderEditor(latestGroups)
+
+    expect(latestGroups.find(g => g.clientKey === 'g-1')?.members.map(m => m.userId)).toEqual([102, 103])
+    expect(latestGroups.find(g => g.clientKey === 'g-2')?.members.map(m => m.userId)).toEqual([101])
+  })
 })

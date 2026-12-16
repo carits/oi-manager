@@ -36,7 +36,7 @@ describe('human UX productization contract', () => {
     expect(stageEditor).toContain('className={styles.stagePersonAvatar}')
     expect(picker).toContain('输入姓名或用户名')
     expect(picker).toContain('displayedCandidates = candidates.slice(0, candidateDisplayLimit)')
-    expect(stageEditor).toContain('displayedMembers = activeGroup?.members.slice(0, memberDisplayLimit)')
+    expect(stageEditor).toContain('displayedMembers = filteredManagedMembers.slice(0, memberDisplayLimit)')
     expect(picker).toContain('显示更多学生')
     expect(picker).toContain('candidateScope.sessionId')
     expect(setup).toContain('candidateScope={{ organizationId, fixedTeamId: fixedTeamId || scopeTeamId }}')
