@@ -12,6 +12,7 @@ import { createClientUUID } from '@/lib/uuid'
 import { createTrainingSession, listTrainingParticipantCandidates } from '../api/trainingSessionApi'
 import {
   buildTrainingStagePayload,
+  defaultTrainingStageName,
   initialTrainingGroups,
   reconcileTrainingGroupParticipants,
   summarizeTrainingStage,
@@ -49,7 +50,7 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
   const [loadingScopeTeamId, setLoadingScopeTeamId] = useState('')
   const [pendingScopeTeam, setPendingScopeTeam] = useState<TrainingSetupTeam>()
   const [description, setDescription] = useState('')
-  const [stageName, setStageName] = useState('第 1 阶段')
+  const [stageName, setStageName] = useState(() => defaultTrainingStageName(1))
   const [durationMinutes, setDurationMinutes] = useState(60)
   const [problemIdVisible, setProblemIdVisible] = useState(true)
   const [solutionReleasePolicy, setSolutionReleasePolicy] = useState<'NEVER' | 'AFTER_STAGE' | 'ALWAYS'>('ALWAYS')
@@ -62,7 +63,7 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
   const [attempted, setAttempted] = useState(false)
   const groupsRef = useRef(groups)
   groupsRef.current = groups
-  const baselineRef = useRef(trainingStageDraftFingerprint('第 1 阶段', 60, groups))
+  const baselineRef = useRef(trainingStageDraftFingerprint(defaultTrainingStageName(1), 60, groups))
   const idempotencyKeyRef = useRef(createClientUUID())
   const scopeRequestVersionRef = useRef(0)
   const fixedTeamLoadedRef = useRef('')
@@ -105,7 +106,7 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
     setLoadingScopeTeamId('')
     setPendingScopeTeam(undefined)
     setDescription('')
-    setStageName('第 1 阶段')
+    setStageName(defaultTrainingStageName(1))
     setDurationMinutes(60)
     setProblemIdVisible(true)
     setSolutionReleasePolicy('ALWAYS')
@@ -117,7 +118,7 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
     setBlockedByGroup({})
     setSubmitting(undefined)
     setAttempted(false)
-    baselineRef.current = trainingStageDraftFingerprint('第 1 阶段', 60, nextGroups, { problemIdVisible: null, solutionReleasePolicy: null, includeAdminInRanking: null })
+    baselineRef.current = trainingStageDraftFingerprint(defaultTrainingStageName(1), 60, nextGroups, { problemIdVisible: null, solutionReleasePolicy: null, includeAdminInRanking: null })
     idempotencyKeyRef.current = createClientUUID()
   }
 
@@ -192,7 +193,7 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
       return
     }
     const sessionPath = `${organizationId ? `/org/${organizationId}` : '/personal'}/training-sessions/${response.data.id}`
-    toast.success(action === 'start' ? '训练与第一阶段已开始' : '训练与第一阶段已保存')
+    toast.success(action === 'start' ? '训练与第 1 阶段已开始' : '训练与第 1 阶段已保存')
     reset()
     if (fromOverview) router.replace(sessionPath)
     else router.push(sessionPath)

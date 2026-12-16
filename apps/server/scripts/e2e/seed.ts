@@ -480,7 +480,7 @@ async function main() {
       } },
       Rounds: { create: {
         id: trainingRoundId,
-        name: '第一阶段',
+        name: '第 1 阶段',
         orderIndex: 0,
         lifecycle: 'PENDING',
         timeLimitSeconds: 7200,

@@ -53,6 +53,10 @@ export type AddParticipantsResult = {
 let groupCounter = 0
 export const nextTrainingGroupKey = () => `training-stage-group-${++groupCounter}`
 
+export function defaultTrainingStageName(stageNumber: number): string {
+  return `第 ${stageNumber} 阶段`
+}
+
 export function initialTrainingGroups(participants: TrainingSetupParticipant[] = [], format: TrainingStageFormat = 'OI'): CreateTrainingGroup[] {
   return [{
     clientKey: nextTrainingGroupKey(),

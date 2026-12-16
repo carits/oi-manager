@@ -16,6 +16,7 @@ import {
 } from '../api/trainingSessionApi'
 import {
   buildTrainingStagePayload,
+  defaultTrainingStageName,
   initialTrainingGroups,
   nextTrainingGroupKey,
   trainingStageDraftFingerprint,
@@ -204,7 +205,7 @@ export function TrainingStageEditorDialog({ sessionId, workspace, stageId, savin
       if (teamResult.status === 'rejected') toast.error('团队筛选暂不可用，仍可搜索学生')
       const nextCandidates = candidateResponse?.ok ? candidateResponse.data.items as TrainingSetupParticipant[] : []
       const nextCatalog = problemCatalogFromWorkspace(data)
-      const nextStageName = stage?.name || '第 ' + ((orderedStages.at(-1)?.orderIndex ?? -1) + 2) + ' 阶段'
+      const nextStageName = stage?.name || defaultTrainingStageName((orderedStages.at(-1)?.orderIndex ?? -1) + 2)
       const nextDuration = Math.max(1, Math.round(Number(source?.timeLimitSeconds || 3600) / 60))
       const nextGroups = source ? stageGroupsFromWorkspace(source, nextCandidates, !stage) : initialTrainingGroups()
       const resolvedGroups = nextGroups.length ? nextGroups : initialTrainingGroups()
