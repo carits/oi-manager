@@ -125,7 +125,7 @@ export function UserProfilePage({ userType }: { userType: ProfileUserType }) {
       <PageFrame className={styles.frame}>
         <PageHeader
           title={roleLabel + '资料'}
-          breadcrumbs={[{ label: '用户资料' }, { label: profile?.name || (profile?.username ? '@' + profile.username : roleLabel) }]}
+          breadcrumbs={[{ label: '用户资料' }, { label: profile?.name || profile?.username || roleLabel }]}
           actions={<Button variant="secondary" size="sm" icon={<ArrowLeft size={15} />} onClick={() => router.back()}>返回</Button>}
         />
         {error || !profile ? (
@@ -141,12 +141,12 @@ export function UserProfilePage({ userType }: { userType: ProfileUserType }) {
                 )}
                 <div className={styles.identityMain}>
                   <div className={styles.nameRow}>
-                    <h2 className={styles.name}>{profile.name || '@' + profile.username}</h2>
+                    <h2 className={styles.name}>{profile.name || profile.username}</h2>
                     <Badge variant={userType === 'student' ? 'success' : userType === 'teacher' ? 'info' : 'neutral'}>{roleLabel}</Badge>
                   </div>
                   {(profile.name || profile.school) && (
                     <div className={styles.metaLine}>
-                      {profile.name && <span className={styles.username}>@{profile.username}</span>}
+                      {profile.name && <span className={styles.username}>{profile.username}</span>}
                       {profile.school && (
                         <span className={styles.school}>
                           <School aria-hidden="true" size={14} />

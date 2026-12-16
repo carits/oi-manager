@@ -119,7 +119,7 @@ export function ActivitySubmissionTable({
               <UserIdentityLink id={row.user.id} name={row.user.displayName} username={row.user.username} avatar={row.user.avatar} avatarOnly size={32} className={styles.submissionAvatar} />
               <span className={styles.userText}>
                 <UserIdentityLink id={row.user.id} name={row.user.displayName} username={row.user.username} />
-                <small title={`@${row.user.username}`}>@{row.user.username}</small>
+                <small title={row.user.username}>{row.user.username}</small>
               </span>
             </span>}</TableCell>}
             <TableCell><JudgeResultBadge result={row.result || row.resultLabel} label={row.resultLabel} variant={row.resultTone ? resultToneVariant[row.resultTone] : undefined} />{showCounted && row.counted && <small className={styles.counted}>计入当前成绩</small>}</TableCell>

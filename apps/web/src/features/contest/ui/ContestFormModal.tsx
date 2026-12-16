@@ -638,7 +638,7 @@ function ContestFormEditor({ isOpen, onClose, teamId, schoolId, organizationId, 
               {participantLoading ? <p>正在加载参赛学生…</p> : participantError ? <p role="alert">{participantError}</p> : <div className={unifiedStyles.formGrid}>
                 {visibleParticipantCandidates.map(candidate => <label key={candidate.userId} className={unifiedStyles.checkboxLabel}>
                   <Input type="checkbox" checked={selectedParticipantIds.includes(candidate.userId)} disabled={saving} onChange={() => toggleParticipant(candidate.userId)} className={unifiedStyles.checkbox} />
-                  <span><strong>{candidate.displayName}</strong> <small>@{candidate.username} · {candidate.action === 'INVITE' ? '需接受邀请' : '可直接加入'}</small></span>
+                  <span><strong>{candidate.displayName}</strong> <small>{candidate.username} · {candidate.action === 'INVITE' ? '需接受邀请' : '可直接加入'}</small></span>
                 </label>)}
                 {visibleParticipantCandidates.length === 0 && <p>没有符合条件的学生。</p>}
               </div>}

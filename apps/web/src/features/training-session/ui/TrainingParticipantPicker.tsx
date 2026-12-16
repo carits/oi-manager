@@ -175,7 +175,7 @@ export function TrainingParticipantPicker({
             }
             return <div className={styles.stageCandidateRow} key={candidate.userId}>
               <UserAvatar className={styles.stagePersonAvatar} avatar={candidate.avatar} username={candidate.username} name={candidate.displayName} size="sm" decorative />
-              <span className={styles.stagePersonText}><strong>{candidate.displayName}</strong><small>@{candidate.username}{!compact && (candidate.teamNames.length ? ` · ${candidate.teamNames.join('、')}` : '')}{!compact && state.detail ? ` · ${state.detail}` : ''}</small></span>
+              <span className={styles.stagePersonText}><strong>{candidate.displayName}</strong><small>{candidate.username}{!compact && (candidate.teamNames.length ? ` · ${candidate.teamNames.join('、')}` : '')}{!compact && state.detail ? ` · ${state.detail}` : ''}</small></span>
               <Button type="button" size="sm" variant={state.variant || (state.disabled ? 'secondary' : 'outline')} disabled={state.disabled} onClick={() => onCandidate(candidate)}>{state.label}</Button>
             </div>
           }) : <p className={styles.muted}>没有匹配的学生。</p>}

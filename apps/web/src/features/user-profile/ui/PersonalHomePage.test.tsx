@@ -56,7 +56,7 @@ describe('个人首页与个人档案统一', () => {
   it('首屏保留个人身份、练习统计、待办和真实可点击入口，不混入总 Rating', () => {
     const html = renderToString(<PersonalHomePage />).replace(/<!-- -->/g, '')
     expect(html).toContain('个人主页')
-    expect(html).toContain('@learner')
+    expect(html).toContain('>learner<')
     expect(html).toContain('学习概览')
     expect(html).toContain('成长记录')
     expect(html).toContain('通过题目')
@@ -107,7 +107,7 @@ describe('个人首页与个人档案统一', () => {
     data.recentSubmissions = []
     fixture.profile = { data, isValidating: true, mutate: vi.fn() }
     const html = renderToString(<PersonalHomePage />).replace(/<!-- -->/g, '')
-    expect(html).toContain('@learner')
+    expect(html).toContain('>learner<')
     expect(html).toContain('去题库开始第一题')
     expect(html).toContain('href="/personal/problems"')
   })

@@ -153,7 +153,7 @@ export function AppShell({ children, initialSidebarExpanded = true }: AppShellPr
   const contextReady = accountContextMatches(pathname, user)
   const profile = user.profile as { name?: string } | undefined
   const visibleName = isPersonal || !contextReady ? user.username : profile?.name || user.username
-  const userContext = isPersonal ? '个人账号' : `@${user.username}`
+  const userContext = isPersonal ? '个人账号' : user.username
   const navigationLabel = `${isPersonal ? '个人' : roleName}主导航`
   const navigationOpen = isPersistentSidebar === false ? drawerOpen : desktopSidebarExpanded
   const navigationMode = isPersistentSidebar === null ? 'pending' : isPersistentSidebar ? (desktopSidebarExpanded ? 'expanded' : 'collapsed') : (drawerOpen ? 'drawer' : 'closed')

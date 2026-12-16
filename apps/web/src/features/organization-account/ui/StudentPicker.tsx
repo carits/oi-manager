@@ -80,7 +80,7 @@ export function StudentPicker({ organizationId, teams, selectedIds, onChange, co
         return <div className={styles.row} key={userId}>
           <Input type="checkbox" aria-label={`移除${name}`} checked={selected.has(userId)} onChange={event => toggle(userId, event.target.checked)} />
           <UserAvatar className={styles.avatar} avatar={student?.avatar} username={student?.username} name={name} size="sm" decorative />
-          <span className={styles.studentInfo}><strong>{name}</strong><small>@{student?.username || '已选择'}</small></span>
+          <span className={styles.studentInfo}><strong>{name}</strong><small>{student?.username || '已选择'}</small></span>
         </div>
       })}
     </div>}

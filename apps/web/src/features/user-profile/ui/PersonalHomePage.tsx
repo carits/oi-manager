@@ -81,7 +81,7 @@ export function PersonalHomePage() {
         <div className={styles.identity}>
           <UserAvatar size="lg" avatar={overview?.user.avatar ?? user?.avatar} username={user?.username} />
           <div className={styles.identityText}>
-            <h2>@{overview?.user.username || user?.username}</h2>
+            <h2>{overview?.user.username || user?.username}</h2>
             <p>{overview?.user.bio || '记录每一次练习，看见自己的进步。'}</p>
           </div>
           <Button variant="outline" size="sm" icon={<Pencil size={14} aria-hidden="true" />} onClick={() => router.push('/account/profile')}>编辑资料</Button>

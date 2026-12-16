@@ -85,14 +85,14 @@ export function ActivityRankTable({
               <UserAvatar avatar={row.user.avatar} username={row.user.username} name={row.user.displayName} size="sm" decorative />
               <span>
                 <strong>{row.user.displayName}</strong>
-                <small>@{row.user.username}</small>
+                <small>{row.user.username}</small>
                 {row.details?.map(detail => <small key={detail}>{detail}</small>)}
               </span>
             </Button> : <span className={styles.rankUser}>
               <UserIdentityLink id={String(row.user.id)} userType={row.user.userType} name={row.user.displayName} username={row.user.username} avatar={row.user.avatar} avatarOnly size={32} />
               <span>
                 <UserIdentityLink id={String(row.user.id)} userType={row.user.userType} name={row.user.displayName} username={row.user.username} currentSuffix={row.current ? '（我）' : ''} />
-                <small>@{row.user.username}</small>
+                <small>{row.user.username}</small>
                 {row.details?.map(detail => <small key={detail}>{detail}</small>)}
               </span>
             </span>}

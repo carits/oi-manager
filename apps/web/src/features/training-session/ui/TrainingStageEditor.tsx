@@ -350,7 +350,7 @@ export function TrainingStageEditor(props: Props) {
                           <UserIdentityLink id={member.userId} userType="student" name={member.displayName || member.username} openInNewTab />
                         </TableCell>
                         <TableCell className={styles.rosterUsername}>
-                          <UserIdentityLink id={member.userId} userType="student" name={`@${member.username}`} openInNewTab />
+                          <UserIdentityLink id={member.userId} userType="student" name={member.username} openInNewTab />
                         </TableCell>
                         {activeHasPending && <TableCell>{member.action === 'INVITE' ? (persisted ? '待接受' : '待邀请') : '已加入'}</TableCell>}
                       </TableRow>
@@ -368,7 +368,7 @@ export function TrainingStageEditor(props: Props) {
               {activeGroup.members.length ? <div className={styles.memberChecklist}>{displayedMembers.map(member => <label className={styles.stageMemberSelection} key={member.userId}>
                 <Input type="checkbox" aria-label={`选择${member.displayName}`} checked={selectedMemberIds.includes(String(member.userId))} onChange={event => setSelectedMemberIds(current => event.target.checked ? [...new Set([...current, String(member.userId)])] : current.filter(id => id !== String(member.userId)))} />
                 <UserAvatar className={styles.stagePersonAvatar} avatar={member.avatar} username={member.username} name={member.displayName} size="sm" decorative />
-                <span className={styles.stagePersonText}><strong>{member.displayName}</strong><small>@{member.username}{member.action === 'INVITE' ? (persisted ? ' · 待接受' : ' · 待邀请') : persisted && !persistedMemberIdSet.has(String(member.userId)) ? ' · 新增' : ''}</small></span>
+                <span className={styles.stagePersonText}><strong>{member.displayName}</strong><small>{member.username}{member.action === 'INVITE' ? (persisted ? ' · 待接受' : ' · 待邀请') : persisted && !persistedMemberIdSet.has(String(member.userId)) ? ' · 新增' : ''}</small></span>
               </label>)}</div> : <p className={styles.muted}>暂未添加学生。</p>}
               {activeGroup.members.length > memberDisplayLimit && <Button type="button" size="sm" variant="ghost" onClick={() => setMemberDisplayLimit(limit => limit + ROSTER_RENDER_BATCH)}>显示更多成员（剩余 {activeGroup.members.length - memberDisplayLimit} 人）</Button>}
               {selectedMemberIds.length > 0 && <div className={styles.stageBatchMove}>
