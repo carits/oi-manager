@@ -42,26 +42,52 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!user?.userId) return
-    void refreshUnread(true)
-    const fallback = window.setInterval(() => void refreshUnread(true), 45_000)
+    const userId = user.userId
+    let disconnectStream: (() => void) | null = null
+    const startStream = () => {
+      if (disconnectStream || (typeof document !== 'undefined' && document.hidden)) return
+      disconnectStream = connectChatEvents(userId, event => {
+        eventQueue.current.push(event)
+        if (flushTimer.current === undefined) flushTimer.current = window.setTimeout(() => {
+          flushTimer.current = undefined
+          const events = eventQueue.current.splice(0)
+          for (const subscriber of subscribers.current) subscriber(events)
+        }, 100)
+        if (event.type !== 'ready' && unreadTimer.current === undefined) unreadTimer.current = window.setTimeout(() => {
+          unreadTimer.current = undefined
+          void refreshUnread()
+        }, 100)
+      })
+    }
+    const stopStream = () => {
+      if (!disconnectStream) return
+      disconnectStream()
+      disconnectStream = null
+    }
+    if (typeof document === 'undefined' || !document.hidden) {
+      void refreshUnread(true)
+      startStream()
+    }
+    const fallback = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return
+      void refreshUnread(true)
+    }, 45_000)
     const onFocus = () => void refreshUnread(false)
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        stopStream()
+      } else {
+        startStream()
+        void refreshUnread(false)
+      }
+    }
     window.addEventListener('focus', onFocus)
-    const disconnect = connectChatEvents(user.userId, event => {
-      eventQueue.current.push(event)
-      if (flushTimer.current === undefined) flushTimer.current = window.setTimeout(() => {
-        flushTimer.current = undefined
-        const events = eventQueue.current.splice(0)
-        for (const subscriber of subscribers.current) subscriber(events)
-      }, 100)
-      if (event.type !== 'ready' && unreadTimer.current === undefined) unreadTimer.current = window.setTimeout(() => {
-        unreadTimer.current = undefined
-        void refreshUnread()
-      }, 100)
-    })
+    document.addEventListener('visibilitychange', onVisibilityChange)
     return () => {
-      disconnect()
+      stopStream()
       window.clearInterval(fallback)
       window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
       if (flushTimer.current !== undefined) window.clearTimeout(flushTimer.current)
       if (unreadTimer.current !== undefined) window.clearTimeout(unreadTimer.current)
       eventQueue.current = []

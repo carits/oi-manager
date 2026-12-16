@@ -143,9 +143,12 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const canViewCanonicalProblems = !pathname.startsWith('/org/') || ['platform_admin', 'super_admin'].includes(user?.accountRole || '')
     || ['teacher', 'school_principal', 'organization_admin'].includes(user?.organizationRole || '')
   const [data, setData] = useState<TrainingWorkspace>()
+  const dataRef = useRef<TrainingWorkspace | undefined>(undefined)
+  dataRef.current = data
   const [ranking, setRanking] = useState<Ranking>()
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
+  const [refreshWarning, setRefreshWarning] = useState('')
   const workspaceScope = `${sessionId}:${user?.userId || ''}:${sessionKey || ''}`
   const workspaceRequest = useRef(new WorkspaceRequestOrder(workspaceScope))
   workspaceRequest.current.changeScope(workspaceScope)
@@ -217,14 +220,17 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   }, [pathname, router, searchParams])
 
   const refresh = useCallback(async (quiet = false) => {
+    if (quiet && typeof document !== 'undefined' && document.hidden) return
     const request = workspaceRequest.current.begin(workspaceScope)
     const current = request.current
-    if (!quiet) setLoading(true)
-    setLoadError('')
+    if (!quiet && !dataRef.current) setLoading(true)
+    if (!quiet) setLoadError('')
     try {
       const workspace = await getTrainingWorkspace(sessionId)
       if (!request.accept(workspace.session.statusRevision)) return
       setData(workspace)
+      setLoadError('')
+      setRefreshWarning('')
       const visibleStages = workspace.session.Rounds.filter(stage => workspace.manager || stage.lifecycle !== 'PENDING')
       const fallbackStageId = workspace.session.currentRoundId && visibleStages.some(stage => stage.id === workspace.session.currentRoundId)
         ? workspace.session.currentRoundId
@@ -274,11 +280,17 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
             ? workspace.participant.currentSessionProblemId
             : viewedProblems[0]?.id || ''))
     } catch (error) {
-      if (current()) setLoadError(publicErrorMessage(error, '训练加载失败'))
+      if (!current()) return
+      if (dataRef.current) {
+        if (quiet) setRefreshWarning('同步暂时超时，已保留当前内容，稍后会自动恢复')
+        else toast.error(publicErrorMessage(error, '刷新失败，已保留当前内容'))
+      } else {
+        setLoadError(publicErrorMessage(error, '训练加载失败'))
+      }
     } finally {
       if (current()) setLoading(false)
     }
-  }, [sessionId, workspaceScope])
+  }, [sessionId, toast, workspaceScope])
 
   useEffect(() => {
     void refresh()
@@ -292,11 +304,33 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const organizationId = data?.session.organizationId
   useEffect(() => {
     if (!organizationId || typeof EventSource === 'undefined') return
-    const stream = new EventSource(trainingEventStreamUrl(sessionId, organizationId))
+    let stream: EventSource | null = null
     const update = () => void refresh(true)
-    stream.addEventListener('training', update)
-    stream.addEventListener('resync_required', update)
-    return () => stream.close()
+    const connect = () => {
+      if (stream || (typeof document !== 'undefined' && document.hidden)) return
+      stream = new EventSource(trainingEventStreamUrl(sessionId, organizationId))
+      stream.addEventListener('training', update)
+      stream.addEventListener('resync_required', update)
+    }
+    const disconnect = () => {
+      if (!stream) return
+      stream.close()
+      stream = null
+    }
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        disconnect()
+      } else {
+        connect()
+        void refresh(true)
+      }
+    }
+    connect()
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      disconnect()
+    }
   }, [organizationId, refresh, sessionId])
 
   const visibleStages = useMemo(() => data?.session.Rounds.filter(stage => data.manager || stage.lifecycle !== 'PENDING') || [], [data])
@@ -575,7 +609,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   }
 
   if (loading) return <PageFrame><Section><p className={styles.muted}>正在加载训练…</p></Section></PageFrame>
-  if (loadError || !data) return <PageFrame><Section><div className={styles.errorPanel}><p>{loadError || '训练不存在'}</p><Button icon={<RefreshCw size={16} />} onClick={() => void refresh()}>重试</Button></div></Section></PageFrame>
+  if (!data) return <PageFrame><Section><div className={styles.errorPanel}><p>{loadError || '训练不存在'}</p><Button icon={<RefreshCw size={16} />} onClick={() => void refresh()}>重试</Button></div></Section></PageFrame>
 
   const openFocus = (problemId?: string) => {
     if (!currentStage || !['RUNNING', 'PAUSED'].includes(currentStage.lifecycle)) {
@@ -607,19 +641,23 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const advanceTargetStage = data.session.Rounds.find(stage => stage.id === advanceStageId) || currentStage
   const advanceCurrentRemaining = stageRemainingSeconds(advanceTargetStage)
 
-  const returnToCurrentStage = () => {
-    if (!currentStage) return
-    const participantGroupId = data.participant?.currentGroupId
-    const nextGroupId = participantGroupId && currentStage.Groups.some(group => group.id === participantGroupId)
+  const switchViewedStage = (stage: TrainingStage) => {
+    const participantGroupId = stage.id === data.session.currentRoundId ? data.participant?.currentGroupId : undefined
+    const nextGroupId = participantGroupId && stage.Groups.some(group => group.id === participantGroupId)
       ? participantGroupId
-      : currentStage.Groups[0]?.id || ''
-    const nextProblemId = stageProblems(currentStage, nextGroupId)[0]?.id || ''
-    viewStageIdRef.current = currentStage.id
+      : stage.Groups[0]?.id || ''
+    const nextProblemId = stageProblems(stage, nextGroupId)[0]?.id || ''
+    viewStageIdRef.current = stage.id
     viewGroupIdRef.current = nextGroupId
-    setViewStageId(currentStage.id)
+    setViewStageId(stage.id)
     setViewGroupId(nextGroupId)
     setSelectedId(nextProblemId)
-    navigateActivity({ stage: currentStage.id, group: nextGroupId, problem: nextProblemId })
+    navigateActivity({ stage: stage.id, group: nextGroupId, problem: nextProblemId })
+  }
+
+  const returnToCurrentStage = () => {
+    if (!currentStage) return
+    switchViewedStage(currentStage)
   }
 
   const renderStageControl = (stage: TrainingStage) => <article className={styles.stageTimelineItem} key={stage.id}>
@@ -631,6 +669,9 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       <span>{activityDuration(stage.timeLimitSeconds)} · {stage.Groups.filter(group => group.status === 'active').length} 组</span>
     </div>
     <div className={styles.stageActions}>
+      {stage.id !== displayedStage?.id && (
+        <Button size="sm" variant="ghost" onClick={() => switchViewedStage(stage)}>查看内容</Button>
+      )}
       <Button size="sm" variant="outline" icon={stage.lifecycle === 'ENDED' ? undefined : <Edit3 size={15} />} disabled={Boolean(busy)} onClick={() => setStageEditor({ scope: workspaceScope, stageId: stage.id })}>{stage.lifecycle === 'ENDED' ? '查看' : '设置'}</Button>
       {stage.lifecycle === 'PENDING' && <Button size="sm" icon={<Play size={15} />} disabled={Boolean(data.session.currentRoundId) || Boolean(busy)} onClick={() => void stageCommand(stage.id, 'START')}>开始</Button>}
       {stage.lifecycle === 'RUNNING' && <Button size="sm" variant="outline" icon={<Pause size={15} />} disabled={Boolean(busy)} onClick={() => void stageCommand(stage.id, 'PAUSE')}>暂停</Button>}
@@ -705,6 +746,12 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         <label className={styles.field}>管理员排名<Select value={defaultVisibility.includeAdminInRanking ? 'include' : 'exclude'} onChange={event => setDefaultVisibility(current => ({ ...current, includeAdminInRanking: event.target.value === 'include' }))}><option value="exclude">不包含管理员</option><option value="include">包含管理员</option></Select></label>
       </div>
     </FormDialog>
+    {refreshWarning && (
+      <div className={classroomStyles.syncNotice} role="status">
+        <span>{refreshWarning}</span>
+        <Button size="sm" variant="ghost" onClick={() => void refresh(false)}>立即重试</Button>
+      </div>
+    )}
     {data.session.description && <details className={styles.trainingDescription}><summary>训练说明</summary><p>{data.session.description}</p></details>}
 
     {currentStage && <Section className={styles.runtimeStrip}>
@@ -736,31 +783,28 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
           {displayedGroup?.format && <span>{displayedGroup.format}{viewingFutureStage ? ' · 预览' : historicalReadOnly ? ' · 只读' : ''}</span>}
           {viewingNonCurrentStage && displayedStage && <StatusBadge variant={stageStatusVariant(displayedStage.lifecycle)}>{stageStatusText[displayedStage.lifecycle]}</StatusBadge>}
         </div>
-        {viewingNonCurrentStage && (
-          <Button size="sm" variant="secondary" onClick={returnToCurrentStage}>返回当前阶段</Button>
-        )}
+        <div className={classroomStyles.scopeBarActions}>
+          {!data.manager && visibleStages.length > 1 && (
+            <Select
+              aria-label="切换查看阶段"
+              value={displayedStage?.id || ''}
+              onChange={event => {
+                const target = visibleStages.find(stage => stage.id === event.target.value)
+                if (target) switchViewedStage(target)
+              }}
+            >
+              {visibleStages.map(stage => (
+                <option key={stage.id} value={stage.id}>
+                  {stage.name}（{stageStatusText[stage.lifecycle]}）
+                </option>
+              ))}
+            </Select>
+          )}
+          {viewingNonCurrentStage && (
+            <Button size="sm" variant="secondary" onClick={returnToCurrentStage}>返回当前阶段</Button>
+          )}
+        </div>
       </div>
-      {visibleStages.length > 1 && <div className={classroomStyles.scopeTabs} role="tablist" aria-label="训练阶段">
-        {visibleStages.map(stage => <Button
-          key={stage.id}
-          type="button"
-          variant={stage.id === displayedStage?.id ? 'primary' : 'text'}
-          size="sm"
-          role="tab"
-          aria-selected={stage.id === displayedStage?.id}
-          title={stageStatusText[stage.lifecycle]}
-          onClick={() => {
-            const nextGroupId = stage.Groups[0]?.id || ''
-            const nextProblemId = stageProblems(stage, nextGroupId)[0]?.id || ''
-            viewStageIdRef.current = stage.id
-            viewGroupIdRef.current = nextGroupId
-            setViewStageId(stage.id)
-            setViewGroupId(nextGroupId)
-            setSelectedId(nextProblemId)
-            navigateActivity({ stage: stage.id, group: nextGroupId, problem: nextProblemId })
-          }}
-        >{stage.name}</Button>)}
-      </div>}
       {displayedStage && displayedStage.Groups.length > 1 && <div className={classroomStyles.scopeTabs} role="tablist" aria-label="查看分组">
         {displayedStage.Groups.map(group => <Button
           key={group.id}
