@@ -1,13 +1,22 @@
 .scopeBar {
   display: flex;
   align-items: center;
-  gap: 16px;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
   padding: 12px 0;
   border-bottom: 1px solid var(--border);
   color: var(--text-secondary);
 }
 
-.scopeBar > strong {
+.scopeBarInfo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.scopeBarInfo > strong {
   color: var(--text-primary);
   font-weight: 600;
 }
