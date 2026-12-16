@@ -53,7 +53,16 @@ describe('training stage grouping state', () => {
     const moved = moveTrainingGroupParticipants(result.groups, ['u2'], groups[1].clientKey)
     const retried = addTrainingParticipants(moved, groups[0].clientKey, [participant('u2'), participant('u3')])
     expect(retried.alreadyInOtherGroups).toBe(1)
+    expect(retried.movedFromOtherGroups).toBe(0)
     expect(retried.groups[0].members.map(item => item.userId)).toEqual(['u1', 'u3'])
+
+    const pulledByTeam = addTrainingParticipants(retried.groups, groups[1].clientKey, [participant('u1'), participant('u2'), participant('u4')], { moveFromOtherGroups: true })
+    expect(pulledByTeam.added).toBe(1)
+    expect(pulledByTeam.movedFromOtherGroups).toBe(1)
+    expect(pulledByTeam.alreadyInTarget).toBe(1)
+    expect(pulledByTeam.alreadyInOtherGroups).toBe(0)
+    expect(pulledByTeam.groups[0].members.map(item => item.userId)).toEqual(['u3'])
+    expect(pulledByTeam.groups[1].members.map(item => item.userId)).toEqual(['u2', 'u4', 'u1'])
   })
 
   it('creates unique group names and copies the source format, problems and aliases', () => {

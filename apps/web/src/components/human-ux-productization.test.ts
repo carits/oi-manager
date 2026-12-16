@@ -28,7 +28,7 @@ describe('human UX productization contract', () => {
     expect(picker).toContain('readOnly || !candidateScopeReady || !query.trim()')
     expect(picker).toContain('teamIds: candidateScope.organizationId ? [String(team.id)] : undefined')
     expect(stageEditor).toContain('addTrainingParticipants')
-    expect(stageEditor).toContain('已在其他组，未移动')
+    expect(stageEditor).toContain('moveFromOtherGroups: true')
     expect(setup).not.toContain('selectedParticipants')
     expect(setup).not.toContain('teams[0]')
     expect(picker).toContain('avatar={team.avatar}')

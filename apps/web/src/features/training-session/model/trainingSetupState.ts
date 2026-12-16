@@ -45,6 +45,7 @@ export type TrainingStageSummary = {
 export type AddParticipantsResult = {
   groups: CreateTrainingGroup[]
   added: number
+  movedFromOtherGroups: number
   alreadyInTarget: number
   alreadyInOtherGroups: number
 }
@@ -105,6 +106,7 @@ export function addTrainingParticipants(
   groups: CreateTrainingGroup[],
   destinationKey: string,
   participants: TrainingSetupParticipant[],
+  options?: { moveFromOtherGroups?: boolean },
 ): AddParticipantsResult {
   const base = groups.length ? groups : initialTrainingGroups()
   const target = base.find(group => group.clientKey === destinationKey) || base[0]
@@ -112,14 +114,27 @@ export function addTrainingParticipants(
   const unique = [...new Map(participants.map(item => [String(item.userId), item])).values()]
   const additions = unique.filter(item => !assigned.has(String(item.userId)))
   const alreadyInTarget = unique.filter(item => assigned.get(String(item.userId)) === target.clientKey).length
-  const alreadyInOtherGroups = unique.filter(item => assigned.has(String(item.userId)) && assigned.get(String(item.userId)) !== target.clientKey).length
+  const inOtherGroups = unique.filter(item => assigned.has(String(item.userId)) && assigned.get(String(item.userId)) !== target.clientKey)
+  const moveFromOtherGroups = Boolean(options?.moveFromOtherGroups)
+  const movingIds = moveFromOtherGroups ? new Set(inOtherGroups.map(item => String(item.userId))) : new Set<string>()
+  const existingById = new Map(base.flatMap(group => group.members.map(member => [String(member.userId), member] as const)))
+  const movedMembers = moveFromOtherGroups
+    ? inOtherGroups.map(item => existingById.get(String(item.userId)) || item)
+    : []
   return {
-    groups: base.map(group => group.clientKey === target.clientKey
-      ? { ...group, members: [...group.members, ...additions] }
-      : group),
+    groups: base.map(group => {
+      if (group.clientKey === target.clientKey) {
+        return { ...group, members: [...group.members, ...additions, ...movedMembers] }
+      }
+      if (movingIds.size > 0) {
+        return { ...group, members: group.members.filter(member => !movingIds.has(String(member.userId))) }
+      }
+      return group
+    }),
     added: additions.length,
+    movedFromOtherGroups: movedMembers.length,
     alreadyInTarget,
-    alreadyInOtherGroups,
+    alreadyInOtherGroups: moveFromOtherGroups ? 0 : inOtherGroups.length,
   }
 }
 

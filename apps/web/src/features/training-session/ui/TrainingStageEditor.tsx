@@ -289,13 +289,18 @@ export function TrainingStageEditor(props: Props) {
 
   const addTeamParticipants = (_team: TrainingParticipantPickerTeam, participants: TrainingSetupParticipant[]) => {
     if (!activeGroup || readOnly) return
-    const result = addTrainingParticipants(groupsRef.current, activeGroup.clientKey, participants)
+    const result = addTrainingParticipants(groupsRef.current, activeGroup.clientKey, participants, { moveFromOtherGroups: true })
     commitGroups(result.groups)
-    const details = [
-      result.alreadyInTarget ? String(result.alreadyInTarget) + ' 人已在本组' : '',
-      result.alreadyInOtherGroups ? String(result.alreadyInOtherGroups) + ' 人已在其他组，未移动（可在上方“从其他组调入”批量移入）' : '',
-    ].filter(Boolean).join('，')
-    toast.success('已加入 ' + result.added + ' 人' + (details ? '；' + details : ''))
+    const actions = [
+      result.added ? `新加入 ${result.added} 人` : '',
+      result.movedFromOtherGroups ? `从其他组移入 ${result.movedFromOtherGroups} 人` : '',
+    ].filter(Boolean)
+    if (!actions.length) {
+      toast.success(`该团队成员已全部在本组（${result.alreadyInTarget} 人）`)
+      return
+    }
+    const suffix = result.alreadyInTarget ? `；${result.alreadyInTarget} 人已在本组` : ''
+    toast.success(`已${actions.join('，')}${suffix}`)
   }
 
   const moveSelected = () => {
