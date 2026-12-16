@@ -377,7 +377,6 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     : undefined
   const selectedPermission = selected ? data?.permissions[selected.id] : undefined
   const viewingCurrentStage = Boolean(displayedStage && displayedStage.id === currentStage?.id)
-  const viewingHistoricalStage = Boolean(displayedStage && displayedStage.lifecycle === 'ENDED')
   const viewingFutureStage = Boolean(displayedStage && displayedStage.lifecycle === 'PENDING')
   const viewingNonCurrentStage = Boolean(currentStage && displayedStage && displayedStage.id !== currentStage.id)
   const effectiveClassroomTab: ActivityContentTab = viewingFutureStage && (classroomTab === 'ranking' || classroomTab === 'submissions')
@@ -598,7 +597,9 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   }
 
   const hasStartedStage = data.session.Rounds.some(stage => stage.lifecycle !== 'PENDING')
-  const controlStage = currentStage || data.session.Rounds.find(stage => stage.lifecycle === 'PENDING')
+  const controlStage = currentStage
+    || data.session.Rounds.find(stage => stage.lifecycle === 'PENDING')
+    || data.session.Rounds.at(-1)
   const otherStages = data.session.Rounds.filter(stage => stage.id !== controlStage?.id)
   const extendTargetStage = data.session.Rounds.find(stage => stage.id === extendStageId)
   const extendCurrentRemaining = stageRemainingSeconds(extendTargetStage)
@@ -718,7 +719,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     </Section>}
 
     {data.manager && <Section title="阶段控制" actions={<div className={styles.actions}>{currentStage?.lifecycle === 'RUNNING' && <Button variant="outline" icon={<Focus size={16} />} onClick={() => openFocus(selected?.id)}>聚焦题目</Button>}<Button icon={<Plus size={16} />} disabled={Boolean(busy)} onClick={() => setStageEditor({ scope: workspaceScope })}>添加阶段</Button></div>}>
-      {controlStage ? renderStageControl(controlStage) : <p className={styles.muted}>{data.session.Rounds.length ? '当前暂无进行中的阶段，可查看历史内容或添加新阶段。' : '尚未添加阶段，点击右上角「添加阶段」开始安排训练。'}</p>}
+      {controlStage ? renderStageControl(controlStage) : <p className={styles.muted}>暂无阶段</p>}
       {Boolean(otherStages.length) && <details className={styles.stageManagement}>
         <summary>其他阶段（{otherStages.length}）</summary>
         <div className={styles.stageTimeline}>
@@ -728,12 +729,12 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     </Section>}
 
     {!data.manager && !visibleStages.length ? <Section title="等待老师开始阶段" description="阶段开始后将自动显示题目，无需重复加入。">{null}</Section> : <>
-    <Section>
+    <div className={classroomStyles.classroomScope}>
       <div className={classroomStyles.scopeBar}>
         <div className={classroomStyles.scopeBarInfo}>
-          <strong>正在查看：{displayedStage?.name || '暂无阶段'}{displayedGroup ? ` / ${displayedGroup.name}` : ''}</strong>
-          {displayedStage && <StatusBadge variant={stageStatusVariant(displayedStage.lifecycle)}>{stageStatusText[displayedStage.lifecycle]}</StatusBadge>}
-          {displayedGroup?.format && <span>{displayedGroup.format}{viewingHistoricalStage || historicalReadOnly ? ' · 只读' : viewingFutureStage ? ' · 预览' : ''}</span>}
+          <strong>正在查看：{displayedStage?.name || '暂无阶段'}{displayedGroup ? ` · ${displayedGroup.name}` : ''}</strong>
+          {displayedGroup?.format && <span>{displayedGroup.format}{viewingFutureStage ? ' · 预览' : historicalReadOnly ? ' · 只读' : ''}</span>}
+          {viewingNonCurrentStage && displayedStage && <StatusBadge variant={stageStatusVariant(displayedStage.lifecycle)}>{stageStatusText[displayedStage.lifecycle]}</StatusBadge>}
         </div>
         {viewingNonCurrentStage && (
           <Button size="sm" variant="secondary" onClick={returnToCurrentStage}>返回当前阶段</Button>
@@ -778,7 +779,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
           }}
         >{group.name}</Button>)}
       </div>}
-    </Section>
+    </div>
 
     <div className={classroomStyles.classroomTabs}>
       <ActivityContentTabs
