@@ -6,6 +6,8 @@ const JsonObjectSchema = z.record(z.string(), z.unknown())
 
 export const TrainingStageFormatSchema = z.enum(['OI', 'IOI', 'ACM'])
 export const TrainingContainerStateSchema = z.enum(['IDLE', 'RUNNING', 'PAUSED'])
+export const TrainingDisplayStateSchema = z.enum(['RUNNING', 'PAUSED', 'PENDING', 'NO_ACTIVE_STAGE'])
+export const TrainingListFilterStateSchema = z.enum(['ALL', 'RUNNING', 'PAUSED', 'PENDING', 'NO_ACTIVE_STAGE', 'IDLE'])
 export const TrainingStageLifecycleSchema = z.enum(['PENDING', 'RUNNING', 'PAUSED', 'ENDED'])
 export const TrainingTargetTypeSchema = z.enum(['ALL', 'GROUP', 'USER'])
 export const TrainingSolutionReleasePolicySchema = z.enum(['NEVER', 'AFTER_STAGE', 'ALWAYS'])
@@ -244,9 +246,11 @@ export const TrainingSessionSummarySchema = z.object({
   solutionReleasePolicy: TrainingSolutionReleasePolicySchema.optional(),
   includeAdminInRanking: z.boolean().optional(),
   state: TrainingContainerStateSchema,
+  displayState: TrainingDisplayStateSchema.optional(),
   statusRevision: z.number().int().nonnegative(),
   currentRoundId: z.string().nullable().optional(),
   currentRound: TrainingRoundSchema.nullable().optional(),
+  nextPendingRound: z.object({ id: z.string(), name: z.string() }).nullable().optional(),
   stageCount: z.number().int().nonnegative().optional(),
   problemCount: z.number().int().nonnegative().optional(),
   participantCount: z.number().int().nonnegative().optional(),
@@ -254,6 +258,7 @@ export const TrainingSessionSummarySchema = z.object({
   teamId: z.string().nullable().optional(),
   teamName: z.string().nullable().optional(),
   createdAt: DateTimeWireSchema.optional(),
+  updatedAt: DateTimeWireSchema.optional(),
 }).passthrough()
 
 export const TrainingSessionListQuerySchema = z.object({
@@ -261,7 +266,7 @@ export const TrainingSessionListQuerySchema = z.object({
   teamId: z.string().optional(),
   filterTeamId: z.string().optional(),
   invitationPage: z.coerce.number().int().positive().optional(),
-  state: TrainingContainerStateSchema.optional(),
+  state: TrainingListFilterStateSchema.optional(),
   keyword: z.string().max(200).optional(),
   page: z.coerce.number().int().positive().optional(),
   pageSize: z.coerce.number().int().min(1).max(100).optional(),

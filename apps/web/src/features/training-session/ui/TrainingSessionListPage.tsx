@@ -27,14 +27,20 @@ import activityStyles from '@/components/activity/ActivityListCard.module.css'
 import { ActivityListCard } from '@/components/activity/ActivityListCard'
 import listStyles from './TrainingList.module.css'
 
+type SessionDisplayState = 'RUNNING' | 'PAUSED' | 'PENDING' | 'NO_ACTIVE_STAGE'
 type Session = {
-  id: string; title: string; description?: string | null; state: TrainingListStatus; statusRevision?: number;
-  problemCount?: number; participantCount?: number; stageCount?: number; currentRound?: { name: string } | null; teamId?: string | null; teamName?: string | null; createdAt?: string;
+  id: string; title: string; description?: string | null; state: 'IDLE' | 'RUNNING' | 'PAUSED'; displayState?: SessionDisplayState; statusRevision?: number;
+  problemCount?: number; participantCount?: number; stageCount?: number; currentRound?: { name: string } | null; nextPendingRound?: { id: string; name: string } | null; teamId?: string | null; teamName?: string | null; createdAt?: string; updatedAt?: string;
 }
 type SessionListPayload = Awaited<ReturnType<typeof listTrainingSessions>>
 type Team = TrainingSetupTeam
-const statusVariant = (state: TrainingListStatus) => state === 'RUNNING' ? 'success' : state === 'PAUSED' ? 'warning' : 'neutral'
-const stateLabel = (state: TrainingListStatus) => state === 'RUNNING' ? '进行中' : state === 'PAUSED' ? '已暂停' : '等待阶段'
+const resolveSessionDisplayState = (item: Session): SessionDisplayState => {
+  if (item.displayState) return item.displayState
+  if (item.state === 'RUNNING' || item.state === 'PAUSED') return item.state
+  return item.nextPendingRound ? 'PENDING' : 'NO_ACTIVE_STAGE'
+}
+const statusVariant = (state: SessionDisplayState) => state === 'RUNNING' ? 'success' : state === 'PAUSED' ? 'warning' : state === 'PENDING' ? 'info' : 'neutral'
+const stateLabel = (state: SessionDisplayState) => state === 'RUNNING' ? '进行中' : state === 'PAUSED' ? '已暂停' : state === 'PENDING' ? '待开始' : '暂无运行阶段'
 
 export function TrainingSessionListPage({ organizationId, teamId }: { organizationId?: string; teamId?: string }) {
   const router = useRouter()
@@ -93,15 +99,19 @@ export function TrainingSessionListPage({ organizationId, teamId }: { organizati
 
   const countFor = (status: TrainingListStatus) => resource.data?.stateCounts[status]
   const filterItems = [
+    { value: 'ALL', label: '全部', count: countFor('ALL') },
     { value: 'RUNNING', label: '进行中', count: countFor('RUNNING') },
     { value: 'PAUSED', label: '已暂停', count: countFor('PAUSED') },
-    { value: 'IDLE', label: '等待阶段', count: countFor('IDLE') },
+    { value: 'PENDING', label: '待开始', count: countFor('PENDING') },
+    { value: 'NO_ACTIVE_STAGE', label: '暂无运行阶段', count: countFor('NO_ACTIVE_STAGE') },
   ]
   const filtered = Boolean(location.keyword || (!teamId && listTeamId))
   const emptyCopy: [string, string | undefined] = filtered ? ['没有符合条件的训练', '调整关键词或训练范围后再试。']
-    : listFilter === 'RUNNING' ? ['还没有进行中的训练', undefined]
-      : listFilter === 'PAUSED' ? ['没有已暂停的训练', undefined]
-        : ['没有等待阶段的训练', undefined]
+    : listFilter === 'ALL' ? ['还没有训练', canCreateTraining ? '点击「创建训练」开始第一场训练。' : undefined]
+      : listFilter === 'RUNNING' ? ['还没有进行中的训练', undefined]
+        : listFilter === 'PAUSED' ? ['没有已暂停的训练', undefined]
+          : listFilter === 'PENDING' ? ['没有待开始的训练', undefined]
+            : ['没有暂无运行阶段的训练', undefined]
 
   const openSession = (item: Session) => {
     if (busyRef.current) return
@@ -110,7 +120,7 @@ export function TrainingSessionListPage({ organizationId, teamId }: { organizati
     rememberPosition()
     router.push(`${organizationId ? `/org/${organizationId}` : '/personal'}/training-sessions/${item.id}`)
   }
-  const actionLabel = (item: Session) => item.state === 'RUNNING' || item.state === 'PAUSED' ? '进入课堂' : '查看训练'
+  const actionLabel = (item: Session) => item.state === 'RUNNING' || item.state === 'PAUSED' ? '进入课堂' : '进入'
   const invitationAction = async (id: string, action: 'ACCEPT' | 'REJECT') => {
     if (invitationBusyRef.current) return
     invitationBusyRef.current = true
@@ -128,12 +138,16 @@ export function TrainingSessionListPage({ organizationId, teamId }: { organizati
     }
   }
   const sessionFacts = (item: Session) => item.teamName || (organizationId ? '校级训练' : '个人团队')
-  const sessionProgress = (item: Session) => item.currentRound
-    ? `当前阶段：${item.currentRound.name} · 训练共 ${item.problemCount || 0} 道不同题目`
-    : `当前没有运行阶段 · 已设置 ${item.stageCount || 0} 个阶段`
+  const sessionProgress = (item: Session) => {
+    const display = resolveSessionDisplayState(item)
+    if (item.currentRound) return `当前阶段：${item.currentRound.name}`
+    if (display === 'PENDING' && item.nextPendingRound) return `待开始阶段：${item.nextPendingRound.name}`
+    if (item.nextPendingRound) return `下一阶段：${item.nextPendingRound.name} · 共 ${item.stageCount || 0} 个阶段`
+    return `共 ${item.stageCount || 0} 个阶段`
+  }
 
   return <PageFrame className={styles.trainingListFrame}>
-    <PageHeader title="训练" actions={canCreateTraining ? <Button icon={<Plus size={17} />} onClick={() => setSetupOpen(true)}>布置训练</Button> : undefined} />
+    <PageHeader title="训练" actions={canCreateTraining ? <Button icon={<Plus size={17} />} onClick={() => setSetupOpen(true)}>创建训练</Button> : undefined} />
     {invitationError && <LoadError compact message={invitationError} onRetry={() => void resource.retry()} />}
     {!resource.showingPreviousQuery && Boolean(resource.data?.invitations.total) && <Section title="待接受的训练邀请">
       <div className={styles.sessionGrid}>{resource.data!.invitations.items.map(invitation => <article className={styles.sessionCard} key={invitation.id}>
@@ -165,16 +179,18 @@ export function TrainingSessionListPage({ organizationId, teamId }: { organizati
         {resource.error && <p className={listStyles.notice}>以下为上一次成功获取的列表，可能不是最新结果。</p>}
         {!data.items.length ? <Empty title={emptyCopy[0]} description={emptyCopy[1]} action={filtered
           ? <Button variant="secondary" onClick={() => { setKeywordDraft(''); updateLocation({ keyword: '', teamId: '' }) }}>清空筛选</Button>
-          : canCreateTraining && listFilter === 'RUNNING' ? <Button icon={<Plus size={16} />} onClick={() => setSetupOpen(true)}>布置训练</Button> : undefined} />
-          : <div className={activityStyles.list}>{data.items.map(item => <ActivityListCard
+          : canCreateTraining && (listFilter === 'ALL' || listFilter === 'RUNNING') ? <Button icon={<Plus size={16} />} onClick={() => setSetupOpen(true)}>创建训练</Button> : undefined} />
+          : <div className={activityStyles.list}>{data.items.map(item => {
+            const display = resolveSessionDisplayState(item)
+            return <ActivityListCard
             key={item.id}
             href={(organizationId ? '/org/' + organizationId : '/personal') + '/training-sessions/' + item.id}
             ariaLabel={actionLabel(item) + '：' + item.title}
             title={item.title}
-            status={<StatusBadge variant={statusVariant(item.state)}>{stateLabel(item.state)}</StatusBadge>}
+            status={<StatusBadge variant={statusVariant(display)}>{stateLabel(display)}</StatusBadge>}
             description={item.description || undefined}
             meta={[<>{sessionFacts(item)}</>, <>{sessionProgress(item)}</>]}
-            stats={[{ value: item.problemCount || 0, label: '题目' }, { value: item.participantCount || 0, label: '参与学生' }]}
+            stats={[{ value: item.problemCount || 0, label: '题目' }, { value: item.participantCount || 0, label: '参与人数' }]}
             onClick={event => {
               if (busyRef.current || resource.showingPreviousQuery) {
                 event.preventDefault()
@@ -183,7 +199,8 @@ export function TrainingSessionListPage({ organizationId, teamId }: { organizati
               event.preventDefault()
               openSession(item)
             }}
-          />)}</div>}
+          />
+          })}</div>}
         {data.pagination.totalPages > 1 && <div className={styles.pagination}><span>共 {data.pagination.total} 个 · 第 {location.page}/{Math.max(1, data.pagination.totalPages)} 页</span><div className={styles.actions}>
           <Button size="sm" variant="secondary" disabled={location.page <= 1 || resource.showingPreviousQuery} onClick={() => updateLocation({ page: location.page - 1 })}>上一页</Button>
           <Button size="sm" variant="secondary" disabled={location.page >= data.pagination.totalPages || resource.showingPreviousQuery} onClick={() => updateLocation({ page: location.page + 1 })}>下一页</Button>

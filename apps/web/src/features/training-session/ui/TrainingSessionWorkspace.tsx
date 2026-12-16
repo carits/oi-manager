@@ -711,7 +711,9 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         <Clock3 size={18} />
         <StatusBadge variant={stageStatusVariant(currentStage.lifecycle)}>{stageStatusText[currentStage.lifecycle]}</StatusBadge>
         <strong>{currentStage.name}</strong>
+        {!data.manager && displayedGroup && <span>{displayedGroup.name} · {displayedGroup.format}</span>}
         <RuntimeClock elapsed={currentStage.activeElapsedSeconds} runningSince={currentStage.lifecycle === 'RUNNING' ? currentStage.runningSince : null} limit={currentStage.timeLimitSeconds} />
+        {!data.manager && currentStage.lifecycle === 'PAUSED' && <span className={styles.muted}>训练已暂停，代码已保留，暂不可提交</span>}
       </div>
     </Section>}
 
@@ -805,6 +807,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         sessionId={sessionId}
         stageId={displayedStage.id}
         groupId={displayedGroup.id}
+        stageLifecycle={displayedStage.lifecycle}
         manager={data.manager}
         contentRevision={data.session.statusRevision}
         progress={!viewingFutureStage && ranking?.stageId === displayedStage.id && ranking.groupId === displayedGroup.id ? ranking : undefined}

@@ -346,6 +346,20 @@ function containerState(session: { currentRoundId: number | null; Rounds?: Array
   const current = session.currentRoundId ? session.Rounds?.find(item => item.id === session.currentRoundId) : null
   return current?.lifecycle === 'RUNNING' ? 'RUNNING' as const : current?.lifecycle === 'PAUSED' ? 'PAUSED' as const : 'IDLE' as const
 }
+function displayState(session: { currentRoundId: number | null; Rounds?: Array<{ id: number; lifecycle: string }> }) {
+  const state = containerState(session)
+  if (state === 'RUNNING' || state === 'PAUSED') return state
+  const rounds = session.Rounds || []
+  const hasStarted = rounds.some(item => item.lifecycle !== 'PENDING')
+  const hasPending = rounds.some(item => item.lifecycle === 'PENDING')
+  return !hasStarted && hasPending ? 'PENDING' as const : 'NO_ACTIVE_STAGE' as const
+}
+const DISPLAY_STATE_ORDER: Record<'RUNNING' | 'PAUSED' | 'PENDING' | 'NO_ACTIVE_STAGE', number> = {
+  RUNNING: 0,
+  PAUSED: 1,
+  PENDING: 2,
+  NO_ACTIVE_STAGE: 3,
+}
 function publicTrainingProblem<T extends { Problem: { difficulty?: string | null; difficultyStatus?: string } }>(item: T) {
   return { ...item, Problem: publicDifficultyDto(item.Problem) }
 }
@@ -368,18 +382,24 @@ function publicTrainingRound(stage: any, session?: any, manager = false) {
 
 function summary(session: any, manager = false) {
   const currentRound = session.currentRoundId ? session.Rounds?.find((item: any) => item.id === session.currentRoundId) || null : null
+  const pendingRound = (session.Rounds || [])
+    .filter((item: any) => item.lifecycle === 'PENDING')
+    .sort((left: any, right: any) => (left.orderIndex ?? 0) - (right.orderIndex ?? 0))[0] || null
   return {
     id: session.id, title: session.title, description: session.description, state: containerState(session),
+    displayState: displayState(session),
     statusRevision: session.statusRevision, currentRoundId: session.currentRoundId,
     problemIdVisible: session.problemIdVisible,
     solutionReleasePolicy: session.solutionReleasePolicy,
     includeAdminInRanking: session.includeAdminInRanking,
     currentRound: currentRound ? publicTrainingRound(currentRound, session, manager) : null,
+    nextPendingRound: pendingRound ? { id: String(pendingRound.id), name: pendingRound.name } : null,
     stageCount: session._count?.Rounds ?? session.Rounds?.length ?? 0,
     problemCount: session._count?.Problems ?? session.Problems?.length ?? 0,
     participantCount: session._count?.Participants ?? session.Participants?.length ?? 0,
     pendingInvitationCount: session._count?.Invitations ?? 0,
     teamId: session.teamId, teamName: session.Team?.name || null, createdAt: session.createdAt,
+    updatedAt: session.updatedAt,
   }
 }
 
@@ -753,24 +773,48 @@ export async function listTrainingSessions(userId: number, query: any, activeOrg
       ...(query.keyword ? [{ title: { contains: String(query.keyword), mode: 'insensitive' as const } }] : []),
     ],
   }
-  const where: Prisma.TrainingSessionWhereInput = {
-    ...baseWhere,
-    ...(query.state === 'RUNNING' ? { Rounds: { some: { lifecycle: 'RUNNING' } } }
-      : query.state === 'PAUSED' ? { Rounds: { some: { lifecycle: 'PAUSED' } } }
-        : query.state === 'IDLE' ? { Rounds: { none: { lifecycle: { in: ['RUNNING', 'PAUSED'] } } } } : {}),
-  }
+  const requestedState = query.state
   const include = {
     Rounds: { orderBy: { orderIndex: 'asc' as const }, include: { Groups: { where: { status: 'active' }, include: { Members: true } }, Assignments: { where: { active: true }, include: { SessionProblem: { include: problemInclude } } } } },
     Team: { select: { name: true } },
     _count: { select: { Problems: true, Participants: true, Invitations: { where: { status: 'pending' } }, Rounds: true } },
   }
-  const [items, total, allStates] = await Promise.all([
-    prisma.trainingSession.findMany({ where, orderBy: { updatedAt: 'desc' }, skip: (page - 1) * pageSize, take: pageSize, include }),
-    prisma.trainingSession.count({ where }),
-    prisma.trainingSession.findMany({ where: baseWhere, select: { currentRoundId: true, Rounds: { select: { id: true, lifecycle: true } } } }),
-  ])
-  const stateCounts = { IDLE: 0, RUNNING: 0, PAUSED: 0 }
-  for (const item of allStates) stateCounts[containerState(item)]++
+  const allStates = await prisma.trainingSession.findMany({
+    where: baseWhere,
+    orderBy: { updatedAt: 'desc' },
+    select: { id: true, currentRoundId: true, updatedAt: true, Rounds: { select: { id: true, lifecycle: true } } },
+  })
+  const stateCounts = { ALL: allStates.length, IDLE: 0, RUNNING: 0, PAUSED: 0, PENDING: 0, NO_ACTIVE_STAGE: 0 }
+  const matchedEntries: Array<{ id: number; rank: number; updatedAtMs: number }> = []
+  for (const item of allStates) {
+    const cState = containerState(item)
+    const dState = displayState(item)
+    if (cState === 'IDLE') stateCounts.IDLE++
+    stateCounts[dState]++
+    const matches = !requestedState || requestedState === 'ALL'
+      ? true
+      : requestedState === 'IDLE'
+        ? cState === 'IDLE'
+        : dState === requestedState
+    if (matches) {
+      matchedEntries.push({
+        id: item.id,
+        rank: DISPLAY_STATE_ORDER[dState],
+        updatedAtMs: item.updatedAt instanceof Date ? item.updatedAt.getTime() : 0,
+      })
+    }
+  }
+  matchedEntries.sort((left, right) => left.rank - right.rank || right.updatedAtMs - left.updatedAtMs || right.id - left.id)
+  const total = matchedEntries.length
+  const pageIds = matchedEntries.slice((page - 1) * pageSize, page * pageSize).map(entry => entry.id)
+  const rawItems = pageIds.length
+    ? await prisma.trainingSession.findMany({ where: { id: { in: pageIds } }, include })
+    : []
+  const itemById = new Map(rawItems.map(item => [item.id, item]))
+  const items = pageIds.flatMap(id => {
+    const found = itemById.get(id)
+    return found ? [found] : []
+  })
   const invitationPageSize = 10
   const invitationWhere: Prisma.TrainingInvitationWhereInput = {
     inviteeUserId: userId,

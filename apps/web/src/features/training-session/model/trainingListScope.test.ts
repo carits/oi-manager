@@ -12,10 +12,10 @@ describe('training list scope', () => {
   })
 
   it('uses organization scope and a separate team filter', () => {
-    expect(buildTrainingListQuery({ organizationId: 'org-a', selectedTeamId: 'team-a', state: 'IDLE', page: 2, pageSize: 20, keyword: '  基础训练  ' })).toEqual({
+    expect(buildTrainingListQuery({ organizationId: 'org-a', selectedTeamId: 'team-a', state: 'NO_ACTIVE_STAGE', page: 2, pageSize: 20, keyword: '  基础训练  ' })).toEqual({
       organizationId: 'org-a',
       filterTeamId: 'team-a',
-      state: 'IDLE',
+      state: 'NO_ACTIVE_STAGE',
       page: '2',
       pageSize: '20',
       keyword: '基础训练',

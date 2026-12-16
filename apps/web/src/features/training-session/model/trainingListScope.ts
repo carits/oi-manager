@@ -1,4 +1,4 @@
-export type TrainingListStatus = 'RUNNING' | 'PAUSED' | 'IDLE'
+export type TrainingListStatus = 'ALL' | 'RUNNING' | 'PAUSED' | 'PENDING' | 'NO_ACTIVE_STAGE'
 
 export interface TrainingListQueryInput {
   organizationId?: string
