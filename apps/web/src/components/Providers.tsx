@@ -5,7 +5,6 @@ import { SWRConfig } from 'swr'
 import { AuthProvider, type AuthUser } from '@/features/auth'
 import { ToastProvider } from './ui/Toast'
 import { ErrorBoundary } from './ErrorBoundary'
-import { NetworkStatusBanner } from './NetworkStatusBanner'
 import { UnsavedChangesProvider } from './navigation/UnsavedChangesProvider'
 import { RoleShell } from './RoleShell'
 
@@ -20,7 +19,6 @@ export function Providers({ children, initialUser = null, initialSidebarExpanded
         <AuthProvider initialUser={initialUser}>
           <ToastProvider>
             <UnsavedChangesProvider>
-              <NetworkStatusBanner />
               <RoleShell initialSidebarExpanded={initialSidebarExpanded}>{children}</RoleShell>
             </UnsavedChangesProvider>
           </ToastProvider>
