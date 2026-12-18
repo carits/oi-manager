@@ -6,7 +6,7 @@ import { publicErrorMessage } from '@/lib/humanErrors'
 
 import { useCallback, useState, useEffect, useRef } from 'react'
 import type { ProblemStatementVersion } from '@oi-manager/contracts'
-import { ProblemReadingHeader, type ActivityMetadataItem } from '@/features/activity-content'
+import { ActivityProblemFiles, ProblemReadingHeader, type ActivityMetadataItem } from '@/features/activity-content'
 import collisionStyles from './ProblemDetail.collision.module.css'
 import { TableRoot, TableHead, TableBody, TableRow, TableHeaderCell, TableCell } from '@/components/ui/TablePrimitives'
 import unifiedStyles from './ProblemDetail.unified.module.css'
@@ -163,7 +163,7 @@ const LANGUAGE_LABELS: Record<string, string> = {
   en: 'English'
 }
 
-const VALID_TABS = ['statement', 'solution', 'attachments', 'records', 'hack', 'tags'] as const
+const VALID_TABS = ['statement', 'solution', 'records', 'hack', 'tags'] as const
 type ProblemDetailTab = typeof VALID_TABS[number]
 
 interface ProblemDetailProps {
@@ -221,12 +221,10 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
   const [submissionTotal, setSubmissionTotal] = useState(0)
   const [submissionTotalPages, setSubmissionTotalPages] = useState(0)
   const [attachments, setAttachments] = useState<Attachment[]>([])
-  const [attachmentsLoading, setAttachmentsLoading] = useState(false)
   const [visibleStatement, setVisibleStatement] = useState<ProblemStatementVersion | null>(null)
   const [statementRefreshKey, setStatementRefreshKey] = useState(0)
   const selectedStatementId = officialStatementAiId(visibleStatement, problem?.statements || [])
   const [selectedSolutionId, setSelectedSolutionId] = useState<string | null>(null)
-  const [hasVisitedAttachments, setHasVisitedAttachments] = useState(false)
   const [showTranslateModal, setShowTranslateModal] = useState(false)
   const [aiLoading, setAiLoading] = useState<'translate' | 'format' | null>(null)
   const [aiError, setAiError] = useState<string | null>(null)
@@ -324,12 +322,9 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
 
   const fetchAttachments = useCallback(async () => {
     try {
-      setAttachmentsLoading(true)
       setAttachments(await listProblemAttachments(problemId))
     } catch (error) {
       console.error('Failed to fetch attachments:', error)
-    } finally {
-      setAttachmentsLoading(false)
     }
   }, [problemId])
 
@@ -407,12 +402,6 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
   useEffect(() => {
     if (activeTab === 'records') void fetchProblemSubmissions(submissionPage, submissionPageSize)
   }, [activeTab, fetchProblemSubmissions, submissionPage, submissionPageSize])
-
-  const formatFileSize = (bytes: number) => {
-    if (bytes < 1024) return bytes + ' B'
-    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB'
-    return (bytes / (1024 * 1024)).toFixed(1) + ' MB'
-  }
 
   // 处理附件下载（需要认证）
   const handleDownload = async (attachment: Attachment) => {
@@ -614,12 +603,6 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
             >
               提交记录
             </Button>
-            <Button variant="ghost"
-              onClick={() => { handleTabChange('attachments'); setHasVisitedAttachments(true) }}
-              className={unifiedStyles.tabButton} aria-current={activeTab === 'attachments' ? 'page' : undefined}
-            >
-              附件{attachments.length > 0 && !hasVisitedAttachments ? `（${attachments.length}）` : ''}
-            </Button>
             {problem.hack && (problem.permissions.canSubmit || canModify()) && <Button variant="ghost"
               onClick={() => handleTabChange('hack')}
               className={unifiedStyles.tabButton} aria-current={activeTab === 'hack' ? 'page' : undefined}
@@ -730,46 +713,6 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
           )}
 
           {activeTab === 'tags' && <ProblemPublishedTags key={problemId} problemId={problemId} />}
-
-          {/* 附件 Tab */}
-          {activeTab === 'attachments' && (
-            <div className={unifiedStyles.u25}>
-              {attachmentsLoading ? (
-                <div className={unifiedStyles.u26}>
-                  <span className={[("resource-skeleton-line"), collisionStyles.u2].filter(Boolean).join(' ')}  aria-label="内容正在准备" />
-                </div>
-              ) : attachments.length === 0 ? (
-                <div className={unifiedStyles.u26}>
-                  暂无附件
-                </div>
-              ) : (
-                <div>
-                  {attachments.map((attachment) => (
-                    <div
-                      key={attachment.id}
-                      className={unifiedStyles.u31}
-                    >
-                      <div className={unifiedStyles.u32}>
-                        <span className={unifiedStyles.u33}>附件</span>
-                        <div>
-                          <div className={unifiedStyles.u34}>{attachment.fileName}</div>
-                          <div className={unifiedStyles.u35}>
-                            {formatFileSize(attachment.fileSize)}
-                          </div>
-                        </div>
-                      </div>
-                      <Button variant="ghost"
-                        onClick={() => handleDownload(attachment)}
-                        className={unifiedStyles.u36}
-                      >
-                        下载
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
 
           {activeTab === 'hack' && problem.hack && (problem.permissions.canSubmit || canModify()) && (
             <ProblemHackPanel problemId={String(problemId)} accountId={user?.userId == null ? 'account' : String(user.userId)} acceptedCount={problem.hack.acceptedCount} languages={hackLanguages} mode={problem.hack.mode} hackEnabled={problem.hack.enabled} onConfigureAssets={target => router.push(problemManagementHref(pathPrefix, problemId, { ...target, returnTo: pathname }))} />
@@ -926,6 +869,7 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
                       {disabledReason}
                     </p>
                   )}
+                  <ActivityProblemFiles files={attachments} onDownload={file => void handleDownload(file)} />
                 </>
               )
             })()}
