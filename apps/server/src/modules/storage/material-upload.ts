@@ -4,6 +4,7 @@ import crypto from 'node:crypto'
 import multer from 'multer'
 import type { RequestHandler } from 'express'
 import { STORAGE_ROOT, getSizeLimit } from '../../config/storage'
+import { decodeMulterFilename } from '../../lib/storage'
 
 const directory = path.join(STORAGE_ROOT, 'temp/uploads')
 const upload = multer({
@@ -19,10 +20,8 @@ const upload = multer({
 
 export const materialUpload: RequestHandler = (req, res, next) => upload(req, res, error => {
   if (!error) {
-    // 浏览器 multipart 文件名按 UTF-8 发送，Busboy 默认按 Latin-1 解释参数。
-    if (req.file && /^[\u0000-\u00ff]*$/.test(req.file.originalname)) {
-      try { req.file.originalname = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.from(req.file.originalname, 'latin1')) }
-      catch { /* 合法 Latin-1 文件名保持原样。 */ }
+    if (req.file) {
+      req.file.originalname = decodeMulterFilename(req.file.originalname)
     }
     return next()
   }

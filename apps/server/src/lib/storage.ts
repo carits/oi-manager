@@ -26,6 +26,16 @@ import { resolveStoragePath, validateMimeForExtension, validateUploadedFileConte
 import { requireContestMaterialAccess } from '../modules/contest/application/contest-material-access'
 import { requireTrainingMaterialAccess } from '../modules/training-engine/application/training-material-access'
 
+/** 浏览器 multipart 文件名按 UTF-8 发送，Busboy/Multer 默认按 Latin-1 解析，此处安全还原。 */
+export function decodeMulterFilename(name: string): string {
+  if (!name || !/[\u0080-\u00ff]/.test(name) || !/^[\u0000-\u00ff]*$/.test(name)) return name
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(Buffer.from(name, 'latin1'))
+  } catch {
+    return name
+  }
+}
+
 // ==================== 类型定义 ====================
 
 export interface UploadOptions {
@@ -275,7 +285,7 @@ class FileService {
       const buffer = fs.readFileSync(file.path)
       return await this.upload(buffer, {
         ...options,
-        originalName: file.originalname,
+        originalName: decodeMulterFilename(file.originalname),
         mimeType: file.mimetype
       })
     } finally {
