@@ -50,11 +50,13 @@ describe('shared submission editor product contract', () => {
     expect(editor).not.toContain('outputFilename')
   })
 
-  it('keeps Training Engine submission IO beside the shared editor and preserves iterative drafts after submission', () => {
+  it('keeps Training Engine submission dialog aligned with shared editor without manual save-draft button', () => {
+    const dialog = fs.readFileSync(new URL('./ui/SubmissionCodeDialog.tsx', import.meta.url), 'utf8')
     expect(trainingEngine).toContain('<SubmissionCodeDialog')
     expect(trainingEngine).toContain('draftKey=')
     expect(trainingEngine).toContain('onLocalDraftRestore=')
-    expect(trainingEngine).toContain('saveTrainingDraft')
+    expect(trainingEngine).not.toContain('onSaveDraft')
+    expect(dialog).not.toContain('保存草稿')
     expect(trainingEngine).toContain('setCode')
     expect(trainingEngine).not.toContain('clearSubmissionDraft')
   })

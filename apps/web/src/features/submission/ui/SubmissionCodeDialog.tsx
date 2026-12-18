@@ -58,9 +58,6 @@ export interface SubmissionCodeDialogProps {
   beforeEditor?: ReactNode
   afterEditor?: ReactNode
   submissionHint?: ReactNode
-  onSaveDraft?: () => void
-  saveDraftLoading?: boolean
-  saveDraftDisabled?: boolean
   submitLoading?: boolean
   submitDisabled?: boolean
   submitLabel?: string
@@ -87,9 +84,6 @@ export function SubmissionCodeDialog({
   beforeEditor,
   afterEditor,
   submissionHint,
-  onSaveDraft,
-  saveDraftLoading = false,
-  saveDraftDisabled = false,
   submitLoading = false,
   submitDisabled = false,
   submitLabel = '提交评测',
@@ -181,7 +175,6 @@ export function SubmissionCodeDialog({
       <div className={styles.actions}>
         {submissionHint && <span className={styles.hint}>{submissionHint}</span>}
         <div className={styles.buttons}>
-          {onSaveDraft && <Button variant="outline" onClick={onSaveDraft} loading={saveDraftLoading} disabled={saveDraftDisabled || readOnly}>保存草稿</Button>}
           {!readOnly && showEditor && <Button variant="primary" onClick={onSubmit} loading={submitLoading} disabled={submitDisabled || !language || !code.trim()}>{submitLabel}</Button>}
         </div>
       </div>

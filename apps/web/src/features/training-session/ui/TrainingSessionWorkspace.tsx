@@ -33,13 +33,12 @@ import {
   getTrainingDraft,
   getTrainingPeerProgress,
   getTrainingWorkspace,
-  saveTrainingDraft,
   sendTrainingHeartbeat,
   submitTrainingSolution,
   trainingEventStreamUrl,
   updateTrainingVisibility,
 } from '../api/trainingSessionApi'
-import { clearSavedTrainingLocalDraft, readTrainingLocalDraft, trainingDraftStorage, writeTrainingLocalDraft, type TrainingLocalDraft } from '../model/training-local-draft'
+import { readTrainingLocalDraft, trainingDraftStorage, writeTrainingLocalDraft, type TrainingLocalDraft } from '../model/training-local-draft'
 import { activityClock, activityDuration } from '@/lib/activityTime'
 import { TrainingStageEditorDialog } from './TrainingStageEditorDialog'
 import {
@@ -168,7 +167,6 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const [selectedId, setSelectedId] = useState(() => searchParams.get('problem') || '')
   const [code, setCode] = useState('')
   const [language, setLanguage] = useState('cpp17')
-  const [draftRevision, setDraftRevision] = useState<number>()
   const draftIdentityRef = useRef('')
   const draftDirtyRef = useRef(false)
   const draftMemoryRef = useRef<Record<string, TrainingLocalDraft>>({})
@@ -492,12 +490,10 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     draftDirtyRef.current = Boolean(cached)
     setCode(cached?.code || '')
     setLanguage(cached?.language || 'cpp17')
-    setDraftRevision(undefined)
     if (!identity) return
     let active = true
     void getTrainingDraft(sessionId, selectedProblemId).then(draft => {
       if (!active || draftIdentityRef.current !== identity) return
-      setDraftRevision(draft?.revision)
       if (draftDirtyRef.current) return
       setCode(draft?.code || '')
       setLanguage(draft?.language || 'cpp17')
@@ -560,34 +556,6 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       expectedRevision: data.session.statusRevision,
       payload,
     }), type === 'START' ? '阶段已开始' : type === 'PAUSE' ? '阶段已暂停' : type === 'RESUME' ? '阶段已继续' : type === 'END' ? '阶段已结束' : type === 'END_AND_START_NEXT' ? '已切换到下一阶段' : '阶段时间已延长')
-  }
-
-  const saveDraft = async () => {
-    if (!selected || !canEditDraft) return
-    const identity = draftIdentityRef.current
-    const sent = { code, language }
-    await run('draft', async () => {
-      const saved = await saveTrainingDraft(sessionId, selected.id, {
-        code: sent.code,
-        language: sent.language,
-        expectedRevision: draftRevision,
-        editorFocused: true,
-      })
-      if (!saved.ok) throw saved.error
-      if (draftIdentityRef.current === identity) {
-        setDraftRevision(saved.data.revision)
-        const latest = draftMemoryRef.current[identity]
-        const unchanged = latest
-          && latest.code === sent.code
-          && latest.language === sent.language
-        if (unchanged) {
-          delete draftMemoryRef.current[identity]
-          clearSavedTrainingLocalDraft(trainingDraftStorage(), identity, sent)
-          draftDirtyRef.current = false
-        }
-      }
-      return saved
-    }, '草稿已保存')
   }
 
   const submit = async () => {
@@ -1134,9 +1102,6 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         if (!draftDirtyRef.current) changeCode(value)
       }}
       readOnly={!canEditDraft}
-      saveDraftLoading={busy === 'draft'}
-      saveDraftDisabled={!canEditDraft}
-      onSaveDraft={() => void saveDraft()}
       submitLoading={busy === 'submit'}
       submitDisabled={!canSubmit || languageChoices.blocked}
       onSubmit={() => void submit()}
