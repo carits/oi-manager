@@ -29,7 +29,7 @@ beforeEach(() => {
 })
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals() })
 
-describe('配套文件的活动适配', () => {
+describe('附件的活动适配', () => {
   it('比赛沿用单题附件接口，空文件隐藏，切题取消旧请求且不显示迟到文件', async () => {
     vi.mocked(getContestProblemAttachments).mockResolvedValueOnce([])
     await render(<ContestProblemFiles contestId="12" problemId="1" scopeKey="org:1" />)
@@ -58,13 +58,13 @@ describe('配套文件的活动适配', () => {
     expect(host.textContent).toContain('配套样例.zip')
     expect(host.textContent).toContain('额外样例')
     expect(host.textContent).toContain('1.5 KB')
-    expect(host.textContent!.indexOf('提交代码')).toBeLessThan(host.textContent!.indexOf('配套文件'))
+    expect(host.textContent!.indexOf('提交代码')).toBeLessThan(host.textContent!.indexOf('附件'))
     expect(host.textContent).not.toContain('file:1')
     vi.mocked(downloadTrainingProblemFile).mockResolvedValueOnce({ blob: new Blob(['sample']) })
     await act(async () => { host.querySelector<HTMLButtonElement>('[aria-label="下载 配套样例.zip"]')!.click(); await Promise.resolve() })
     expect(downloadTrainingProblemFile).toHaveBeenCalledWith('12', '41', { stageId: '20', groupId: '30', sessionProblemId: '1' })
     await render(panel('2'))
-    expect(host.textContent).not.toContain('配套文件')
+    expect(host.textContent).not.toContain('附件')
     expect(host.textContent).toContain('提交代码')
     expect(getTrainingGroupContent).toHaveBeenCalledTimes(1)
     expect(getTrainingProblemContent).not.toHaveBeenCalled()

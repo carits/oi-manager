@@ -218,7 +218,7 @@ test.describe('活动资料真实浏览器专项', () => {
         await studentPage.getByRole('button', { name: kind === 'contest' ? 'E2E A Plus B' : '配套文件题', exact: true }).click()
         await expect(studentPage).toHaveURL(/[?&]tab=problems(?:&|$)/)
         const reader = studentPage.getByTestId('activity-problem-reader')
-        const files = studentPage.getByRole('region', { name: '配套文件', exact: true })
+        const files = studentPage.getByRole('region', { name: '附件', exact: true })
         await expect(reader).toBeVisible()
         await expect(files.getByText(problemFileName, { exact: true })).toBeVisible()
         await expect(files.getByText('仅属于当前题目的配套文件', { exact: true })).toBeVisible()

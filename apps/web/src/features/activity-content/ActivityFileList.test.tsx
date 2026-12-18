@@ -3,14 +3,14 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { ActivityProblemFiles } from './ActivityFileList'
 
-describe('当前题目配套文件', () => {
+describe('当前题目附件', () => {
   it('无文件时完全隐藏，文件显示真实业务名称和说明而非内部标识', () => {
     expect(renderToStaticMarkup(<ActivityProblemFiles files={[]} onDownload={vi.fn()} />)).toBe('')
     const html = renderToStaticMarkup(<ActivityProblemFiles files={[
       { id: 'contest:123', fileName: '配套样例.zip', fileSize: 1536, description: '额外样例' },
       { id: 456, fileName: '说明.txt', fileSize: 12 },
     ]} onDownload={vi.fn()} />)
-    expect(html).toContain('配套文件')
+    expect(html).toContain('附件')
     expect(html).toContain('配套样例.zip')
     expect(html).toContain('1.5 KB')
     expect(html).toContain('额外样例')

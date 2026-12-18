@@ -192,7 +192,7 @@ function TrainingProblemFiles({ sessionId, content }: { sessionId: string | numb
         window.open(scopedFileUrl(sessionId, content, attachment.fileUrl), '_blank', 'noopener,noreferrer')
       }
     } catch (reason) {
-      toast.error(publicErrorMessage(reason, '配套文件下载失败'))
+      toast.error(publicErrorMessage(reason, '附件下载失败'))
     }
   }
   return <ActivityProblemFiles files={content.attachments} onDownload={item => void download(item)} />

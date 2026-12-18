@@ -45,8 +45,8 @@ export function ActivityFileList<T extends ActivityFile>({
 
 export function ActivityProblemFiles<T extends ActivityFile>({ files, onDownload }: { files: T[]; onDownload: (file: T) => void }) {
   if (!files.length) return null
-  return <section className={styles.problemFiles} aria-label="配套文件">
-    <h4>配套文件</h4>
+  return <section className={styles.problemFiles} aria-label="附件">
+    <h4>附件</h4>
     <ActivityFileList files={files} onDownload={onDownload} />
   </section>
 }

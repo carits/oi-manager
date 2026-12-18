@@ -365,9 +365,9 @@ async function contestProblemFiles(contestId: number, problems: AttachmentProble
       const managedId = extractManagedFileId(entry.fileUrl)
       const file = managedId ? byId.get(managedId) : null
       if (managedId && !file) return []
-      if (!file && entry.knownSize === null) fail(409, 'CONTEST_FILE_METADATA_MISSING', '配套文件信息不完整，请联系比赛管理者')
+      if (!file && entry.knownSize === null) fail(409, 'CONTEST_FILE_METADATA_MISSING', '附件信息不完整，请联系比赛管理者')
       return [{ id: entry.id,
-        fileName: hideIdentity ? `配套文件 ${index + 1}${path.extname(entry.fileName)}` : entry.fileName,
+        fileName: hideIdentity ? `附件 ${index + 1}${path.extname(entry.fileName)}` : entry.fileName,
         fileUrl: contestFileUrl(contestId, problem.id, entry.fileUrl),
         fileSize: file?.fileSize ?? entry.knownSize!, description: hideIdentity ? null : entry.description,
         uploadedAt: entry.uploadedAt, uploadedBy: entry.uploadedBy }]

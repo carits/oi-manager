@@ -26,7 +26,7 @@ function ProblemFiles({ contestId, problemId }: { contestId: string; problemId: 
     void getContestProblemAttachments(contestId, problemId, controller.signal).then(items => {
       if (!controller.signal.aborted) setFiles(items)
     }).catch(reason => {
-      if (!controller.signal.aborted) setError(publicErrorMessage(reason, '配套文件加载失败'))
+      if (!controller.signal.aborted) setError(publicErrorMessage(reason, '附件加载失败'))
     })
     return () => controller.abort()
   }, [contestId, problemId, revision])
@@ -35,10 +35,10 @@ function ProblemFiles({ contestId, problemId }: { contestId: string; problemId: 
       const result = await downloadContestAttachment(file.fileUrl)
       saveBlobDownload(result.blob, file.fileName)
     } catch (reason) {
-      toast.error(publicErrorMessage(reason, '配套文件下载失败'))
+      toast.error(publicErrorMessage(reason, '附件下载失败'))
     }
   }
   if (error) return <LoadError compact message={error} onRetry={() => setRevision(value => value + 1)} />
-  if (!files) return <SkeletonRegion rows={2} label="配套文件正在加载" />
+  if (!files) return <SkeletonRegion rows={2} label="附件正在加载" />
   return <ActivityProblemFiles files={files} onDownload={file => void download(file)} />
 }
