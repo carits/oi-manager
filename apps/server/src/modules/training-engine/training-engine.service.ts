@@ -434,13 +434,18 @@ async function excludedTrainingManagerIds(session: any) {
   return ids
 }
 async function participantDisplayNames(session: { organizationId: number | null; Team?: { organizationId?: number | null } | null }, userIds: number[]) {
+  if (!userIds.length) return new Map()
   const users = await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, username: true, avatar: true } })
   const organizationId = session.organizationId || session.Team?.organizationId || null
   const profiles = organizationId ? await prisma.organizationMembership.findMany({
     where: { organizationId, userId: { in: userIds } },
-    select: { userId: true, StudentProfile: { select: { name: true, avatar: true } } },
+    select: {
+      userId: true,
+      StudentProfile: { select: { name: true, avatar: true } },
+      TeacherProfile: { select: { name: true, avatar: true } },
+    },
   }) : []
-  const byProfile = new Map(profiles.map(item => [item.userId, item.StudentProfile]))
+  const byProfile = new Map(profiles.map(item => [item.userId, item.StudentProfile || item.TeacherProfile]))
   return new Map(users.map(user => [user.id, {
     id: user.id, username: user.username, displayName: byProfile.get(user.id)?.name || user.username,
     avatar: byProfile.get(user.id)?.avatar || user.avatar || null,
@@ -888,23 +893,28 @@ export async function getTrainingWorkspace(userId: number, sessionId: number) {
   }) : []
   const rounds = visibleRounds(session, participant?.id || null, manager, accessGrants)
   const currentMembership = participant ? await resolveCurrentRoundMembership(sessionId, participant.id) : null
-  const effectiveProblems = participant ? await resolveEffectiveSessionProblems(sessionId, participant.id) : session.Problems
+  const effectiveProblems = manager || !participant
+    ? session.Problems
+    : await resolveEffectiveSessionProblems(sessionId, participant.id)
   const effectiveIds = new Set(effectiveProblems.map(problem => problem.id))
   const historicalIds = new Set<number>(rounds.flatMap((stage: any) => stage.Assignments.map((assignment: any) => assignment.sessionProblemId)))
   const visibleIds: Set<number> = manager ? new Set(session.Problems.map(problem => problem.id)) : historicalIds
   const visibleProblems = session.Problems.filter(problem => visibleIds.has(problem.id))
   const progress = participant ? await prisma.trainingSessionProblemProgress.findMany({ where: { participantId: participant.id, sessionProblemId: { in: [...visibleIds] } } }) : []
   const current = session.currentRoundId ? rounds.find((stage: any) => stage.id === session.currentRoundId) : null
+  const currentStageProblemIds = new Set<number>(
+    current ? current.Assignments.filter((item: any) => item.active).map((item: any) => item.sessionProblemId) : [],
+  )
   const permissions = Object.fromEntries(visibleProblems.map(problem => {
-    const currentVisible = effectiveIds.has(problem.id)
+    const currentVisible = manager ? currentStageProblemIds.has(problem.id) : effectiveIds.has(problem.id)
     return [problem.id, {
       canView: true,
-      canSubmit: Boolean(!manager && currentVisible && current?.lifecycle === 'RUNNING' && trainingStageHasTime(current)),
-      canEdit: Boolean(manager || currentVisible),
+      canSubmit: Boolean(currentVisible && current?.lifecycle === 'RUNNING' && trainingStageHasTime(current)),
+      canEdit: Boolean(currentVisible),
       reason: currentVisible ? '当前阶段具有访问权' : '历史阶段只读',
     }]
   }))
-  const recentSubmissionRows = participant && visibleIds.size ? await prisma.submission.findMany({
+  const recentSubmissionRows = (participant || manager) && visibleIds.size ? await prisma.submission.findMany({
     where: { trainingSessionId: sessionId, userId, trainingSessionProblemId: { in: [...visibleIds] } },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     take: 100,
@@ -1640,10 +1650,24 @@ function cumulativeTrainingElapsed(session: NonNullable<Awaited<ReturnType<typeo
 export async function submitTrainingSolution(userId: number, sessionId: number, body: any) {
   const session = await assertAccess(userId, sessionId)
   assertTrainingSubmissionWindow(session)
-  const participant = await prisma.trainingSessionParticipant.findUniqueOrThrow({ where: { sessionId_userId: { sessionId, userId } } })
+  const manager = await canManageSession(userId, session)
   const sessionProblemId = Number(body.sessionProblemId)
-  const sessionProblem = (await resolveEffectiveSessionProblems(sessionId, participant.id)).find(problem => problem.id === sessionProblemId)
-  if (!sessionProblem) throw new TrainingEngineError(403, 'TRAINING_PROBLEM_NOT_EFFECTIVE', '该题当前不在你的训练题集中')
+  let sessionProblem: { id: number; problemId: number; Problem: { id: number; platform: string; problemId: string; allowedLanguages: string | null } } | undefined
+  if (manager) {
+    const currentStage = session.currentRoundId ? session.Rounds.find(item => item.id === session.currentRoundId) : null
+    const assigned = currentStage?.Assignments.some(item => item.active && item.sessionProblemId === sessionProblemId)
+    if (assigned) {
+      sessionProblem = (await prisma.trainingSessionProblem.findFirst({
+        where: { id: sessionProblemId, sessionId },
+        select: { id: true, problemId: true, Problem: { select: { id: true, platform: true, problemId: true, allowedLanguages: true } } },
+      })) ?? undefined
+    }
+    if (!sessionProblem) throw new TrainingEngineError(403, 'TRAINING_PROBLEM_NOT_EFFECTIVE', '该题当前不在本阶段训练题集中')
+  } else {
+    const participant = await prisma.trainingSessionParticipant.findUniqueOrThrow({ where: { sessionId_userId: { sessionId, userId } } })
+    sessionProblem = (await resolveEffectiveSessionProblems(sessionId, participant.id)).find(problem => problem.id === sessionProblemId)
+    if (!sessionProblem) throw new TrainingEngineError(403, 'TRAINING_PROBLEM_NOT_EFFECTIVE', '该题当前不在你的训练题集中')
+  }
   const language = boundedText(body.language, 30, '语言', 1)
   const code = String(body.code || '')
   if (!code.trim() || Buffer.byteLength(code, 'utf8') > 1024 * 1024) throw new TrainingEngineError(422, 'INVALID_SUBMISSION_CODE', '代码不能为空且不能超过 1 MiB')
@@ -1953,11 +1977,14 @@ async function resolveTrainingSubmissionScope(userId: number, sessionId: number,
   if (query.sessionProblemId && !assignments.some(item => item.sessionProblemId === query.sessionProblemId)) {
     throw new TrainingEngineError(404, 'TRAINING_PROGRESS_SCOPE_NOT_FOUND', '当前分组中不存在这道题')
   }
+  const managerIds = manager
+    ? await excludedTrainingManagerIds({ ...session, includeAdminInRanking: false })
+    : new Set<number>()
   const targetUserId = manager ? query.userId : userId
-  if (targetUserId && !members.some(item => item.Participant?.userId === targetUserId)) {
+  if (targetUserId && !members.some(item => item.Participant?.userId === targetUserId) && !(manager && managerIds.has(targetUserId))) {
     throw new TrainingEngineError(404, 'TRAINING_PROGRESS_SCOPE_NOT_FOUND', '当前分组中不存在这名学生')
   }
-  return { session, manager, stage, group, members, assignments, targetUserId }
+  return { session, manager, managerIds, stage, group, members, assignments, targetUserId }
 }
 
 export async function getTrainingSubmissions(userId: number, sessionId: number, query: TrainingSubmissionQuery) {
@@ -1970,17 +1997,20 @@ export async function getTrainingSubmissions(userId: number, sessionId: number, 
   const stageNames = new Map(allowedStages.map(item => [item.id, item.name]))
   const assignmentMap = new Map(scope.assignments.map(item => [item.sessionProblemId, item]))
   const memberUserIds = scope.members.map(item => item.Participant!.userId)
-  const names = await participantDisplayNames(scope.session, memberUserIds)
+  const candidateUserIds = scope.manager
+    ? [...new Set([...memberUserIds, ...scope.managerIds])]
+    : memberUserIds
+  const names = await participantDisplayNames(scope.session, candidateUserIds)
   const keyword = String(query.keyword || '').trim().toLocaleLowerCase('zh-CN')
   const keywordUserIds = keyword
-    ? memberUserIds.filter(id => {
+    ? candidateUserIds.filter(id => {
       const user = names.get(id)
       return Boolean(user && (
         user.displayName.toLocaleLowerCase('zh-CN').includes(keyword)
         || user.username.toLocaleLowerCase('zh-CN').includes(keyword)
       ))
     })
-    : memberUserIds
+    : candidateUserIds
   const visibleUserIds = scope.targetUserId ? [scope.targetUserId] : keywordUserIds
   const pageSize = Math.min(100, Math.max(1, Number(query.pageSize) || 50))
   const requestedPage = Math.max(1, Number(query.page) || 1)

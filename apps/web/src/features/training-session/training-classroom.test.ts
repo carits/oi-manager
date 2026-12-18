@@ -17,6 +17,8 @@ describe('训练课堂教师工作区', () => {
     expect(submit).not.toContain('setCode(')
     expect(submit).not.toContain('setIo(')
     expect(submit).not.toContain('setLanguage(')
+    expect(workspace).not.toContain('{!data.manager && <Button')
+    expect(workspace).not.toContain('!data?.manager && selectedProblemId')
   })
   it('已开始阶段所有分组赛制只读，待开始阶段保留选择', () => {
     const editor = read('./ui/TrainingStageEditor.tsx')

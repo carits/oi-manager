@@ -363,4 +363,54 @@ describe('训练学习任务实际接口与归属', () => {
     expect(invalidImmediate.status).toBe(422)
   })
 
+  it('教师与比赛一致，可在进行中阶段提交任意题目并在提交记录与最近提交中查看', async () => {
+    const teacherWs = await teacherRequest().get(`/api/training-sessions/${sessionId}`)
+    expect(teacherWs.status, teacherWs.body.message).toBe(200)
+    expect(teacherWs.body.data.permissions[sessionProblemId]).toMatchObject({ canView: true, canEdit: true, canSubmit: true })
+    expect(teacherWs.body.data.permissions[otherSessionProblemId]).toMatchObject({ canView: true, canEdit: true, canSubmit: true })
+
+    const teacherSubmit = await teacherRequest()
+      .post(`/api/training-sessions/${sessionId}/submit`)
+      .send({ sessionProblemId: otherSessionProblemId, language: 'cpp17', code: 'int main(){return 0;}' })
+    expect(teacherSubmit.status, teacherSubmit.body.message).toBe(201)
+
+    const stored = await prisma.submission.findUniqueOrThrow({ where: { id: teacherSubmit.body.data.id } })
+    expect(stored).toMatchObject({
+      userId: school.principal.userId,
+      submitScope: 'training_engine',
+      trainingSessionId: Number(sessionId),
+      trainingSessionProblemId: Number(otherSessionProblemId),
+      trainingRoundId: Number(stageId),
+    })
+
+    await prisma.judgeRun.update({ where: { id: stored.currentJudgeRunId! }, data: { status: 'FINALIZED', result: 'accepted', score: 100, finalizedAt: new Date() } })
+    await syncTrainingEngineSubmission({ ...stored, result: 'accepted', score: 100 })
+
+    const afterWs = await teacherRequest().get(`/api/training-sessions/${sessionId}`)
+    expect(afterWs.status).toBe(200)
+    expect(afterWs.body.data.recentSubmissions).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: stored.id, sessionProblemId: otherSessionProblemId, result: 'accepted' })]),
+    )
+
+    const records = await teacherRequest().get(`/api/training-sessions/${sessionId}/submissions`).query({ stageId, groupId: otherGroupId })
+    expect(records.status, records.body.message).toBe(200)
+    expect(records.body.data.submissions).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: stored.id, user: expect.objectContaining({ id: school.principal.userId }) })]),
+    )
+    expect((await teacherRequest().get(`/api/training-sessions/${sessionId}/submissions/${stored.id}`)).status).toBe(200)
+
+    // 切到其他分组时不会串入教师在另一组题目的提交
+    const otherGroupRecords = await teacherRequest().get(`/api/training-sessions/${sessionId}/submissions`).query({ stageId, groupId })
+    expect(otherGroupRecords.status).toBe(200)
+    expect(otherGroupRecords.body.data.submissions.some((item: any) => item.id === stored.id)).toBe(false)
+
+    // 暂停和结束后，教师同样不能提交
+    await command('PAUSE')
+    expect((await teacherRequest().post(`/api/training-sessions/${sessionId}/submit`).send({ sessionProblemId, language: 'cpp17', code: 'int main(){}' })).status).toBe(409)
+    expect((await teacherRequest().get(`/api/training-sessions/${sessionId}`)).body.data.permissions[sessionProblemId]).toMatchObject({ canEdit: true, canSubmit: false })
+    await command('END')
+    expect((await teacherRequest().post(`/api/training-sessions/${sessionId}/submit`).send({ sessionProblemId, language: 'cpp17', code: 'int main(){}' })).status).toBe(409)
+    expect((await teacherRequest().get(`/api/training-sessions/${sessionId}`)).body.data.permissions[sessionProblemId]).toMatchObject({ canEdit: false, canSubmit: false })
+  })
+
 })

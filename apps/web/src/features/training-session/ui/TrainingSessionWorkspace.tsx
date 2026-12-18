@@ -416,18 +416,20 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const effectiveClassroomTab: ActivityContentTab = viewingFutureStage && (classroomTab === 'ranking' || classroomTab === 'submissions')
     ? 'problemList'
     : classroomTab
-  const historicalReadOnly = Boolean(data?.participant && !viewingCurrentStage)
+  const historicalReadOnly = Boolean(data && !viewingCurrentStage)
   const canEditDraft = Boolean(selected && selectedPermission?.canEdit && !historicalReadOnly)
-  const selectedReadOnly = Boolean(data?.participant && selected && !canEditDraft)
-  const selectedReadOnlyLabel = historicalReadOnly
-    ? '历史阶段只读'
-    : displayedStage?.lifecycle === 'PAUSED'
-      ? '阶段已暂停'
-      : displayedStage?.lifecycle === 'ENDED'
-        ? '阶段已结束'
-        : selectedPermission && !selectedPermission.canEdit
-          ? selectedPermission.reason
-          : '当前不可编辑'
+  const selectedReadOnly = Boolean(selected && !canEditDraft)
+  const selectedReadOnlyLabel = displayedStage?.lifecycle === 'PENDING'
+    ? '阶段未开始'
+    : historicalReadOnly
+      ? '历史阶段只读'
+      : displayedStage?.lifecycle === 'PAUSED'
+        ? '阶段已暂停'
+        : displayedStage?.lifecycle === 'ENDED'
+          ? '阶段已结束'
+          : selectedPermission && !selectedPermission.canEdit
+            ? selectedPermission.reason
+            : '当前不可编辑'
   const canSubmit = Boolean(selected && selectedPermission?.canSubmit && viewingCurrentStage && currentStage?.lifecycle === 'RUNNING')
   const focusGroups = useMemo(() => currentStage?.Groups.filter(group => group.status === 'active') || [], [currentStage])
   const focusAssignments = useMemo(() => {
@@ -481,7 +483,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   }, [classroomTab, data, displayedGroup, displayedStage, rankingKeyword, rankingPage, sessionId])
 
   useEffect(() => {
-    const identity = !data?.manager && selectedProblemId
+    const identity = selectedProblemId
       ? `${user?.userId || sessionKey || 'account'}:${data?.session.organizationId || 'personal'}:${sessionId}:${selectedProblemId}`
       : ''
     draftIdentityRef.current = identity
@@ -503,7 +505,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       if (active && draftIdentityRef.current === identity) toast.error(publicErrorMessage(error, '代码草稿加载失败'))
     })
     return () => { active = false }
-  }, [data?.manager, data?.session.organizationId, selectedProblemId, sessionId, sessionKey, toast, user?.userId])
+  }, [data?.session.organizationId, selectedProblemId, sessionId, sessionKey, toast, user?.userId])
 
   const rememberDraft = (next: TrainingLocalDraft) => {
     if (draftIdentityRef.current) {
@@ -761,7 +763,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         <strong>{currentStage.name}</strong>
         {!data.manager && displayedGroup && <span>{displayedGroup.name} · {displayedGroup.format}</span>}
         <RuntimeClock elapsed={currentStage.activeElapsedSeconds} runningSince={currentStage.lifecycle === 'RUNNING' ? currentStage.runningSince : null} limit={currentStage.timeLimitSeconds} />
-        {!data.manager && currentStage.lifecycle === 'PAUSED' && <span className={styles.muted}>训练已暂停，代码已保留，暂不可提交</span>}
+        {currentStage.lifecycle === 'PAUSED' && <span className={styles.muted}>训练已暂停，代码已保留，暂不可提交</span>}
       </div>
     </Section>}
 
@@ -880,10 +882,10 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         }}
         readOnlyLabel={selectedReadOnly ? selectedReadOnlyLabel : undefined}
         actions={problem => <>
-          {!data.manager && <Button
+          <Button
             disabled={!canEditDraft}
             onClick={() => setSubmitOpen(true)}
-          >提交代码</Button>}
+          >提交代码</Button>
           {data.manager && viewingCurrentStage && currentStage?.lifecycle === 'RUNNING' && <Button
             variant="outline"
             icon={<Focus size={16} />}
