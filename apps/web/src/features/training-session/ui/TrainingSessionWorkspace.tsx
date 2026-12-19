@@ -690,12 +690,9 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   }
 
   const renderStageControl = (stage: TrainingStage) => <article className={styles.stageTimelineItem} key={stage.id}>
-    <div>
-      <div className={styles.stageControlTitleRow}>
-        <strong>{stage.name}</strong>
-        <StatusBadge variant={stageStatusVariant(stage.lifecycle)}>{stageStatusText[stage.lifecycle]}</StatusBadge>
-      </div>
-      <span>{activityDuration(stage.timeLimitSeconds)} · {stage.Groups.filter(group => group.status === 'active').length} 组</span>
+    <div className={styles.stageControlTitleRow}>
+      <strong>{stage.name}</strong>
+      <StatusBadge variant={stageStatusVariant(stage.lifecycle)}>{stageStatusText[stage.lifecycle]}</StatusBadge>
     </div>
     <div className={styles.stageActions}>
       {stage.id !== displayedStage?.id && (
