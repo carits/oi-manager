@@ -140,9 +140,17 @@ function MaterialsPanel({ kind, id, refreshKey }: Props) {
   if (!data.available) return <p className={styles.state}>{kind === 'contest' ? '比赛开始后可查看资料' : kind === 'training' ? '训练开始后可查看资料' : '作业开放后可查看资料'}</p>
   const items = [...data.items].sort((a, b) => Date.parse(b.uploadedAt) - Date.parse(a.uploadedAt) || b.id - a.id)
   return <section className={styles.panel} aria-label={label}>
-    {data.canManage && <div className={styles.toolbar}>
-      <Button icon={<Upload size={16} />} onClick={() => { closeEditor(); setEditor({ kind: 'upload' }) }}>上传资料</Button>
-    </div>}
+    <div className={styles.header}>
+      <div className={styles.headerTitle}>
+        <h3>{label}</h3>
+        {items.length > 0 && <span className={styles.count}>{items.length}</span>}
+      </div>
+      {data.canManage && (
+        <Button size="sm" variant="outline" icon={<Upload size={15} />} onClick={() => { closeEditor(); setEditor({ kind: 'upload' }) }}>
+          上传资料
+        </Button>
+      )}
+    </div>
     {operationError && !editor && !withdrawItem && <p role="alert" className={styles.error}>{operationError}</p>}
     {items.length ? <ActivityFileList files={items} onDownload={item => void download(item)} actions={data.canManage ? item => <>
       <Button size="sm" variant="ghost" iconOnly icon={<Pencil size={16} />} title={`编辑说明 ${item.fileName}`} aria-label={`编辑说明 ${item.fileName}`} onClick={() => {

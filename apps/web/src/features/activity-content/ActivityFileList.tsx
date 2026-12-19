@@ -31,9 +31,11 @@ export function ActivityFileList<T extends ActivityFile>({
       <FileText className={styles.fileIcon} size={18} aria-hidden="true" />
       <div className={styles.fileInfo}>
         <strong>{file.fileName}</strong>
-        <small>{formatActivityFileSize(file.fileSize)}</small>
+        <div className={styles.fileMeta}>
+          <small>{formatActivityFileSize(file.fileSize)}</small>
+          {file.uploadedAt && <time dateTime={file.uploadedAt}>{new Date(file.uploadedAt).toLocaleString('zh-CN')}</time>}
+        </div>
         {file.description && <p>{file.description}</p>}
-        {file.uploadedAt && <time dateTime={file.uploadedAt}>{new Date(file.uploadedAt).toLocaleString('zh-CN')}</time>}
       </div>
       <div className={styles.fileActions}>
         <Button size="sm" variant="ghost" iconOnly aria-label={`下载 ${file.fileName}`} title={`下载 ${file.fileName}`} icon={<Download size={16} />} onClick={() => onDownload(file)} />
