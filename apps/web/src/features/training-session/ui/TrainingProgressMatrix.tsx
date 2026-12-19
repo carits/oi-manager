@@ -22,32 +22,61 @@ type Problem = Ranking['problems'][number]
 type Cell = Entry['cells'][number]
 
 function cellPresentation(format: Ranking['format'], cell: Cell): ActivityRankCell {
-  const primary = cell.state === 'NO_SUBMISSION'
-    ? ''
-    : cell.state === 'JUDGING'
-      ? '评测中'
-      : format === 'ACM'
-        ? cell.state === 'FULL'
-          ? '已通过'
-          : judgeResultLabel(cell.countedResult || cell.latestResult || 'unknown')
-        : `${cell.score ?? 0}`
-  const secondary = format !== 'ACM' && cell.state !== 'NO_SUBMISSION' && cell.state !== 'JUDGING'
-    ? '/ 100'
-    : null
+  if (cell.state === 'NO_SUBMISSION') {
+    return {
+      problemId: cell.sessionProblemId,
+      primary: '',
+      tone: 'empty',
+      description: '未提交',
+      clickable: false,
+    }
+  }
+  if (cell.state === 'JUDGING') {
+    return {
+      problemId: cell.sessionProblemId,
+      primary: '评测中',
+      tone: 'pending',
+      description: '评测中',
+      clickable: cell.totalSubmissionCount > 0,
+    }
+  }
+  if (format === 'ACM') {
+    if (cell.state === 'FULL') {
+      const attempts = cell.attempts && cell.attempts > 0 ? cell.attempts : Math.max(1, cell.totalSubmissionCount)
+      const minute = typeof cell.acceptedAtMinutes === 'number' && Number.isFinite(cell.acceptedAtMinutes)
+        ? Math.max(0, Math.floor(cell.acceptedAtMinutes))
+        : '?'
+      return {
+        problemId: cell.sessionProblemId,
+        primary: `${attempts}/${minute}`,
+        tone: cell.isFirstAccepted ? 'first' : 'full',
+        description: `${cell.isFirstAccepted ? '首个通过 · ' : '已通过 · '}第 ${attempts} 次提交 · 第 ${minute} 分钟通过`,
+        clickable: cell.totalSubmissionCount > 0,
+      }
+    }
+    const attempts = cell.attempts ?? 0
+    return {
+      problemId: cell.sessionProblemId,
+      primary: attempts > 0 ? `-${attempts}` : judgeResultLabel(cell.countedResult || cell.latestResult || 'unknown'),
+      tone: 'failed',
+      description: attempts > 0
+        ? `未通过 · ${attempts} 次错误提交`
+        : judgeResultLabel(cell.countedResult || cell.latestResult || 'unknown'),
+      clickable: cell.totalSubmissionCount > 0,
+    }
+  }
+  const score = cell.score ?? 0
   return {
     problemId: cell.sessionProblemId,
-    primary,
-    secondary,
+    primary: `${score}`,
+    secondary: '/ 100',
     tertiary: null,
-    tone: cell.state === 'NO_SUBMISSION'
-      ? 'empty'
-      : cell.state === 'JUDGING'
-        ? 'pending'
-        : cell.state === 'FULL'
-          ? 'full'
-          : cell.state === 'PARTIAL'
-            ? 'partial'
-            : 'failed',
+    tone: cell.state === 'FULL'
+      ? 'full'
+      : cell.state === 'PARTIAL'
+        ? 'partial'
+        : 'failed',
+    description: `${score} / 100 分`,
     clickable: cell.totalSubmissionCount > 0,
   }
 }
@@ -93,7 +122,7 @@ export function TrainingProgressMatrix({
     orderIndex: problem.orderIndex,
     alias: problem.alias,
     title: problem.alias || problem.title,
-    secondary: ranking.format === 'ACM' ? null : '100 分',
+    secondary: ranking.format === 'ACM' ? String(problem.currentFullCount) : '100 分',
   }))
   const rows: ActivityRankRow[] = ranking.entries.map(entry => ({
     id: entry.user.id,

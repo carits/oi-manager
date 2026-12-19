@@ -1844,13 +1844,25 @@ export function calculateTrainingProblemCell(input: {
   const latest = all.at(-1)
   const stageSubmissionCount = all.filter(item => item.trainingRoundId === input.stageId).length
   let counted: TrainingRankingSubmission | undefined
+  let attempts: number | undefined
+  let acceptedAtMinutes: number | null | undefined
   if (input.format === 'IOI') {
     counted = finalized.reduce<TrainingRankingSubmission | undefined>((best, item) => {
       if (!best || normalizedScore(item) > normalizedScore(best)) return item
       return best
     }, undefined)
   } else if (input.format === 'ACM') {
-    counted = finalized.find(item => isAccepted(item.CurrentJudgeRun?.result)) || finalized.at(-1)
+    const acceptedIndex = finalized.findIndex(item => isAccepted(item.CurrentJudgeRun?.result))
+    if (acceptedIndex >= 0) {
+      counted = finalized[acceptedIndex]
+      const wrongBefore = finalized.slice(0, acceptedIndex).filter(item => isPenaltyVerdict(item.CurrentJudgeRun?.result)).length
+      attempts = wrongBefore + 1
+      acceptedAtMinutes = Math.floor(Math.max(0, counted.trainingElapsedSeconds || 0) / 60)
+    } else {
+      counted = finalized.at(-1)
+      attempts = finalized.filter(item => isPenaltyVerdict(item.CurrentJudgeRun?.result)).length
+      acceptedAtMinutes = null
+    }
   } else {
     counted = finalized.at(-1)
   }
@@ -1877,6 +1889,7 @@ export function calculateTrainingProblemCell(input: {
     totalSubmissionCount: all.length,
     stageSubmissionCount,
     carriedFromPreviousStage: Boolean(counted && counted.trainingRoundId !== input.stageId),
+    ...(input.format === 'ACM' ? { attempts, acceptedAtMinutes } : {}),
   }
 }
 
@@ -1973,16 +1986,31 @@ async function rankingRows(
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     include: { CurrentJudgeRun: { select: { status: true, result: true, score: true } } },
   })
+  const firstAcceptedByProblem = new Map<number, number>()
+  if (group.format === 'ACM') {
+    for (const submission of submissions) {
+      const pid = submission.trainingSessionProblemId
+      if (!pid || firstAcceptedByProblem.has(pid)) continue
+      if (submission.CurrentJudgeRun?.status === 'FINALIZED' && isAccepted(submission.CurrentJudgeRun?.result)) {
+        firstAcceptedByProblem.set(pid, submission.id)
+      }
+    }
+  }
   const names = await participantDisplayNames(session, members.map(member => member.Participant!.userId))
   const rows = members.map(member => {
     const memberUserId = member.Participant!.userId
-    const cells = problemIds.map(problemId => calculateTrainingProblemCell({
-      format: group.format,
-      stageId: stage.id,
-      problemId,
-      submissions,
-      userId: memberUserId,
-    }))
+    const cells = problemIds.map(problemId => {
+      const cell = calculateTrainingProblemCell({
+        format: group.format,
+        stageId: stage.id,
+        problemId,
+        submissions,
+        userId: memberUserId,
+      })
+      return group.format === 'ACM'
+        ? { ...cell, isFirstAccepted: Boolean(cell.state === 'FULL' && cell.countedSubmissionId && cell.countedSubmissionId === firstAcceptedByProblem.get(problemId)) }
+        : cell
+    })
     return {
       user: names.get(memberUserId)!,
       ...calculateTrainingRankingMetrics({ format: group.format, effectiveProblemIds: problemIds, submissions, userId: memberUserId }),

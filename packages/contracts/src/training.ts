@@ -437,6 +437,9 @@ const TrainingProgressCellSchema = z.object({
   totalSubmissionCount: z.number().int().nonnegative(),
   stageSubmissionCount: z.number().int().nonnegative(),
   carriedFromPreviousStage: z.boolean(),
+  attempts: z.number().int().nonnegative().optional(),
+  acceptedAtMinutes: z.number().int().nonnegative().nullable().optional(),
+  isFirstAccepted: z.boolean().optional(),
 })
 
 export const TrainingPeerProgressSchema = z.object({
