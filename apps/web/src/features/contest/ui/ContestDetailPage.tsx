@@ -235,7 +235,9 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
       const next = new URLSearchParams(searchParams.toString())
       next.delete('tab')
       setActiveTab('problems')
-      router.replace(`${pathname}${next.size ? `?${next}` : ''}`, { scroll: false })
+      const href = `${pathname}${next.size ? `?${next}` : ''}`
+      if (typeof window !== 'undefined') window.history.replaceState(null, '', href)
+      else router.replace(href, { scroll: false })
     }
   }, [activeTab, canViewRanking, pathname, router, searchParams, contest])
 

@@ -182,7 +182,9 @@ export function ProblemList({ role }: ProblemListProps) {
   const navigate = (changes: Record<string, string | null>) => {
     const next = new URLSearchParams(searchParams.toString())
     Object.entries(changes).forEach(([key, value]) => value ? next.set(key, value) : next.delete(key))
-    router.replace(`${pathname}${next.size ? `?${next}` : ''}`, { scroll: false })
+    const href = `${pathname}${next.size ? `?${next}` : ''}`
+    if (typeof window !== 'undefined') window.history.replaceState(null, '', href)
+    else router.replace(href, { scroll: false })
   }
 
   const switchLibrary = (nextLibrary: ProblemBankTab) => {

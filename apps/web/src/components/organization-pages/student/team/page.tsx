@@ -170,7 +170,7 @@ export default function StudentTeamPage() {
         onPageChange={setPage}
         onPageSizeChange={(newSize) => { setPageSize(newSize); setPage(1) }}
         activeTab={activeTab}
-        onTabChange={(tab) => { setActiveTab(tab); setPage(1); router.push(pathPrefix + '?tab=' + tab, { scroll: false }) }}
+        onTabChange={(tab) => { setActiveTab(tab); setPage(1); const href = pathPrefix + '?tab=' + tab; if (typeof window !== 'undefined') window.history.pushState(null, '', href); else router.push(href, { scroll: false }) }}
         invitations={invitations}
         loadingInvitations={loadingInvitations}
         processingInvitation={processingInvitation}

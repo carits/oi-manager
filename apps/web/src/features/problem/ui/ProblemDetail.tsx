@@ -214,7 +214,9 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
   const updateSubmissionQuery = (patch: Record<string, string | null>) => {
     const next = new URLSearchParams(searchParams.toString())
     Object.entries(patch).forEach(([key, value]) => value ? next.set(key, value) : next.delete(key))
-    router.replace(`${pathname}${next.size ? `?${next.toString()}` : ''}`, { scroll: false })
+    const href = `${pathname}${next.size ? `?${next.toString()}` : ''}`
+    if (typeof window !== 'undefined') window.history.replaceState(null, '', href)
+    else router.replace(href, { scroll: false })
   }
   const setSubmissionPage = (value: number) => updateSubmissionQuery({ submissionPage: value > 1 ? String(value) : null })
   const setSubmissionPageSize = (value: number) => updateSubmissionQuery({ submissionPageSize: value === 20 ? null : String(value), submissionPage: null })
@@ -259,7 +261,9 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
     const next = new URLSearchParams(searchParams.toString())
     if (tab === 'statement') next.delete('tab')
     else next.set('tab', tab)
-    router.replace(`${pathname}${next.size ? `?${next.toString()}` : ''}`, { scroll: false })
+    const href = `${pathname}${next.size ? `?${next.toString()}` : ''}`
+    if (typeof window !== 'undefined') window.history.replaceState(null, '', href)
+    else router.replace(href, { scroll: false })
   }
 
   // 当 problem 数据更新后，设置默认选中的版本

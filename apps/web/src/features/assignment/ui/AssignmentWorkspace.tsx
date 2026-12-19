@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { toLocalDateTimeInput as toLocalInput, localDateTimeToIso, localDateTimeZoneLabel } from '@/lib/localDateTime'
 import { isAssignmentRequirementSatisfied } from '@oi-manager/contracts'
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { useUrlQuery } from '@/hooks/useUrlQuery'
+import { updateHistoryQuery, useUrlQuery } from '@/hooks/useUrlQuery'
 import { ArrowLeft, CheckCircle2, UserRound } from 'lucide-react'
 import { useAuth } from '@/features/auth'
 import { useResource } from '@/hooks/useResource'
@@ -150,7 +150,8 @@ function StudentWorkspace({ assignment, workspace, onSubmitted }: { assignment: 
     next.set('tab', tab)
     if (problemId == null) next.delete('problem')
     else next.set('problem', String(problemId))
-    router.push(`${pathname}?${next.toString()}`, { scroll: false })
+    const href = `${pathname}?${next.toString()}`
+    if (!updateHistoryQuery(href, 'push')) router.push(href, { scroll: false })
   }
   const openProblem = (problem: AssignmentProblem) => navigate('problems', problem.id)
   const openSubmit = (problem: AssignmentProblem) => {
@@ -467,7 +468,8 @@ export function AssignmentWorkspace() {
     const next = new URLSearchParams(searchParams.toString())
     if (open) next.set('edit', 'assignment')
     else next.delete('edit')
-    router.replace(`${pathname}${next.size ? `?${next.toString()}` : ''}`, { scroll: false })
+    const href = `${pathname}${next.size ? `?${next.toString()}` : ''}`
+    if (!updateHistoryQuery(href, 'replace')) router.replace(href, { scroll: false })
   }
   return <PageFrame>
     <PageHeader title={assignment?.title || '作业'} description={assignment?.description || undefined} actions={<><Button variant="secondary" icon={<ArrowLeft size={16} />} onClick={() => requestNavigation(`/org/${params.organizationId}/homeworks`)}>返回列表</Button>{canEditAssignment && !editOpen && <Button onClick={() => updateEditor(true)}>编辑</Button>}{canCancel && <Button variant="secondary" onClick={() => setConfirmCancel(true)}>取消作业</Button>}</>} />

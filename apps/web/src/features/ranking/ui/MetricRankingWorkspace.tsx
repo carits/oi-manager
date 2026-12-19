@@ -63,7 +63,9 @@ export function MetricRankingWorkspace({ scope, metric }: MetricRankingWorkspace
       else params.delete(key)
     }
     if (resetPage) params.delete('page')
-    router.replace(`${pathname}${params.size ? `?${params}` : ''}`, { scroll: false })
+    const href = `${pathname}${params.size ? `?${params}` : ''}`
+    if (typeof window !== 'undefined') window.history.replaceState(null, '', href)
+    else router.replace(href, { scroll: false })
   }, [pathname, router, searchParams])
 
   useEffect(() => setSearchValue(query), [query])
