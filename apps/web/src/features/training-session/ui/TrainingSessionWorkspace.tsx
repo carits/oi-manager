@@ -47,7 +47,7 @@ import {
 } from './TrainingActivityContent'
 import { TrainingProblemList } from './TrainingProblemList'
 import { TrainingSubmissionPanel } from './TrainingSubmissionPanel'
-import { TrainingSubmissionDialog, type TrainingSubmissionTarget } from './TrainingSubmissionDialog'
+import { TrainingSubmissionDialog, type TrainingRankingSubmissionTarget, type TrainingSubmissionTarget } from './TrainingSubmissionDialog'
 import { TrainingProgressMatrix } from './TrainingProgressMatrix'
 import styles from './TrainingEngine.module.css'
 import classroomStyles from './TrainingClassroom.module.css'
@@ -187,7 +187,12 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   useEffect(() => { submitOpenRef.current = submitOpen }, [submitOpen])
   const [submissionTarget, setSubmissionTarget] = useState<TrainingSubmissionTarget | null>(null)
   const submissionScopeKey = workspaceScope + ':' + viewStageId + ':' + viewGroupId
-  const setSubmissionDetailId = (id: number) => setSubmissionTarget({ kind: 'detail', scopeKey: submissionScopeKey, id })
+  const setSubmissionDetailId = (id: number, returnTo?: TrainingRankingSubmissionTarget) => setSubmissionTarget({
+    kind: 'detail',
+    scopeKey: submissionScopeKey,
+    id,
+    ...(returnTo ? { returnTo } : {}),
+  })
   const [recentSubmission, setRecentSubmission] = useState<{ id: number; sessionProblemId: string }>()
 
   const navigateActivity = useCallback((
@@ -1152,7 +1157,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       stageId={displayedStage.id}
       groupId={displayedGroup.id}
       target={submissionTarget}
-      onClose={() => setSubmissionTarget(null)}
+      onClose={() => setSubmissionTarget(current => (current?.kind === 'detail' && current.returnTo ? current.returnTo : null))}
       onOpen={setSubmissionDetailId}
       onUpdated={() => void refresh(true)}
     />}

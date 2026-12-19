@@ -4,10 +4,18 @@ import { DetailDialog } from '@/components/ui/Dialogs'
 import { SubmissionDetailModal } from '@/features/submission'
 import { TrainingSubmissionPanel } from './TrainingSubmissionPanel'
 
-export type TrainingSubmissionTarget = { scopeKey: string } & (
-  | { kind: 'detail'; id: number }
-  | { kind: 'ranking'; userId: string; userName: string; problemId: string; problemTitle: string }
-)
+export type TrainingRankingSubmissionTarget = {
+  scopeKey: string
+  kind: 'ranking'
+  userId: string
+  userName: string
+  problemId: string
+  problemTitle: string
+}
+
+export type TrainingSubmissionTarget =
+  | { scopeKey: string; kind: 'detail'; id: number; returnTo?: TrainingRankingSubmissionTarget }
+  | TrainingRankingSubmissionTarget
 
 type Props = {
   sessionId: string
@@ -15,7 +23,7 @@ type Props = {
   groupId: string
   target: TrainingSubmissionTarget
   onClose: () => void
-  onOpen: (id: number) => void
+  onOpen: (id: number, returnTo?: TrainingRankingSubmissionTarget) => void
   onUpdated: () => void
 }
 
@@ -39,7 +47,7 @@ export function TrainingSubmissionDialog({ sessionId, stageId, groupId, target, 
       initialUserId={target.userId}
       initialHistoryScope="through-stage"
       lockContext
-      onOpen={onOpen}
+      onOpen={id => onOpen(id, target)}
     />
   </DetailDialog>
 }
