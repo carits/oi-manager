@@ -282,13 +282,15 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       activeFocusRef.current = activeFocus
       setSelectedId(current => submitOpenRef.current
         ? current
-        : focusedProblemId
+        : (focusJustStarted ? focusedProblemId : '')
+        || (!current && focusedProblemId ? focusedProblemId : '')
         || (focusJustEnded && workspace.participant?.currentSessionProblemId ? workspace.participant.currentSessionProblemId : '')
         || (viewedProblems.some(problem => problem.id === current)
           ? current
-          : nextViewStageId === workspace.session.currentRoundId && workspace.participant?.currentSessionProblemId
-            ? workspace.participant.currentSessionProblemId
-            : viewedProblems[0]?.id || ''))
+          : focusedProblemId
+            || (nextViewStageId === workspace.session.currentRoundId && workspace.participant?.currentSessionProblemId
+              ? workspace.participant.currentSessionProblemId
+              : viewedProblems[0]?.id || '')))
     } catch (error) {
       if (!current()) return
       if (dataRef.current) {
@@ -396,7 +398,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       const urlProblemId = searchParams.get('problem')
       const currentStageForStudent = visibleStages.find(stage => stage.id === viewStageIdRef.current)
       const currentProblems = stageProblems(currentStageForStudent, viewGroupIdRef.current)
-      if (urlProblemId && currentProblems.some(problem => problem.id === urlProblemId)) {
+      if (!activeFocusRef.current && urlProblemId && currentProblems.some(problem => problem.id === urlProblemId)) {
         setSelectedId(current => current === urlProblemId ? current : urlProblemId)
       }
     }
@@ -454,6 +456,31 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
             : '当前不可编辑'
   const canSubmit = Boolean(selected && selectedPermission?.canSubmit && viewingCurrentStage && currentStage?.lifecycle === 'RUNNING')
   const focusGroups = useMemo(() => currentStage?.Groups.filter(group => group.status === 'active') || [], [currentStage])
+  const activeFocusItems = useMemo(() => {
+    if (!data || !currentStage) return []
+    const activeOverlays = data.session.Overlays.filter(
+      item => item.type === 'FOCUS_PROBLEM' && item.status === 'active' && item.targetType === 'GROUP' && item.sessionProblemId,
+    )
+    return activeOverlays.flatMap(overlay => {
+      const group = focusGroups.find(item => item.id === overlay.targetId)
+      if (!group) return []
+      const assignment = currentStage.Assignments.find(
+        item => item.active && item.groupId === group.id && item.sessionProblemId === overlay.sessionProblemId,
+      )
+      if (!assignment) return []
+      return [{
+        overlayId: overlay.id,
+        groupId: group.id,
+        groupName: group.name,
+        sessionProblemId: assignment.sessionProblemId,
+        problemLabel: assignment.alias || assignment.SessionProblem.titleSnapshot,
+      }]
+    })
+  }, [currentStage, data, focusGroups])
+  const studentActiveFocus = useMemo(() => {
+    if (!data || data.manager || !displayedGroup) return null
+    return activeFocusItems.find(item => item.groupId === displayedGroup.id) || null
+  }, [activeFocusItems, data, displayedGroup])
   const focusAssignments = useMemo(() => {
     if (!currentStage) return []
     const targetGroupId = focusGroupId || focusGroups[0]?.id || ''
@@ -761,6 +788,30 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       </div>
     </Section>}
 
+    {!data.manager && studentActiveFocus && (
+      <div className={classroomStyles.focusBanner} role="status">
+        <div className={classroomStyles.focusBannerInfo}>
+          <Focus size={16} className={classroomStyles.focusBannerIcon} />
+          <StatusBadge variant="info">老师正在聚焦</StatusBadge>
+          <strong>{studentActiveFocus.problemLabel}</strong>
+        </div>
+        {(effectiveClassroomTab !== 'problems' || selectedId !== studentActiveFocus.sessionProblemId) && (
+          <div className={classroomStyles.focusBannerActions}>
+            <Button
+              size="sm"
+              onClick={() => {
+                setSelectedId(studentActiveFocus.sessionProblemId)
+                setClassroomTab('problems')
+                navigateActivity({ problem: studentActiveFocus.sessionProblemId, tab: 'problems' })
+              }}
+            >
+              回到聚焦题目
+            </Button>
+          </div>
+        )}
+      </div>
+    )}
+
     {data.manager && <Section title="阶段控制" actions={<div className={styles.actions}>{currentStage?.lifecycle === 'RUNNING' && <Button variant="outline" icon={<Focus size={16} />} onClick={() => openFocus(selected?.id)}>聚焦题目</Button>}<Button icon={<Plus size={16} />} disabled={Boolean(busy)} onClick={() => setStageEditor({ scope: workspaceScope })}>添加阶段</Button></div>}>
       {controlStage ? renderStageControl(controlStage) : <p className={styles.muted}>暂无阶段</p>}
       {Boolean(otherStages.length) && <details className={styles.stageManagement}>
@@ -770,6 +821,41 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         </div>
       </details>}
     </Section>}
+
+    {data.manager && currentStage && activeFocusItems.length > 0 && (
+      <div className={classroomStyles.focusBanner} role="status">
+        <div className={classroomStyles.focusBannerInfo}>
+          <Focus size={16} className={classroomStyles.focusBannerIcon} />
+          <StatusBadge variant="info">正在聚焦</StatusBadge>
+          {focusGroups.length > 0 && activeFocusItems.length === focusGroups.length && new Set(activeFocusItems.map(item => item.sessionProblemId)).size === 1 ? (
+            <>
+              <strong>{activeFocusItems[0].problemLabel}</strong>
+              <span className={classroomStyles.focusBannerMeta}>{focusGroups.length > 1 ? '全部分组' : activeFocusItems[0].groupName}</span>
+            </>
+          ) : (
+            <span>{activeFocusItems.map(item => `${item.groupName}：${item.problemLabel}`).join(' · ')}</span>
+          )}
+        </div>
+        <div className={classroomStyles.focusBannerActions}>
+          <Button size="sm" variant="outline" onClick={() => openFocus(selected?.id)}>调整聚焦</Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={Boolean(busy)}
+            onClick={() => void run('focus-end-all', () => executeTrainingFocusCommand(sessionId, {
+              type: 'END_FOCUS',
+              expectedRevision: data.session.statusRevision,
+              stageId: currentStage.id,
+              targetType: activeFocusItems.length === 1 ? 'GROUP' : 'ALL',
+              targetId: activeFocusItems.length === 1 ? activeFocusItems[0].groupId : null,
+              sessionProblemId: null,
+            }), '已结束聚焦')}
+          >
+            结束聚焦
+          </Button>
+        </div>
+      </div>
+    )}
 
     {!data.manager && !visibleStages.length ? <Section title="等待老师开始训练" description="训练开始后将自动显示题目，无需重复加入。">{null}</Section> : <>
     {data.manager && <div className={classroomStyles.classroomScope}>
