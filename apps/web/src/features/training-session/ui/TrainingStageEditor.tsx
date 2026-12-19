@@ -52,12 +52,6 @@ export type TrainingSessionDefaults = {
   includeAdminInRanking: boolean
 }
 
-const solutionPolicyLabels: Record<'NEVER' | 'AFTER_STAGE' | 'ALWAYS', string> = {
-  NEVER: '不开放',
-  AFTER_STAGE: '阶段结束后开放',
-  ALWAYS: '始终开放',
-}
-
 export function formatStageMemberSummary(
   confirmedCount: number,
   inviteCount: number,
@@ -204,20 +198,12 @@ export function TrainingStageEditor(props: Props) {
   const activeInviteCount = activeGroup ? activeGroup.members.length - activeConfirmedCount : 0
   const activeHasPending = activeInviteCount > 0
   const summary = useMemo(() => summarizeTrainingStage(groups), [groups])
-  const hasCustomRule = visibility.problemIdVisible !== null || visibility.solutionReleasePolicy !== null || visibility.includeAdminInRanking !== null
+  const effectiveProblemIdVisible = visibility.problemIdVisible ?? sessionDefaults?.problemIdVisible ?? true
+  const effectiveSolutionReleasePolicy = visibility.solutionReleasePolicy ?? sessionDefaults?.solutionReleasePolicy ?? 'ALWAYS'
+  const effectiveIncludeAdminInRanking = visibility.includeAdminInRanking ?? sessionDefaults?.includeAdminInRanking ?? false
   const durationHint = Number.isInteger(durationMinutes) && durationMinutes >= 1 && durationMinutes <= 10080
     ? (durationMinutes >= 60 ? `相当于 ${activityDuration(durationMinutes * 60)}（最长 7 天）` : '最长 7 天')
     : '请填写 1 至 10080 分钟（最长 7 天）'
-
-  const inheritProblemSourceLabel = !readOnly && sessionDefaults
-    ? `继承训练设置（${sessionDefaults.problemIdVisible ? '始终显示' : '阶段结束后显示'}）`
-    : '继承训练设置'
-  const inheritSolutionLabel = !readOnly && sessionDefaults
-    ? `继承训练设置（${solutionPolicyLabels[sessionDefaults.solutionReleasePolicy]}）`
-    : '继承训练设置'
-  const inheritAdminRankingLabel = !readOnly && sessionDefaults
-    ? `继承训练设置（${sessionDefaults.includeAdminInRanking ? '参与' : '不参与'}）`
-    : '继承训练设置'
 
   const commitGroups = useCallback((next: CreateTrainingGroup[]) => {
     groupsRef.current = next
@@ -342,12 +328,11 @@ export function TrainingStageEditor(props: Props) {
         <details className={styles.rulesDetails} open={!readOnly}>
           <summary className={styles.rulesSummary}>
             <span>训练规则</span>
-            <small>{hasCustomRule ? '已自定义规则' : '继承训练设置'}</small>
           </summary>
           <div className={styles.settingsGrid}>
-            <label className={styles.field}>题目来源<Select disabled={readOnly} value={visibility.problemIdVisible === null ? 'inherit' : visibility.problemIdVisible ? 'always' : 'after'} onChange={event => onVisibilityChange({ ...visibility, problemIdVisible: event.target.value === 'inherit' ? null : event.target.value === 'always' })}><option value="inherit">{inheritProblemSourceLabel}</option><option value="always">始终显示</option><option value="after">阶段结束后显示</option></Select></label>
-            <label className={styles.field}>题解开放<Select disabled={readOnly} value={visibility.solutionReleasePolicy === null ? 'inherit' : visibility.solutionReleasePolicy} onChange={event => onVisibilityChange({ ...visibility, solutionReleasePolicy: event.target.value === 'inherit' ? null : event.target.value as TrainingStageVisibility['solutionReleasePolicy'] })}><option value="inherit">{inheritSolutionLabel}</option><option value="NEVER">不开放</option><option value="AFTER_STAGE">阶段结束后开放</option><option value="ALWAYS">始终开放</option></Select></label>
-            <label className={styles.field}>管理员参与排名<Select disabled={readOnly} value={visibility.includeAdminInRanking === null ? 'inherit' : visibility.includeAdminInRanking ? 'include' : 'exclude'} onChange={event => onVisibilityChange({ ...visibility, includeAdminInRanking: event.target.value === 'inherit' ? null : event.target.value === 'include' })}><option value="inherit">{inheritAdminRankingLabel}</option><option value="include">参与</option><option value="exclude">不参与</option></Select></label>
+            <label className={styles.field}>题目来源<Select disabled={readOnly} value={effectiveProblemIdVisible ? 'always' : 'after'} onChange={event => onVisibilityChange({ ...visibility, problemIdVisible: event.target.value === 'always' })}><option value="always">始终显示</option><option value="after">阶段结束后显示</option></Select></label>
+            <label className={styles.field}>题解开放<Select disabled={readOnly} value={effectiveSolutionReleasePolicy} onChange={event => onVisibilityChange({ ...visibility, solutionReleasePolicy: event.target.value as TrainingStageVisibility['solutionReleasePolicy'] })}><option value="NEVER">不开放</option><option value="AFTER_STAGE">阶段结束后开放</option><option value="ALWAYS">始终开放</option></Select></label>
+            <label className={styles.field}>管理员参与排名<Select disabled={readOnly} value={effectiveIncludeAdminInRanking ? 'include' : 'exclude'} onChange={event => onVisibilityChange({ ...visibility, includeAdminInRanking: event.target.value === 'include' })}><option value="include">参与</option><option value="exclude">不参与</option></Select></label>
           </div>
         </details>
       </section>

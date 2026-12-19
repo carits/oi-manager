@@ -106,7 +106,7 @@ describe('TrainingStageEditor 统一布局与精简展示', () => {
     expect(problemRows[1].querySelectorAll('td')[4]?.textContent).toBe('鸡腿')
   })
 
-  it('多分组编辑态：显示分组标签切换、继承训练设置生效值与右侧分组安排', async () => {
+  it('多分组编辑态：显示分组标签切换、直接展示实际规则选项（不暴露继承文案）与右侧分组安排', async () => {
     const groups: CreateTrainingGroup[] = [
       { clientKey: 'g-1', name: '基础组', format: 'IOI', members: makeMembers(2), problemIds: ['p1'], problemAliases: {} },
       { clientKey: 'g-2', name: '提高组', format: 'OI', members: makeMembers(1), problemIds: ['p2'], problemAliases: {} },
@@ -136,11 +136,13 @@ describe('TrainingStageEditor 统一布局与精简展示', () => {
     })
 
     const text = host.textContent || ''
+    const selects = [...host.querySelectorAll('select')]
     expect(host.querySelector('[role="tablist"]')).not.toBeNull()
     expect(text).toContain('基础组（2）')
     expect(text).toContain('提高组（1）')
     expect(text).toContain('1 小时 30 分钟')
-    expect(text).toContain('继承训练设置（阶段结束后开放）')
+    expect(text).not.toContain('继承训练设置')
+    expect(selects.some(select => select.value === 'AFTER_STAGE')).toBe(true)
     expect(text).toContain('分组安排')
     expect(text).toContain('2 题（去重）')
   })
