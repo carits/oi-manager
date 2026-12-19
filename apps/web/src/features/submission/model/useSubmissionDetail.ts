@@ -38,6 +38,10 @@ export function useSubmissionDetail(input: {
   onSettled?: () => void
 }) {
   const { submissionId, activity, enabled = true, onSettled } = input
+  const activityKind = activity?.kind
+  const activityId = activity?.id
+  const onSettledRef = useRef(onSettled)
+  onSettledRef.current = onSettled
   const [detail, setDetail] = useState<SubmissionDetailDto | null>(null)
   const [loading, setLoading] = useState(enabled)
   const [error, setError] = useState<SubmissionDetailLoadError | null>(null)
@@ -61,13 +65,16 @@ export function useSubmissionDetail(input: {
     if (initial) setLoading(true)
 
     try {
-      const data = await getSubmissionDetail(submissionId, activity, controller.signal)
+      const activityRef = activityKind && activityId !== undefined
+        ? { kind: activityKind, id: activityId } as SubmissionActivityRef
+        : undefined
+      const data = await getSubmissionDetail(submissionId, activityRef, controller.signal)
       if (!mountedRef.current || controller.signal.aborted) return
       setDetail(data)
       setError(null)
 
       const polling = shouldPollSubmissionDetail(data)
-      if (previousPollingRef.current && !polling) onSettled?.()
+      if (previousPollingRef.current && !polling) onSettledRef.current?.()
       previousPollingRef.current = polling
       if (polling) pollTimerRef.current = setTimeout(() => void fetchDetail(false), 2000)
 
@@ -84,7 +91,7 @@ export function useSubmissionDetail(input: {
     } finally {
       if (mountedRef.current && !controller.signal.aborted) setLoading(false)
     }
-  }, [activity, enabled, onSettled, submissionId])
+  }, [activityId, activityKind, enabled, submissionId])
 
   useEffect(() => {
     mountedRef.current = true
