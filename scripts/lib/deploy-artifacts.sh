@@ -54,6 +54,19 @@ deploy_can_reuse_web_build() {
     apps/web packages/contracts packages/shared packages/judge-protocol pnpm-lock.yaml package.json 2>/dev/null
 }
 
+deploy_can_reuse_server_build() {
+  [[ "${DEPLOY_FAST:-false}" == true ]] || return 1
+  local marker="$DEPLOY_ROOT/apps/server/dist/.build-commit"
+  [[ -f "$marker" && -f "$DEPLOY_ROOT/apps/server/dist/index.js" && -n "${COMMIT:-}" ]] || return 1
+  [[ -f "$DEPLOY_ROOT/packages/contracts/dist/index.js" && -f "$DEPLOY_ROOT/packages/shared/dist/index.js" && -f "$DEPLOY_ROOT/packages/judge-protocol/dist/index.js" ]] || return 1
+  local prev_commit
+  prev_commit="$(tr -d '[:space:]' < "$marker" 2>/dev/null || true)"
+  [[ "$prev_commit" =~ ^[0-9a-f]{40}$ ]] || return 1
+  git -C "$DEPLOY_ROOT" cat-file -e "$prev_commit^{commit}" 2>/dev/null || return 1
+  git -C "$DEPLOY_ROOT" diff --quiet "$prev_commit" "$COMMIT" -- \
+    apps/server packages/contracts packages/shared packages/judge-protocol pnpm-lock.yaml package.json 2>/dev/null
+}
+
 deploy_build_artifacts() {
   local web="$DEPLOY_ROOT/apps/web"
   if [[ "$DEPLOY_DRY_RUN" == true ]]; then deploy_log "演练：清理生成目录并构建全部组件"; return; fi
@@ -67,22 +80,27 @@ deploy_build_artifacts() {
 
   deploy_safe_remove_generated "$web/.next-candidate" "$web/.next-candidate"
   deploy_safe_remove_generated "$web/.next" "$web/.next"
-  deploy_safe_remove_generated "$DEPLOY_ROOT/apps/server/dist" "$DEPLOY_ROOT/apps/server/dist"
-  deploy_safe_remove_generated "$DEPLOY_ROOT/packages/contracts/dist" "$DEPLOY_ROOT/packages/contracts/dist"
-  deploy_safe_remove_generated "$DEPLOY_ROOT/packages/shared/dist" "$DEPLOY_ROOT/packages/shared/dist"
-  deploy_safe_remove_generated "$DEPLOY_ROOT/packages/judge-protocol/dist" "$DEPLOY_ROOT/packages/judge-protocol/dist"
   cd "$DEPLOY_ROOT"
   if [[ "${DEPLOY_PNPM_INSTALLED:-false}" != true ]]; then
     pnpm install --frozen-lockfile --prefer-offline
   fi
-  pnpm workspace:check
-  pnpm --filter @carits/oi-manager-judge-protocol build
-  pnpm --filter @oi-manager/contracts build
-  pnpm --filter @oi-manager/shared build
-  deploy_reset_prisma_client
-  pnpm --filter server exec prisma generate --schema prisma/schema.prisma
-  # 上方已完成 workspace:check、contracts、shared 与 prisma generate，直接编译 server，避免 prebuild 重复执行。
-  pnpm --filter server exec tsc
+  if deploy_can_reuse_server_build; then
+    deploy_log "快速发布：后端与共享包无变更，复用已构建 Server 制品"
+  else
+    deploy_safe_remove_generated "$DEPLOY_ROOT/apps/server/dist" "$DEPLOY_ROOT/apps/server/dist"
+    deploy_safe_remove_generated "$DEPLOY_ROOT/packages/contracts/dist" "$DEPLOY_ROOT/packages/contracts/dist"
+    deploy_safe_remove_generated "$DEPLOY_ROOT/packages/shared/dist" "$DEPLOY_ROOT/packages/shared/dist"
+    deploy_safe_remove_generated "$DEPLOY_ROOT/packages/judge-protocol/dist" "$DEPLOY_ROOT/packages/judge-protocol/dist"
+    pnpm workspace:check
+    pnpm --filter @carits/oi-manager-judge-protocol build
+    pnpm --filter @oi-manager/contracts build
+    pnpm --filter @oi-manager/shared build
+    deploy_reset_prisma_client
+    pnpm --filter server exec prisma generate --schema prisma/schema.prisma
+    # 上方已完成 workspace:check、contracts、shared 与 prisma generate，直接编译 server，避免 prebuild 重复执行。
+    pnpm --filter server exec tsc
+    printf '%s\n' "$COMMIT" > "$DEPLOY_ROOT/apps/server/dist/.build-commit"
+  fi
 
   if deploy_can_reuse_web_build; then
     local active_next

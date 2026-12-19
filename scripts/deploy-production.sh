@@ -69,7 +69,7 @@ fi
 
 DRY_RUN=false
 CLEANUP=false
-FAST_DEPLOY="${OI_MANAGER_FAST_DEPLOY:-false}"
+FAST_DEPLOY="${OI_MANAGER_FAST_DEPLOY:-true}"
 RESTART_JUDGE="${OI_MANAGER_RESTART_JUDGE:-false}"
 SYNC_COMMIT=""
 while [[ $# -gt 0 ]]; do
@@ -77,6 +77,7 @@ while [[ $# -gt 0 ]]; do
     --dry-run) DRY_RUN=true; shift;;
     --cleanup) CLEANUP=true; shift;;
     --fast) FAST_DEPLOY=true; shift;;
+    --full) FAST_DEPLOY=false; shift;;
     --restart-judge) RESTART_JUDGE=true; shift;;
     --sync-commit)
       [[ $# -ge 2 && -n "$2" ]] || deploy_fail "--sync-commit 需要指定目标 Commit"

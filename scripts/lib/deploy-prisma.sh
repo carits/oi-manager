@@ -49,6 +49,10 @@ deploy_prisma_migrate() {
     if (( status_code != 0 )) && ! grep -Eq 'Following migrations? have not yet been applied' <<<"$status_output"; then
       deploy_fail "Prisma 迁移状态检查失败"
     fi
+    if [[ "${DEPLOY_FAST:-false}" == true && "$status_code" -eq 0 ]]; then
+      deploy_log "快速发布：无待执行数据库迁移，跳过重复 migrate deploy 与 prisma generate"
+      return 0
+    fi
     pnpm --filter server exec prisma migrate deploy --schema "$schema"
     pnpm --filter server exec prisma generate --schema "$schema"
   )

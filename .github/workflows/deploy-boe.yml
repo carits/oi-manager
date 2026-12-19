@@ -58,7 +58,7 @@ jobs:
           TARGET_SHA: ${{ github.sha }}
         run: |
           PORT="${BOE_SSH_PORT:-22}"
-          FAST_FLAG=""
+          FAST_FLAG="--full"
           if [[ "$DEPLOY_MODE" == "fast" ]]; then
             FAST_FLAG="--fast"
           fi
