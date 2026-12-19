@@ -7,7 +7,7 @@ import { WorkspaceRequestOrder } from '../model/workspace-request-order'
 import type { TrainingWorkspace } from '@oi-manager/contracts'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { Bell, Clock3, Edit3, Focus, Pause, Play, Plus, RefreshCw, Square, X } from 'lucide-react'
+import { Bell, Clock3, Edit3, Focus, Pause, Play, Plus, RefreshCw, Square } from 'lucide-react'
 import { PageFrame } from '@/components/ui/PageFrame'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Section } from '@/components/ui/Section'
@@ -461,7 +461,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         groupId: group.id,
         groupName: group.name,
         sessionProblemId: assignment.sessionProblemId,
-        problemLabel: assignment.alias || assignment.SessionProblem.titleSnapshot,
+        problemLabel: `${activityProblemLabel(assignment.orderIndex)} - ${assignment.alias || assignment.SessionProblem.titleSnapshot}`,
       }]
     })
   }, [currentStage, data, focusGroups])
@@ -470,6 +470,10 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     return activeFocusItems.find(item => item.groupId === displayedGroup.id) || null
   }, [activeFocusItems, data, displayedGroup])
   const studentFocusLocked = Boolean(studentActiveFocus)
+  const displayedGroupFocus = useMemo(() => {
+    if (!data?.manager || !viewingCurrentStage || !displayedGroup) return null
+    return activeFocusItems.find(item => item.groupId === displayedGroup.id) || null
+  }, [activeFocusItems, data?.manager, displayedGroup, viewingCurrentStage])
   const effectiveClassroomTab: ActivityContentTab = studentFocusLocked
     ? 'problems'
     : viewingFutureStage && (classroomTab === 'ranking' || classroomTab === 'submissions')
@@ -809,64 +813,6 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       </details>}
     </Section>}
 
-    {data.manager && currentStage && activeFocusItems.length > 0 && (
-      <div className={classroomStyles.focusBanner} role="status">
-        <div className={classroomStyles.focusBannerInfo}>
-          <Focus size={16} className={classroomStyles.focusBannerIcon} />
-          <StatusBadge variant="info">正在聚焦</StatusBadge>
-          {activeFocusItems.length === 1 ? (
-            <>
-              <strong>{activeFocusItems[0].problemLabel}</strong>
-              <span className={classroomStyles.focusBannerMeta}>{activeFocusItems[0].groupName}</span>
-            </>
-          ) : (
-            <span className={classroomStyles.focusBannerChips}>
-              {activeFocusItems.map(item => (
-                <span className={classroomStyles.focusBannerChip} key={item.groupId}>
-                  <span>{item.groupName}：{item.problemLabel}</span>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    iconOnly
-                    icon={<X size={13} />}
-                    className={classroomStyles.focusBannerChipClose}
-                    aria-label={`结束${item.groupName}的聚焦`}
-                    disabled={Boolean(busy)}
-                    onClick={() => void run(`focus-end:${item.groupId}`, () => executeTrainingFocusCommand(sessionId, {
-                      type: 'END_FOCUS',
-                      expectedRevision: data.session.statusRevision,
-                      stageId: currentStage.id,
-                      targetType: 'GROUP',
-                      targetId: item.groupId,
-                      sessionProblemId: null,
-                    }), `已结束${item.groupName}的聚焦`)}
-                  />
-                </span>
-              ))}
-            </span>
-          )}
-        </div>
-        <div className={classroomStyles.focusBannerActions}>
-          <Button size="sm" variant="outline" onClick={openFocus}>调整聚焦</Button>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={Boolean(busy)}
-            onClick={() => void run('focus-end-all', () => executeTrainingFocusCommand(sessionId, {
-              type: 'END_FOCUS',
-              expectedRevision: data.session.statusRevision,
-              stageId: currentStage.id,
-              targetType: activeFocusItems.length === 1 ? 'GROUP' : 'ALL',
-              targetId: activeFocusItems.length === 1 ? activeFocusItems[0].groupId : null,
-              sessionProblemId: null,
-            }), activeFocusItems.length === 1 ? `已结束${activeFocusItems[0].groupName}的聚焦` : '已结束全部聚焦')}
-          >
-            {activeFocusItems.length === 1 ? '结束聚焦' : '全部结束'}
-          </Button>
-        </div>
-      </div>
-    )}
-
     {!data.manager && !visibleStages.length ? <Section title="等待老师开始训练" description="训练开始后将自动显示题目，无需重复加入。">{null}</Section> : <>
     {data.manager && <div className={classroomStyles.classroomScope}>
       <div className={classroomStyles.scopeBar}>
@@ -876,6 +822,27 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
           {viewingNonCurrentStage && displayedStage && <StatusBadge variant={stageStatusVariant(displayedStage.lifecycle)}>{stageStatusText[displayedStage.lifecycle]}</StatusBadge>}
         </div>
         <div className={classroomStyles.scopeBarActions}>
+          {displayedGroupFocus && currentStage && (
+            <span className={classroomStyles.focusInlineStatus}>
+              <Focus size={14} aria-hidden="true" />
+              <span>聚焦中：{displayedGroupFocus.problemLabel}</span>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={Boolean(busy)}
+                onClick={() => void run(`focus-end:${displayedGroupFocus.groupId}`, () => executeTrainingFocusCommand(sessionId, {
+                  type: 'END_FOCUS',
+                  expectedRevision: data.session.statusRevision,
+                  stageId: currentStage.id,
+                  targetType: 'GROUP',
+                  targetId: displayedGroupFocus.groupId,
+                  sessionProblemId: null,
+                }), `已结束${displayedGroupFocus.groupName}的聚焦`)}
+              >
+                结束聚焦
+              </Button>
+            </span>
+          )}
           {viewingNonCurrentStage && (
             <Button size="sm" variant="secondary" onClick={returnToCurrentStage}>返回当前阶段</Button>
           )}
