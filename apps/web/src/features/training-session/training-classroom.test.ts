@@ -110,7 +110,7 @@ describe('训练课堂教师工作区', () => {
 
   it('binds focus to a group or the current-stage group intersection', () => {
     const workspace = read('./ui/TrainingSessionWorkspace.tsx')
-    expect(workspace).toContain('本阶段全部分组')
+    expect(workspace).toContain('<option value="ALL">所有人</option>')
     expect(workspace).toContain('本阶段各组没有共同题目，请选择一个分组进行聚焦。')
     expect(workspace).toContain("targetType: focusScope")
     expect(workspace).toContain("targetType: 'GROUP'")

@@ -823,7 +823,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
           {focusGroups.length > 0 && activeFocusItems.length === focusGroups.length && new Set(activeFocusItems.map(item => item.sessionProblemId)).size === 1 ? (
             <>
               <strong>{activeFocusItems[0].problemLabel}</strong>
-              <span className={classroomStyles.focusBannerMeta}>{focusGroups.length > 1 ? '全部分组' : activeFocusItems[0].groupName}</span>
+              <span className={classroomStyles.focusBannerMeta}>{focusGroups.length > 1 ? '所有人' : activeFocusItems[0].groupName}</span>
             </>
           ) : (
             <span>{activeFocusItems.map(item => `${item.groupName}：${item.problemLabel}`).join(' · ')}</span>
@@ -1128,7 +1128,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
           targetType: focusScope,
           targetId: focusScope === 'GROUP' ? focusGroupId : null,
           sessionProblemId: focusProblemId,
-        }), focusScope === 'ALL' ? '已聚焦本阶段全部分组' : '已聚焦目标分组')
+        }), focusScope === 'ALL' ? '已聚焦所有人' : '已聚焦目标分组')
         setFocusOpen(false)
       }}
       title="聚焦题目"
@@ -1146,7 +1146,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         }
       }}>
         {focusGroups.map(group => <option key={group.id} value={group.id}>{group.name}</option>)}
-        <option value="ALL">本阶段全部分组</option>
+        <option value="ALL">所有人</option>
       </Select></label>}
       {focusGroups.length === 1 && <p className={classroomStyles.focusSummary}>作用范围：{focusGroups[0]?.name}</p>}
       <label className={styles.field}>聚焦题目<Select value={focusProblemId} onChange={event => setFocusProblemId(event.target.value)} disabled={!focusAssignments.length}>
