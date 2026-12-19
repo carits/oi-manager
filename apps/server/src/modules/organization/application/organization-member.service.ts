@@ -288,10 +288,15 @@ export async function listOrganizationStudents(actor: OrganizationActor, query: 
   const profileWhere: Prisma.OrganizationStudentProfileWhereInput = {
     Membership: {
       ...studentMembershipFilter(numericId(actor.organizationId, '组织'), status, query.coach),
+      ...(headTeacherMembershipId ? {
+        LearnerCoachAssignmentsAsLearner: {
+          some: { coachMembershipId: headTeacherMembershipId, status: 'active', assignmentType: 'primary' },
+        },
+      } : {}),
       ...(q ? { OR: [{ User: { username: { contains: q, mode: 'insensitive' as const } } }, { StudentProfile: { name: { contains: q, mode: 'insensitive' as const } } }] } : {}),
       ...(teamId ? { User: { TeamMember: { some: { teamId, status: 'active', userType: 'student' } } } } : {}),
     },
-    ...(status === 'archived' ? { status: 'archived' } : {}), ...(headTeacherMembershipId ? { headTeacherMembershipId } : {}),
+    ...(status === 'archived' ? { status: 'archived' } : {}),
     ...(!canManageAllStudents(actor) ? {
       OR: [
         { headTeacherMembershipId: actorMembershipId },
@@ -323,20 +328,37 @@ export async function listOrganizationStudents(actor: OrganizationActor, query: 
     orderBy: [{ enrollmentYear: 'desc' }, { name: 'asc' }],
     skip: (page - 1) * pageSize,
     take: pageSize,
-    include: { Membership: { include: { User: { select: { id: true, username: true, avatar: true, status: true } } } } },
+    include: {
+      Membership: {
+        include: {
+          User: { select: { id: true, username: true, avatar: true, status: true } },
+          LearnerCoachAssignmentsAsLearner: {
+            where: { status: 'active', assignmentType: 'primary' },
+            select: { coachMembershipId: true },
+            take: 1,
+          },
+        },
+      },
+    },
   }), prisma.organizationStudentProfile.count({ where: filteredProfileWhere })])
-  const teacherIds = [...new Set(profiles.map(item => item.headTeacherMembershipId).filter((id): id is number => id !== null))]
+  const primaryCoachByProfile = new Map(
+    profiles.map(item => [item.id, item.Membership.LearnerCoachAssignmentsAsLearner[0]?.coachMembershipId ?? null]),
+  )
+  const teacherIds = [...new Set([...primaryCoachByProfile.values()].filter((id): id is number => id !== null))]
   const teachers = teacherIds.length ? await prisma.organizationTeacherProfile.findMany({ where: { membershipId: { in: teacherIds } }, select: { membershipId: true, name: true } }) : []
   const names = new Map(teachers.map(item => [item.membershipId, item.name]))
-  const rows = profiles.map(profile => ({
-    id: profile.id, membershipId: profile.membershipId, userId: profile.Membership.userId, name: profile.name,
-    gender: profile.gender, enrollmentYear: profile.enrollmentYear, rating: profile.rating, status: profile.Membership.status,
-    profileStatus: profile.status, membershipStatus: profile.Membership.status,
-    headTeacherMembershipId: profile.headTeacherMembershipId,
-    coachAssignmentVersion: profile.coachAssignmentVersion,
-    headTeacher: profile.headTeacherMembershipId ? { id: profile.headTeacherMembershipId, name: names.get(profile.headTeacherMembershipId) || '-' } : null,
-    user: profile.Membership.User,
-  }))
+  const rows = profiles.map(profile => {
+    const primaryCoachId = primaryCoachByProfile.get(profile.id) ?? null
+    return {
+      id: profile.id, membershipId: profile.membershipId, userId: profile.Membership.userId, name: profile.name,
+      gender: profile.gender, enrollmentYear: profile.enrollmentYear, rating: profile.rating, status: profile.Membership.status,
+      profileStatus: profile.status, membershipStatus: profile.Membership.status,
+      headTeacherMembershipId: primaryCoachId,
+      coachAssignmentVersion: profile.coachAssignmentVersion,
+      headTeacher: primaryCoachId ? { id: primaryCoachId, name: names.get(primaryCoachId) || '-' } : null,
+      user: profile.Membership.User,
+    }
+  })
   return {
     ...paginatedResponse(rows, total, page, pageSize),
     filters: { grades: school ? getAllGrades(school.schoolType, school.educationSystem, educationDetail).filter(Boolean) : [] },
@@ -649,21 +671,35 @@ export async function createOrganizationStudent(actor: OrganizationActor, body: 
   const headTeacherMembershipId = canManageAllStudents(actor) && typeof body.headTeacherMembershipId === 'string' ? numericId(body.headTeacherMembershipId, '教师') : numericId(actor.organizationMembershipId, '成员')
   await validateTeacher(actor.organizationId, headTeacherMembershipId)
   if (await prisma.user.findUnique({ where: { username }, select: { id: true } })) throw new OrganizationMemberError(409, '用户名已存在')
+  const organizationId = numericId(actor.organizationId, '组织')
+  const actorMembershipId = numericId(actor.organizationMembershipId, '成员')
   return prisma.$transaction(async tx => {
     const user = await tx.user.create({ data: { username, passwordHash: await bcrypt.hash(password, 10), role: 'user', avatar: body.avatar || null } })
-    const membership = await tx.organizationMembership.create({ data: { organizationId: numericId(actor.organizationId, '组织'), userId: user.id, memberRole: 'student', relationType: 'enrolled', status: 'active', joinedAt: new Date() } })
+    const membership = await tx.organizationMembership.create({ data: { organizationId, userId: user.id, memberRole: 'student', relationType: 'enrolled', status: 'active', joinedAt: new Date() } })
     await syncOrganizationMembershipBaseRole(tx, membership.id, 'student', { source: 'organization_member', grantedBy: actor.userId })
     const profile = await tx.organizationStudentProfile.create({ data: { membershipId: membership.id, name, gender: body.gender || null, enrollmentYear: body.enrollmentYear ? Number(body.enrollmentYear) : null, targetContest: body.targetContest || null, headTeacherMembershipId: headTeacherMembershipId || null, tags: body.tags ? JSON.stringify(body.tags) : null, notes: body.notes || null, avatar: body.avatar || null } })
+    if (headTeacherMembershipId) {
+      await tx.organizationLearnerCoachAssignment.create({
+        data: { organizationId, learnerMembershipId: membership.id, coachMembershipId: headTeacherMembershipId, assignmentType: 'primary', status: 'active', assignedByMembershipId: actorMembershipId },
+      })
+    }
     return { id: profile.id, membershipId: membership.id, userId: user.id }
   })
 }
 
 export async function updateOrganizationStudent(actor: OrganizationActor, profileId: string, body: any) {
   const profile = await studentAccess(actor, profileId)
-  const requestedTeacher = canManageAllStudents(actor) && typeof body.headTeacherMembershipId === 'string' ? body.headTeacherMembershipId : undefined
-  if (requestedTeacher !== undefined) await validateTeacher(actor.organizationId, requestedTeacher)
+  const hasTeacherPatch = canManageAllStudents(actor) && body.headTeacherMembershipId !== undefined
+  const requestedTeacher = !hasTeacherPatch
+    ? undefined
+    : body.headTeacherMembershipId === null || body.headTeacherMembershipId === ''
+      ? null
+      : numericId(String(body.headTeacherMembershipId), '教师')
+  if (requestedTeacher !== undefined && requestedTeacher !== null) await validateTeacher(actor.organizationId, requestedTeacher)
   const expectedVersion = body.expectedVersion === undefined ? undefined : Number(body.expectedVersion)
   if (expectedVersion !== undefined && (!Number.isInteger(expectedVersion) || expectedVersion < 0)) badRequest('档案版本无效')
+  const organizationId = numericId(actor.organizationId, '组织')
+  const actorMembershipId = numericId(actor.organizationMembershipId, '成员')
   const data = {
     name: typeof body.name === 'string' ? body.name.trim() || profile.name : undefined,
     gender: body.gender === undefined ? undefined : body.gender || null,
@@ -672,13 +708,45 @@ export async function updateOrganizationStudent(actor: OrganizationActor, profil
     headTeacherMembershipId: requestedTeacher, tags: body.tags === undefined ? undefined : body.tags ? JSON.stringify(body.tags) : null,
     notes: body.notes === undefined ? undefined : body.notes || null, avatar: body.avatar === undefined ? undefined : body.avatar || null,
   }
-  if (expectedVersion === undefined) {
-    await prisma.organizationStudentProfile.update({ where: { id: profile.id }, data })
-    return { updated: true, version: profile.coachAssignmentVersion }
-  }
-  const result = await prisma.organizationStudentProfile.updateMany({ where: { id: profile.id, coachAssignmentVersion: expectedVersion }, data: { ...data, coachAssignmentVersion: { increment: 1 } } })
-  if (result.count !== 1) throw new OrganizationMemberError(409, '学员档案已被其他人修改，请刷新后重试', 'LEARNER_PROFILE_VERSION_CONFLICT')
-  return { updated: true, version: expectedVersion + 1 }
+  return prisma.$transaction(async tx => {
+    let nextVersion = profile.coachAssignmentVersion
+    if (expectedVersion === undefined) {
+      await tx.organizationStudentProfile.update({ where: { id: profile.id }, data })
+    } else {
+      const result = await tx.organizationStudentProfile.updateMany({ where: { id: profile.id, coachAssignmentVersion: expectedVersion }, data: { ...data, coachAssignmentVersion: { increment: 1 } } })
+      if (result.count !== 1) throw new OrganizationMemberError(409, '学员档案已被其他人修改，请刷新后重试', 'LEARNER_PROFILE_VERSION_CONFLICT')
+      nextVersion = expectedVersion + 1
+    }
+    if (requestedTeacher !== undefined) {
+      await tx.organizationLearnerCoachAssignment.updateMany({
+        where: {
+          organizationId,
+          learnerMembershipId: profile.membershipId,
+          assignmentType: 'primary',
+          status: 'active',
+          ...(requestedTeacher !== null ? { coachMembershipId: { not: requestedTeacher } } : {}),
+        },
+        data: { status: 'ended', validTo: new Date(), version: { increment: 1 } },
+      })
+      if (requestedTeacher !== null) {
+        const existingSameCoach = await tx.organizationLearnerCoachAssignment.findFirst({
+          where: { organizationId, learnerMembershipId: profile.membershipId, coachMembershipId: requestedTeacher, status: 'active' },
+          select: { id: true, assignmentType: true },
+        })
+        if (!existingSameCoach) {
+          await tx.organizationLearnerCoachAssignment.create({
+            data: { organizationId, learnerMembershipId: profile.membershipId, coachMembershipId: requestedTeacher, assignmentType: 'primary', status: 'active', assignedByMembershipId: actorMembershipId },
+          })
+        } else if (existingSameCoach.assignmentType !== 'primary') {
+          await tx.organizationLearnerCoachAssignment.update({
+            where: { id: existingSameCoach.id },
+            data: { assignmentType: 'primary', version: { increment: 1 } },
+          })
+        }
+      }
+    }
+    return { updated: true, version: nextVersion }
+  })
 }
 
 export async function setOrganizationStudentStatus(actor: OrganizationActor, profileId: string, status: unknown) {
