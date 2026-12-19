@@ -113,7 +113,6 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
   const [activeTab, setActiveTab] = useState<ActivityContentTab>(initialTab)
   const pendingNavigationQuery = useRef<string | null>(null)
   const appliedNavigationQuery = useRef<string | null>(null)
-  const [announcementExpanded, setAnnouncementExpanded] = useState(false)
   const [timeDisplay, setTimeDisplay] = useState('')
   const [showMakeupModal, setShowMakeupModal] = useState(false)
   const [makeupTitle, setMakeupTitle] = useState('')
@@ -390,9 +389,8 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
 
       {/* Announcement */}
       {contest.description && (
-        <div className={styles.announcement}>
-          <div className={styles.announcementContent}><Bell size={18} aria-hidden="true" /><p className={styles.announcementText} data-expanded={announcementExpanded}><strong>公告：</strong>{contest.description}</p></div>
-          <Button variant="text" size="sm" onClick={() => setAnnouncementExpanded(value => !value)}>{announcementExpanded ? '收起' : '展开'}</Button>
+        <div className={styles.announcement} role="region" aria-label={`${tl}公告`}>
+          <div className={styles.announcementContent}><Bell size={18} aria-hidden="true" /><p className={styles.announcementText}><strong>公告：</strong>{contest.description}</p></div>
         </div>
       )}
 

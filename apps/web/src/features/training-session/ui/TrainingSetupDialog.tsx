@@ -219,7 +219,7 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
         <div><h3>训练信息</h3></div>
         <div className={styles.stack}>
           <label className={styles.field}>训练名称<Input autoFocus value={title} maxLength={200} placeholder="例如：图论专项训练" onChange={event => setTitle(event.target.value)} /></label>
-          <label className={styles.field}>训练说明（可选）<Textarea rows={2} maxLength={5000} value={description} onChange={event => setDescription(event.target.value)} /></label>
+          <label className={styles.field}>公告<Textarea rows={2} maxLength={5000} placeholder="训练公告（可选）" value={description} onChange={event => setDescription(event.target.value)} /></label>
           <div className={styles.compactGrid}>
             <label className={styles.field}>题目来源显示<Select value={problemIdVisible ? 'always' : 'after'} onChange={event => setProblemIdVisible(event.target.value === 'always')}><option value="always">始终显示</option><option value="after">阶段结束后显示</option></Select></label>
             <label className={styles.field}>题解显示<Select value={solutionReleasePolicy} onChange={event => setSolutionReleasePolicy(event.target.value as 'NEVER' | 'AFTER_STAGE' | 'ALWAYS')}><option value="NEVER">不开放</option><option value="AFTER_STAGE">阶段结束后显示</option><option value="ALWAYS">始终显示</option></Select></label>

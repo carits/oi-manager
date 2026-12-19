@@ -7,7 +7,7 @@ import { WorkspaceRequestOrder } from '../model/workspace-request-order'
 import type { TrainingWorkspace } from '@oi-manager/contracts'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { Clock3, Edit3, Focus, Pause, Play, Plus, RefreshCw, Square } from 'lucide-react'
+import { Bell, Clock3, Edit3, Focus, Pause, Play, Plus, RefreshCw, Square } from 'lucide-react'
 import { PageFrame } from '@/components/ui/PageFrame'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Section } from '@/components/ui/Section'
@@ -778,7 +778,12 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         <Button size="sm" variant="ghost" onClick={() => void refresh(false)}>立即重试</Button>
       </div>
     )}
-    {data.session.description && <details className={styles.trainingDescription}><summary>训练说明</summary><p>{data.session.description}</p></details>}
+    {data.session.description && (
+      <div className={styles.trainingAnnouncement} role="region" aria-label="训练公告">
+        <Bell size={18} aria-hidden="true" />
+        <p className={styles.trainingAnnouncementText}><strong>公告：</strong>{data.session.description}</p>
+      </div>
+    )}
 
     {currentStage && <Section className={styles.runtimeStrip}>
       <div className={styles.runtimeStripRow}>

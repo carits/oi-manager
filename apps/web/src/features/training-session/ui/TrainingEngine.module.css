@@ -8,22 +8,33 @@
   margin: 0 auto;
 }
 
-.trainingDescription {
+.trainingAnnouncement {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
   padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  color: var(--text-secondary);
   background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--warning);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
 }
 
-.trainingDescription summary {
-  font-weight: 600;
-  cursor: pointer;
+.trainingAnnouncement svg {
+  flex: 0 0 auto;
+  color: var(--warning-text);
+  margin-top: 2px;
 }
 
-.trainingDescription p {
-  margin: var(--space-3) 0 0;
-  color: var(--text-muted);
+.trainingAnnouncementText {
+  margin: 0;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.trainingAnnouncementText strong {
+  color: var(--text-primary);
 }
 
 .sessionGrid {
