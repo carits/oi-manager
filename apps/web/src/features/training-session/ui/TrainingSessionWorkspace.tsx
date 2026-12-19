@@ -781,11 +781,12 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     {data.session.description && <details className={styles.trainingDescription}><summary>训练说明</summary><p>{data.session.description}</p></details>}
 
     {currentStage && <Section className={styles.runtimeStrip}>
-      <div>
+      <div className={styles.runtimeStripRow}>
         <Clock3 size={18} />
         <StatusBadge variant={stageStatusVariant(currentStage.lifecycle)}>{stageStatusText[currentStage.lifecycle]}</StatusBadge>
         {studentFocusLocked && <StatusBadge variant="info">聚焦中</StatusBadge>}
         {data.manager && <strong>{currentStage.name}</strong>}
+        {!data.manager && focusGroups.length > 1 && displayedGroup && <strong>{displayedGroup.name}</strong>}
         {!data.manager && displayedGroup?.format && <span>{displayedGroup.format}</span>}
         <RuntimeClock elapsed={currentStage.activeElapsedSeconds} runningSince={currentStage.lifecycle === 'RUNNING' ? currentStage.runningSince : null} limit={currentStage.timeLimitSeconds} />
         {currentStage.lifecycle === 'PAUSED' && <span className={styles.muted}>训练已暂停，代码已保留，暂不可提交</span>}
