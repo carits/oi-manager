@@ -233,13 +233,17 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       const fallbackStageId = workspace.session.currentRoundId && visibleStages.some(stage => stage.id === workspace.session.currentRoundId)
         ? workspace.session.currentRoundId
         : visibleStages.at(-1)?.id || ''
-      const nextViewStageId = visibleStages.some(stage => stage.id === viewStageIdRef.current) ? viewStageIdRef.current : fallbackStageId
+      const nextViewStageId = workspace.manager && visibleStages.some(stage => stage.id === viewStageIdRef.current)
+        ? viewStageIdRef.current
+        : fallbackStageId
       const nextViewStage = visibleStages.find(stage => stage.id === nextViewStageId)
       const participantGroupId = nextViewStageId === workspace.session.currentRoundId ? workspace.participant?.currentGroupId : undefined
       const fallbackGroupId = participantGroupId && nextViewStage?.Groups.some(group => group.id === participantGroupId)
         ? participantGroupId
         : nextViewStage?.Groups[0]?.id || ''
-      const nextViewGroupId = nextViewStage?.Groups.some(group => group.id === viewGroupIdRef.current) ? viewGroupIdRef.current : fallbackGroupId
+      const nextViewGroupId = workspace.manager && nextViewStage?.Groups.some(group => group.id === viewGroupIdRef.current)
+        ? viewGroupIdRef.current
+        : fallbackGroupId
       viewStageIdRef.current = nextViewStageId
       viewGroupIdRef.current = nextViewGroupId
       setViewStageId(nextViewStageId)
@@ -361,7 +365,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       : firstNavigation && activeFocusRef.current ? 'problems' : 'problemList'
     setClassroomTab(normalizedTab)
     const urlStageId = searchParams.get('stage')
-    const urlStage = visibleStages.find(stage => stage.id === urlStageId)
+    const urlStage = data?.manager ? visibleStages.find(stage => stage.id === urlStageId) : undefined
     if (urlStage) {
       skipNavigationWrite.current = true
       const urlGroupId = searchParams.get('group')
@@ -380,8 +384,15 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         setViewGroupId(nextGroupId)
       }
       setSelectedId(current => current === nextProblemId ? current : nextProblemId)
+    } else if (!data?.manager) {
+      const urlProblemId = searchParams.get('problem')
+      const currentStageForStudent = visibleStages.find(stage => stage.id === viewStageIdRef.current)
+      const currentProblems = stageProblems(currentStageForStudent, viewGroupIdRef.current)
+      if (urlProblemId && currentProblems.some(problem => problem.id === urlProblemId)) {
+        setSelectedId(current => current === urlProblemId ? current : urlProblemId)
+      }
     }
-  }, [searchParams, visibleStages])
+  }, [data?.manager, searchParams, visibleStages])
 
   useEffect(() => {
     if (pendingNavigationQuery.current !== null) return
@@ -418,13 +429,13 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const canEditDraft = Boolean(selected && selectedPermission?.canEdit && !historicalReadOnly)
   const selectedReadOnly = Boolean(selected && !canEditDraft)
   const selectedReadOnlyLabel = displayedStage?.lifecycle === 'PENDING'
-    ? '阶段未开始'
+    ? (data?.manager ? '阶段未开始' : '训练未开始')
     : historicalReadOnly
-      ? '历史阶段只读'
+      ? (data?.manager ? '历史阶段只读' : '训练已结束')
       : displayedStage?.lifecycle === 'PAUSED'
-        ? '阶段已暂停'
+        ? (data?.manager ? '阶段已暂停' : '训练已暂停')
         : displayedStage?.lifecycle === 'ENDED'
-          ? '阶段已结束'
+          ? (data?.manager ? '阶段已结束' : '训练已结束')
           : selectedPermission && !selectedPermission.canEdit
             ? selectedPermission.reason
             : '当前不可编辑'
@@ -475,7 +486,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     }).catch(error => {
       if (!active) return
       setRanking(undefined)
-      setRankingError(publicErrorMessage(error, `${displayedGroup.name}进度暂不可用`))
+      setRankingError(publicErrorMessage(error, data.manager ? `${displayedGroup.name}进度暂不可用` : '进度暂不可用'))
     })
     return () => { active = false }
   }, [classroomTab, data, displayedGroup, displayedStage, rankingKeyword, rankingPage, sessionId])
@@ -654,7 +665,9 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       {stage.lifecycle === 'PENDING' && <Button size="sm" variant="ghost" disabled={Boolean(busy)} onClick={() => setDeleteStageId(stage.id)}>删除</Button>}
     </div>
   </article>
-  const idleStateLabel = hasStartedStage ? '当前暂无进行中的阶段' : '第 1 阶段待开始'
+  const idleStateLabel = data.manager
+    ? (hasStartedStage ? '当前暂无进行中的阶段' : '第 1 阶段待开始')
+    : (hasStartedStage ? '已结束' : '待开始')
   const persistedRecentSubmission = data.recentSubmissions.find(item => item.sessionProblemId === selected?.id)
   const localRecentSubmission = recentSubmission && selected?.id === recentSubmission.sessionProblemId
     ? { ...recentSubmission, status: 'QUEUED', result: null }
@@ -728,8 +741,8 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       <div>
         <Clock3 size={18} />
         <StatusBadge variant={stageStatusVariant(currentStage.lifecycle)}>{stageStatusText[currentStage.lifecycle]}</StatusBadge>
-        <strong>{currentStage.name}</strong>
-        {!data.manager && displayedGroup && <span>{displayedGroup.name} · {displayedGroup.format}</span>}
+        {data.manager && <strong>{currentStage.name}</strong>}
+        {!data.manager && displayedGroup?.format && <span>{displayedGroup.format}</span>}
         <RuntimeClock elapsed={currentStage.activeElapsedSeconds} runningSince={currentStage.lifecycle === 'RUNNING' ? currentStage.runningSince : null} limit={currentStage.timeLimitSeconds} />
         {currentStage.lifecycle === 'PAUSED' && <span className={styles.muted}>训练已暂停，代码已保留，暂不可提交</span>}
       </div>
@@ -745,8 +758,8 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       </details>}
     </Section>}
 
-    {!data.manager && !visibleStages.length ? <Section title="等待老师开始阶段" description="阶段开始后将自动显示题目，无需重复加入。">{null}</Section> : <>
-    <div className={classroomStyles.classroomScope}>
+    {!data.manager && !visibleStages.length ? <Section title="等待老师开始训练" description="训练开始后将自动显示题目，无需重复加入。">{null}</Section> : <>
+    {data.manager && <div className={classroomStyles.classroomScope}>
       <div className={classroomStyles.scopeBar}>
         <div className={classroomStyles.scopeBarInfo}>
           <strong>正在查看：{displayedStage?.name || '暂无阶段'}{displayedGroup ? ` · ${displayedGroup.name}` : ''}</strong>
@@ -754,22 +767,6 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
           {viewingNonCurrentStage && displayedStage && <StatusBadge variant={stageStatusVariant(displayedStage.lifecycle)}>{stageStatusText[displayedStage.lifecycle]}</StatusBadge>}
         </div>
         <div className={classroomStyles.scopeBarActions}>
-          {!data.manager && visibleStages.length > 1 && (
-            <Select
-              aria-label="切换查看阶段"
-              value={displayedStage?.id || ''}
-              onChange={event => {
-                const target = visibleStages.find(stage => stage.id === event.target.value)
-                if (target) switchViewedStage(target)
-              }}
-            >
-              {visibleStages.map(stage => (
-                <option key={stage.id} value={stage.id}>
-                  {stage.name}（{stageStatusText[stage.lifecycle]}）
-                </option>
-              ))}
-            </Select>
-          )}
           {viewingNonCurrentStage && (
             <Button size="sm" variant="secondary" onClick={returnToCurrentStage}>返回当前阶段</Button>
           )}
@@ -793,7 +790,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
           }}
         >{group.name}</Button>)}
       </div>}
-    </div>
+    </div>}
 
     <div className={classroomStyles.classroomTabs}>
       <ActivityContentTabs
@@ -914,7 +911,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
           setClassroomTab('problems')
           navigateActivity({ tab: 'problems', problem: problem.sessionProblemId })
         }}
-      /> : <p className={styles.muted}>{rankingError || '当前阶段没有组内排名。'}</p>)}
+      /> : <p className={styles.muted}>{rankingError || (data.manager ? '当前阶段没有组内排名。' : '暂无排名。')}</p>)}
     </> : classroomTab !== 'attachments' && data.manager ? <p className={styles.muted}>当前没有可查看的阶段。</p> : null}
 
     {data.manager && stageEditor?.scope === workspaceScope && <TrainingStageEditorDialog

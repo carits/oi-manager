@@ -99,7 +99,7 @@ describe('训练课堂教师工作区', () => {
     expect(read('./ui/TrainingSubmissionPanel.tsx')).toContain('showCounted={false}')
     expect(read('./ui/TrainingSubmissionPanel.tsx')).toContain('lockContext?: boolean')
     expect(read('./ui/TrainingSubmissionPanel.tsx')).toContain("!lockContext && <label>学生")
-    expect(read('./ui/TrainingSubmissionPanel.tsx')).toContain("!lockContext && <label>历史范围")
+    expect(read('./ui/TrainingSubmissionPanel.tsx')).toContain("data?.capabilities.canViewOtherUsers && !lockContext && <label>历史范围")
     expect(read('./ui/TrainingSubmissionPanel.tsx')).toContain('showProblem={!lockContext}')
     expect(read('./ui/TrainingSubmissionPanel.tsx')).toContain('showScore={Boolean(data?.capabilities.canViewScore) && !lockContext}')
     expect(classroomStyles).toContain("background: var(--warning-light)")

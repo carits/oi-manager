@@ -108,7 +108,7 @@ export function TrainingSubmissionPanel({
     id: item.id,
     problemLabel: activityProblemLabel(item.problem.orderIndex),
     problemTitle: item.problem.alias || item.problem.title,
-    stageLabel: item.inViewedStage ? null : item.stageName,
+    stageLabel: !data?.capabilities.canViewOtherUsers || item.inViewedStage ? null : item.stageName,
     user: item.user,
     resultLabel: item.status === 'FINALIZED' ? judgeResultLabel(item.result || 'unknown') : item.status === 'RUNNING' ? '评测中' : '排队中',
     result: item.status === 'FINALIZED' ? item.result : item.status === 'RUNNING' ? 'judging' : 'queuing',
@@ -129,7 +129,7 @@ export function TrainingSubmissionPanel({
 
   const filters = <ActivitySubmissionFilters
     label={lockContext ? '当前题目提交筛选' : '训练评测记录筛选'}
-    activeCount={(lockContext ? [result, language] : [problemId, userId || keyword, result, language, historyScope === initialHistoryScope ? '' : historyScope]).filter(Boolean).length}
+    activeCount={(lockContext ? [result, language] : [problemId, userId || keyword, result, language, data?.capabilities.canViewOtherUsers && historyScope !== initialHistoryScope ? historyScope : '']).filter(Boolean).length}
     onReset={reset}
     primaryFilter={!lockContext ? <label>题目<Select aria-label="题目" value={problemId} onChange={event => updateQuery({ trainingProblem: event.target.value, trainingPage: null })}>
       <option value="">全部题目</option>
@@ -143,7 +143,7 @@ export function TrainingSubmissionPanel({
     <label>语言<Select aria-label="语言" value={language} onChange={event => updateQuery({ trainingLanguage: event.target.value, trainingPage: null })}>
       {LANGUAGE_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.value ? option.label : '全部语言'}</option>)}
     </Select></label>
-    {!lockContext && <label>历史范围<Select aria-label="历史范围" value={historyScope} onChange={event => updateQuery({ trainingHistory: event.target.value === initialHistoryScope ? null : event.target.value, trainingPage: null })}>
+    {data?.capabilities.canViewOtherUsers && !lockContext && <label>历史范围<Select aria-label="历史范围" value={historyScope} onChange={event => updateQuery({ trainingHistory: event.target.value === initialHistoryScope ? null : event.target.value, trainingPage: null })}>
       <option value="through-stage">本阶段及此前</option>
       <option value="stage">仅本阶段</option>
     </Select></label>}
