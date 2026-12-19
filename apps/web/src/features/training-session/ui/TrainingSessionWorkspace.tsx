@@ -37,7 +37,6 @@ import {
   sendTrainingHeartbeat,
   submitTrainingSolution,
   trainingEventStreamUrl,
-  updateTrainingVisibility,
 } from '../api/trainingSessionApi'
 import { readTrainingLocalDraft, trainingDraftStorage, writeTrainingLocalDraft, type TrainingLocalDraft } from '../model/training-local-draft'
 import { activityClock, activityDuration } from '@/lib/activityTime'
@@ -50,7 +49,6 @@ import { TrainingProblemList } from './TrainingProblemList'
 import { TrainingSubmissionPanel } from './TrainingSubmissionPanel'
 import { TrainingSubmissionDialog, type TrainingSubmissionTarget } from './TrainingSubmissionDialog'
 import { TrainingProgressMatrix } from './TrainingProgressMatrix'
-import { TrainingReportDialog } from './TrainingReportDialog'
 import styles from './TrainingEngine.module.css'
 import classroomStyles from './TrainingClassroom.module.css'
 
@@ -129,8 +127,6 @@ function stageProblems(stage: TrainingWorkspace['session']['Rounds'][number] | u
 }
 
 export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
-  const [reportOpen, setReportOpen] = useState(false)
-  const [visibilityOpen, setVisibilityOpen] = useState(false)
   const toast = useToast()
   const router = useRouter()
   const pathname = usePathname()
@@ -171,7 +167,6 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const draftIdentityRef = useRef('')
   const draftDirtyRef = useRef(false)
   const draftMemoryRef = useRef<Record<string, TrainingLocalDraft>>({})
-  const [defaultVisibility, setDefaultVisibility] = useState<{ problemIdVisible: boolean; solutionReleasePolicy: 'NEVER' | 'AFTER_STAGE' | 'ALWAYS'; includeAdminInRanking: boolean }>({ problemIdVisible: true, solutionReleasePolicy: 'ALWAYS', includeAdminInRanking: false })
   const [stageEditor, setStageEditor] = useState<{ scope: string; stageId?: string } | null>(null)
   const [deleteStageId, setDeleteStageId] = useState('')
   const [endStageId, setEndStageId] = useState('')
@@ -724,56 +719,8 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   return <PageFrame>
     <PageHeader
       title={data.session.title}
-      actions={<><StatusBadge variant={data.session.state === 'RUNNING' ? 'success' : data.session.state === 'PAUSED' ? 'warning' : 'neutral'}>{data.session.state === 'IDLE' ? idleStateLabel : data.session.state === 'RUNNING' ? '进行中' : '已暂停'}</StatusBadge>{data.manager && <><Button variant="outline" onClick={() => setReportOpen(true)}>训练报告</Button><Button variant="outline" onClick={() => { setDefaultVisibility({ problemIdVisible: data.session.problemIdVisible !== false, solutionReleasePolicy: data.session.solutionReleasePolicy || 'ALWAYS', includeAdminInRanking: data.session.includeAdminInRanking === true }); setVisibilityOpen(true) }}>训练设置</Button></>}<Button variant="outline" icon={<RefreshCw size={16} />} onClick={() => void refresh()}>刷新</Button></>}
+      actions={<StatusBadge variant={data.session.state === 'RUNNING' ? 'success' : data.session.state === 'PAUSED' ? 'warning' : 'neutral'}>{data.session.state === 'IDLE' ? idleStateLabel : data.session.state === 'RUNNING' ? '进行中' : '已暂停'}</StatusBadge>}
     />
-
-    {reportOpen && <TrainingReportDialog sessionId={sessionId} onClose={() => setReportOpen(false)}
-      onOpenCell={(reportRanking, entry, problem) => {
-        setReportOpen(false)
-        viewStageIdRef.current = reportRanking.stageId
-        viewGroupIdRef.current = reportRanking.groupId
-        setViewStageId(reportRanking.stageId)
-        setViewGroupId(reportRanking.groupId)
-        setSelectedId(problem.sessionProblemId)
-        setClassroomTab('submissions')
-        navigateActivity({
-          stage: reportRanking.stageId, group: reportRanking.groupId, problem: problem.sessionProblemId, tab: 'submissions',
-          trainingProblem: problem.sessionProblemId, trainingUser: entry.user.id,
-        })
-      }}
-      onSelectProblem={(reportRanking, problem) => {
-        setReportOpen(false)
-        viewStageIdRef.current = reportRanking.stageId
-        viewGroupIdRef.current = reportRanking.groupId
-        setViewStageId(reportRanking.stageId)
-        setViewGroupId(reportRanking.groupId)
-        setSelectedId(problem.sessionProblemId)
-        setClassroomTab('problems')
-        navigateActivity({ stage: reportRanking.stageId, group: reportRanking.groupId, problem: problem.sessionProblemId, tab: 'problems' })
-      }}
-    />}
-    <FormDialog
-      isOpen={visibilityOpen}
-      onClose={() => setVisibilityOpen(false)}
-      onSubmit={() => {
-        if (!data) return
-        setVisibilityOpen(false)
-        void run('visibility-save', () => updateTrainingVisibility(sessionId, {
-          expectedRevision: data.session.statusRevision,
-          ...defaultVisibility,
-        }), '训练默认设置已保存')
-      }}
-      title="训练默认设置"
-      description="阶段选择“继承训练设置”时使用这些默认值；单独设置的阶段不会被覆盖。"
-      submitText="保存设置"
-      loading={busy === 'visibility-save'}
-    >
-      <div className={styles.stack}>
-        <label className={styles.field}>题目来源显示<Select value={defaultVisibility.problemIdVisible ? 'always' : 'after'} onChange={event => setDefaultVisibility(current => ({ ...current, problemIdVisible: event.target.value === 'always' }))}><option value="always">始终显示</option><option value="after">阶段结束后显示</option></Select></label>
-        <label className={styles.field}>题解显示<Select value={defaultVisibility.solutionReleasePolicy} onChange={event => setDefaultVisibility(current => ({ ...current, solutionReleasePolicy: event.target.value as typeof current.solutionReleasePolicy }))}><option value="NEVER">不开放</option><option value="AFTER_STAGE">阶段结束后显示</option><option value="ALWAYS">始终显示</option></Select></label>
-        <label className={styles.field}>管理员排名<Select value={defaultVisibility.includeAdminInRanking ? 'include' : 'exclude'} onChange={event => setDefaultVisibility(current => ({ ...current, includeAdminInRanking: event.target.value === 'include' }))}><option value="exclude">不包含管理员</option><option value="include">包含管理员</option></Select></label>
-      </div>
-    </FormDialog>
     {refreshWarning && (
       <div className={classroomStyles.syncNotice} role="status">
         <span>{refreshWarning}</span>

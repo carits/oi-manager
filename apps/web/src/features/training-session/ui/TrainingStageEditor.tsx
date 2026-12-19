@@ -339,7 +339,7 @@ export function TrainingStageEditor(props: Props) {
             : <><label className={styles.field}>阶段名称<Input value={stageName} maxLength={200} onChange={event => onStageNameChange(event.target.value)} /></label><label className={styles.field}>训练时长（分钟）<Input disabled={activeStructureLocked} type="number" min={1} max={10080} value={durationMinutes} onChange={event => onDurationChange(Number(event.target.value))} /><small>{activeStructureLocked ? '阶段开始后请使用“延时”增加时长。' : durationHint}</small></label></>}
         </div>
 
-        <details className={styles.rulesDetails}>
+        <details className={styles.rulesDetails} open={!readOnly}>
           <summary className={styles.rulesSummary}>
             <span>训练规则</span>
             <small>{hasCustomRule ? '已自定义规则' : '继承训练设置'}</small>
