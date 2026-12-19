@@ -154,8 +154,10 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
     const next = new URLSearchParams(pendingNavigationQuery.current ?? searchParams.toString())
     next.set('tab', tab)
     if (problemId) next.set('problem', problemId)
+    const href = `${pathname}?${next}`
     pendingNavigationQuery.current = next.toString()
-    router.push(`${pathname}?${next}`, { scroll: false })
+    if (typeof window !== 'undefined') window.history.pushState(null, '', href)
+    else router.push(href, { scroll: false })
   }
   const selectTab = (tab: ActivityContentTab) => navigateContent(tab)
 

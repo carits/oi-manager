@@ -222,7 +222,12 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     }
     const href = `${pathname}${next.size ? `?${next}` : ''}`
     pendingNavigationQuery.current = next.toString()
-    mode === 'push' ? router.push(href, { scroll: false }) : router.replace(href, { scroll: false })
+    if (typeof window !== 'undefined') {
+      if (mode === 'push') window.history.pushState(null, '', href)
+      else window.history.replaceState(null, '', href)
+    } else {
+      mode === 'push' ? router.push(href, { scroll: false }) : router.replace(href, { scroll: false })
+    }
   }, [pathname, router, searchParams])
 
   const refresh = useCallback(async (quiet = false) => {
@@ -424,8 +429,10 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     if (classroomTab === 'problemList') next.delete('tab')
     else next.set('tab', classroomTab)
     if (next.toString() !== searchParams.toString()) {
+      const href = `${pathname}${next.size ? `?${next}` : ''}`
       pendingNavigationQuery.current = next.toString()
-      router.replace(`${pathname}?${next}`, { scroll: false })
+      if (typeof window !== 'undefined') window.history.replaceState(null, '', href)
+      else router.replace(href, { scroll: false })
     }
   }, [classroomTab, data, pathname, router, searchParams, selectedProblemId, viewGroupId, viewStageId])
 

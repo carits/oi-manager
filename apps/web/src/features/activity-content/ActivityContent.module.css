@@ -94,6 +94,7 @@
 
 .readerArticle {
   min-width: 0;
+  min-height: min(65vh, 560px);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--bg-card);
