@@ -684,10 +684,10 @@
 }
 .languageButton {
   font-weight: 500;
-  color: var(--text-primary);
+  color: var(--primary);
 }
 .languageButton:hover {
-  color: var(--primary);
+  text-decoration: underline;
 }
 .timeCell {
   white-space: nowrap;

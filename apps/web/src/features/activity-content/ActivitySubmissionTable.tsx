@@ -89,23 +89,7 @@ export function ActivitySubmissionTable({
           {!rows.length ? <TableRow><TableCell colSpan={columnCount} className={styles.emptyCell}><span className={styles.submissionEmpty}>{emptyMessage}</span></TableCell></TableRow> : rows.map(row => {
             const canOpen = row.canViewDetail !== false
             const openDetail = () => { if (canOpen) onOpen(row.id) }
-            return <TableRow
-              key={row.id}
-              className={canOpen ? styles.submissionRow : undefined}
-              tabIndex={canOpen ? 0 : undefined}
-              role={canOpen ? 'button' : undefined}
-              aria-label={canOpen ? `查看评测详情 #${row.id}` : undefined}
-              onClick={event => {
-                if (!canOpen || (event.target as HTMLElement).closest('button,a')) return
-                openDetail()
-              }}
-              onKeyDown={event => {
-                if (canOpen && (event.key === 'Enter' || event.key === ' ')) {
-                  event.preventDefault()
-                  openDetail()
-                }
-              }}
-            >
+            return <TableRow key={row.id}>
             <TableCell><Button variant="ghost" className={styles.submissionIdButton} aria-label={`查看评测详情 #${row.id}`} onClick={openDetail} disabled={!canOpen}>#{row.id}</Button></TableCell>
             {showProblem && <TableCell>
               <span className={styles.problemIdentity}>
@@ -126,8 +110,8 @@ export function ActivitySubmissionTable({
             {showScore && <TableCell className={`${styles.numericCell} ${styles.scoreCell}`}>{row.score ?? '-'}</TableCell>}
             {showPerformance && <><TableCell className={styles.numericCell}>{row.timeUsed == null ? '-' : `${row.timeUsed} ms`}</TableCell><TableCell className={styles.numericCell}>{row.memoryUsed == null ? '-' : `${(row.memoryUsed / 1024).toFixed(2)} MB`}</TableCell></>}
             {showCodeLength && <TableCell className={styles.numericCell}>{row.codeLength == null ? '-' : `${row.codeLength} B`}</TableCell>}
-            <TableCell className={styles.languageCell}>{onOpenLanguage && row.canViewDetail !== false
-              ? <Button variant="ghost" className={styles.languageButton} onClick={() => onOpenLanguage(row.id)}>{row.languageLabel}</Button>
+            <TableCell className={styles.languageCell}>{canOpen
+              ? <Button variant="ghost" className={styles.languageButton} aria-label={`查看代码 #${row.id}`} onClick={() => (onOpenLanguage || onOpen)(row.id)}>{row.languageLabel}</Button>
               : row.languageLabel}</TableCell>
             <TableCell className={styles.timeCell}>{submissionTime(row.createdAt)}</TableCell>
           </TableRow>
