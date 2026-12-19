@@ -899,6 +899,11 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
             title: item.SessionProblem.titleSnapshot,
           }))}
         onOpen={setSubmissionDetailId}
+        onSelectProblem={problemId => {
+          setSelectedId(String(problemId))
+          setClassroomTab('problems')
+          navigateActivity({ stage: displayedStage.id, group: displayedGroup.id, problem: problemId, tab: 'problems' })
+        }}
       />}
 
       {effectiveClassroomTab === 'solutions' && <TrainingSolutionPanel

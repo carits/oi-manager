@@ -35,6 +35,7 @@ export function TrainingSubmissionPanel({
   initialHistoryScope = 'through-stage',
   lockContext = false,
   onOpen,
+  onSelectProblem,
 }: {
   sessionId: string
   stageId: string
@@ -45,6 +46,7 @@ export function TrainingSubmissionPanel({
   initialHistoryScope?: 'stage' | 'through-stage'
   lockContext?: boolean
   onOpen: (id: number) => void
+  onSelectProblem?: (problemId: string) => void
 }) {
   const { searchParams: location, updateQuery: updateLocation } = useUrlQuery()
   // 排名单元格只查看所选学生和题目，弹窗筛选不能覆盖列表的地址与返回位置。
@@ -108,9 +110,10 @@ export function TrainingSubmissionPanel({
     const hiddenResult = !data?.capabilities.canViewResult || item.status === 'HIDDEN'
     return {
       id: item.id,
+      problemId: item.problem.sessionProblemId,
       problemLabel: activityProblemLabel(item.problem.orderIndex),
       problemTitle: item.problem.alias || item.problem.title,
-      stageLabel: !data?.capabilities.canViewOtherUsers || item.inViewedStage ? null : item.stageName,
+      stageLabel: null,
       user: item.user,
       resultLabel: hiddenResult
         ? '已提交（赛后公布）'
@@ -173,6 +176,7 @@ export function TrainingSubmissionPanel({
       // 避免训练弹窗在平板和手机上被迫横向滚动。
       showPerformance={false}
       onOpen={id => onOpen(Number(id))}
+      onOpenProblem={onSelectProblem ? id => onSelectProblem(String(id)) : undefined}
       page={data?.page || page}
       pageCount={data?.pageCount || 0}
       onPageChange={nextPage => updateQuery({ trainingPage: nextPage <= 1 ? null : String(nextPage) })}
