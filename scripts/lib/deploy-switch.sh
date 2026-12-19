@@ -221,12 +221,23 @@ deploy_activate_release_blue_green() {
   systemctl restart oi-manager-worker.service
   systemctl restart oi-manager-executor@1.service
 
-  # Judge 独立运行，仅在显式请求时重启，避免普通主应用发版触发 Judge 断连竞态。
-  if [[ "${DEPLOY_RESTART_JUDGE:-false}" == true ]]; then
-    if systemctl is-active --quiet oi-manager-judge.service 2>/dev/null || systemctl is-enabled --quiet oi-manager-judge.service 2>/dev/null; then
+  # Judge 独立运行，仅在显式请求时重启；若主应用切槽后出现重连未完成注册的异常态，自动自愈重启。
+  if systemctl is-active --quiet oi-manager-judge.service 2>/dev/null || systemctl is-enabled --quiet oi-manager-judge.service 2>/dev/null; then
+    if [[ "${DEPLOY_RESTART_JUDGE:-false}" == true ]]; then
       systemctl restart oi-manager-judge.service
       deploy_log "已按 --restart-judge 参数重启本地评测机 oi-manager-judge.service"
     fi
+    sleep 3
+    for attempt in 1 2 3; do
+      local judge_tail
+      judge_tail="$(journalctl -u oi-manager-judge.service --since "25 seconds ago" --no-pager 2>/dev/null || true)"
+      if grep -q 'Registration confirmed' <<<"$judge_tail" || ! grep -q 'Disconnected from backend' <<<"$judge_tail"; then
+        break
+      fi
+      deploy_log "检测到 Judge 切槽后尚未完成重新注册，执行第 ${attempt} 次自愈重启"
+      systemctl restart oi-manager-judge.service
+      sleep 4
+    done
   fi
 
   # 同步监控导出器与运维配置同步器到目标 Release。
