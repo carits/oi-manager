@@ -1,8 +1,10 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import { EyeOff } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { DetailDialog } from '@/components/ui/Dialogs'
+import { EmptyState } from '@/components/ui/EmptyState'
 import { Input } from '@/components/ui/FormControls'
 import { LoadError } from '@/components/ui/LoadError'
 import { UserIdentityLink } from '@/features/user-profile'
@@ -134,14 +136,13 @@ export function TrainingProgressMatrix({
 
   if (ranking.hidden) {
     return (
-      <ActivityRankPanel
-        participantCount={0}
-        problemCount={ranking.problems.length}
-        title="训练排名"
-        showSummary={false}
-      >
-        <p className={styles.muted}>{ranking.hiddenMessage || 'OI 赛制阶段进行中不公开排名与成绩，阶段结束后可查看。'}</p>
-      </ActivityRankPanel>
+      <section className={styles.rankingHiddenCard} aria-label="训练排名">
+        <EmptyState
+          icon={<EyeOff size={32} />}
+          title="OI 赛制暂不公开排名"
+          description={ranking.hiddenMessage || 'OI 赛制阶段进行中不公开排名与成绩，阶段结束后可查看。'}
+        />
+      </section>
     )
   }
 

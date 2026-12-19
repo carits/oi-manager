@@ -3,6 +3,13 @@
   gap: var(--space-2);
 }
 
+.rankingHiddenCard {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  padding: var(--space-6) var(--space-4);
+}
+
 .scopeBar {
   display: flex;
   align-items: center;
