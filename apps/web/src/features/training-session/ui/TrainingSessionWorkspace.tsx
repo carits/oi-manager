@@ -277,20 +277,18 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       const focusIdentity = activeFocus ? workspace.session.Overlays.find(overlay => overlay.status === 'active' && overlay.type === 'FOCUS_PROBLEM' && overlay.targetId === nextViewGroupId)?.id || focusedProblemId : ''
       const focusJustStarted = Boolean(focusIdentity && focusIdentity !== focusIdentityRef.current)
       focusIdentityRef.current = focusIdentity
-      if (focusJustStarted) setClassroomTab('problems')
+      if (activeFocus || focusJustStarted) setClassroomTab('problems')
       const focusJustEnded = activeFocusRef.current && !activeFocus
       activeFocusRef.current = activeFocus
       setSelectedId(current => submitOpenRef.current
         ? current
-        : (focusJustStarted ? focusedProblemId : '')
-        || (!current && focusedProblemId ? focusedProblemId : '')
+        : focusedProblemId
         || (focusJustEnded && workspace.participant?.currentSessionProblemId ? workspace.participant.currentSessionProblemId : '')
         || (viewedProblems.some(problem => problem.id === current)
           ? current
-          : focusedProblemId
-            || (nextViewStageId === workspace.session.currentRoundId && workspace.participant?.currentSessionProblemId
-              ? workspace.participant.currentSessionProblemId
-              : viewedProblems[0]?.id || '')))
+          : nextViewStageId === workspace.session.currentRoundId && workspace.participant?.currentSessionProblemId
+            ? workspace.participant.currentSessionProblemId
+            : viewedProblems[0]?.id || ''))
     } catch (error) {
       if (!current()) return
       if (dataRef.current) {
@@ -371,9 +369,11 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     appliedNavigationQuery.current = query
     skipNavigationWrite.current = true
     const urlTab = searchParams.get('tab')
-    const normalizedTab = ['problemList', 'problems', 'submissions', 'solutions', 'attachments', 'ranking'].includes(urlTab || '')
-      ? urlTab as ActivityContentTab
-      : firstNavigation && activeFocusRef.current ? 'problems' : 'problemList'
+    const normalizedTab = !data?.manager && activeFocusRef.current
+      ? 'problems'
+      : ['problemList', 'problems', 'submissions', 'solutions', 'attachments', 'ranking'].includes(urlTab || '')
+        ? urlTab as ActivityContentTab
+        : firstNavigation && activeFocusRef.current ? 'problems' : 'problemList'
     setClassroomTab(normalizedTab)
     const urlStageId = searchParams.get('stage')
     const urlStage = data?.manager ? visibleStages.find(stage => stage.id === urlStageId) : undefined
@@ -437,24 +437,6 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const viewingCurrentStage = Boolean(displayedStage && displayedStage.id === currentStage?.id)
   const viewingFutureStage = Boolean(displayedStage && displayedStage.lifecycle === 'PENDING')
   const viewingNonCurrentStage = Boolean(currentStage && displayedStage && displayedStage.id !== currentStage.id)
-  const effectiveClassroomTab: ActivityContentTab = viewingFutureStage && (classroomTab === 'ranking' || classroomTab === 'submissions')
-    ? 'problemList'
-    : classroomTab
-  const historicalReadOnly = Boolean(data && !viewingCurrentStage)
-  const canEditDraft = Boolean(selected && selectedPermission?.canEdit && !historicalReadOnly)
-  const selectedReadOnly = Boolean(selected && !canEditDraft)
-  const selectedReadOnlyLabel = displayedStage?.lifecycle === 'PENDING'
-    ? (data?.manager ? '阶段未开始' : '训练未开始')
-    : historicalReadOnly
-      ? (data?.manager ? '历史阶段只读' : '训练已结束')
-      : displayedStage?.lifecycle === 'PAUSED'
-        ? (data?.manager ? '阶段已暂停' : '训练已暂停')
-        : displayedStage?.lifecycle === 'ENDED'
-          ? (data?.manager ? '阶段已结束' : '训练已结束')
-          : selectedPermission && !selectedPermission.canEdit
-            ? selectedPermission.reason
-            : '当前不可编辑'
-  const canSubmit = Boolean(selected && selectedPermission?.canSubmit && viewingCurrentStage && currentStage?.lifecycle === 'RUNNING')
   const focusGroups = useMemo(() => currentStage?.Groups.filter(group => group.status === 'active') || [], [currentStage])
   const activeFocusItems = useMemo(() => {
     if (!data || !currentStage) return []
@@ -481,6 +463,27 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     if (!data || data.manager || !displayedGroup) return null
     return activeFocusItems.find(item => item.groupId === displayedGroup.id) || null
   }, [activeFocusItems, data, displayedGroup])
+  const studentFocusLocked = Boolean(studentActiveFocus)
+  const effectiveClassroomTab: ActivityContentTab = studentFocusLocked
+    ? 'problems'
+    : viewingFutureStage && (classroomTab === 'ranking' || classroomTab === 'submissions')
+      ? 'problemList'
+      : classroomTab
+  const historicalReadOnly = Boolean(data && !viewingCurrentStage)
+  const canEditDraft = Boolean(selected && selectedPermission?.canEdit && !historicalReadOnly)
+  const selectedReadOnly = Boolean(selected && !canEditDraft)
+  const selectedReadOnlyLabel = displayedStage?.lifecycle === 'PENDING'
+    ? (data?.manager ? '阶段未开始' : '训练未开始')
+    : historicalReadOnly
+      ? (data?.manager ? '历史阶段只读' : '训练已结束')
+      : displayedStage?.lifecycle === 'PAUSED'
+        ? (data?.manager ? '阶段已暂停' : '训练已暂停')
+        : displayedStage?.lifecycle === 'ENDED'
+          ? (data?.manager ? '阶段已结束' : '训练已结束')
+          : selectedPermission && !selectedPermission.canEdit
+            ? selectedPermission.reason
+            : '当前不可编辑'
+  const canSubmit = Boolean(selected && selectedPermission?.canSubmit && viewingCurrentStage && currentStage?.lifecycle === 'RUNNING')
   const focusAssignments = useMemo(() => {
     if (!currentStage) return []
     const targetGroupId = focusGroupId || focusGroups[0]?.id || ''
@@ -781,36 +784,13 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       <div>
         <Clock3 size={18} />
         <StatusBadge variant={stageStatusVariant(currentStage.lifecycle)}>{stageStatusText[currentStage.lifecycle]}</StatusBadge>
+        {studentFocusLocked && <StatusBadge variant="info">聚焦中</StatusBadge>}
         {data.manager && <strong>{currentStage.name}</strong>}
         {!data.manager && displayedGroup?.format && <span>{displayedGroup.format}</span>}
         <RuntimeClock elapsed={currentStage.activeElapsedSeconds} runningSince={currentStage.lifecycle === 'RUNNING' ? currentStage.runningSince : null} limit={currentStage.timeLimitSeconds} />
         {currentStage.lifecycle === 'PAUSED' && <span className={styles.muted}>训练已暂停，代码已保留，暂不可提交</span>}
       </div>
     </Section>}
-
-    {!data.manager && studentActiveFocus && (
-      <div className={classroomStyles.focusBanner} role="status">
-        <div className={classroomStyles.focusBannerInfo}>
-          <Focus size={16} className={classroomStyles.focusBannerIcon} />
-          <StatusBadge variant="info">老师正在聚焦</StatusBadge>
-          <strong>{studentActiveFocus.problemLabel}</strong>
-        </div>
-        {(effectiveClassroomTab !== 'problems' || selectedId !== studentActiveFocus.sessionProblemId) && (
-          <div className={classroomStyles.focusBannerActions}>
-            <Button
-              size="sm"
-              onClick={() => {
-                setSelectedId(studentActiveFocus.sessionProblemId)
-                setClassroomTab('problems')
-                navigateActivity({ problem: studentActiveFocus.sessionProblemId, tab: 'problems' })
-              }}
-            >
-              回到聚焦题目
-            </Button>
-          </div>
-        )}
-      </div>
-    )}
 
     {data.manager && <Section title="阶段控制" actions={<div className={styles.actions}>{currentStage?.lifecycle === 'RUNNING' && <Button variant="outline" icon={<Focus size={16} />} onClick={() => openFocus(selected?.id)}>聚焦题目</Button>}<Button icon={<Plus size={16} />} disabled={Boolean(busy)} onClick={() => setStageEditor({ scope: workspaceScope })}>添加阶段</Button></div>}>
       {controlStage ? renderStageControl(controlStage) : <p className={styles.muted}>暂无阶段</p>}
@@ -891,7 +871,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       </div>}
     </div>}
 
-    <div className={classroomStyles.classroomTabs}>
+    {!studentFocusLocked && <div className={classroomStyles.classroomTabs}>
       <ActivityContentTabs
         label="训练内容"
         materialsLabel="训练资料"
@@ -904,7 +884,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
           navigateActivity({ tab })
         }}
       />
-    </div>
+    </div>}
 
     </>}
 
@@ -936,6 +916,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         stageId={displayedStage.id}
         groupId={displayedGroup.id}
         selectedId={selectedId}
+        focusedProblemId={studentActiveFocus?.sessionProblemId}
         difficultyValues={Object.fromEntries(displayedProblems.map(problem => [problem.id, problem.Problem.difficulty]))}
         problemLinks={Object.fromEntries((canViewCanonicalProblems ? displayedProblems : []).filter(problem => problem.Problem.id).map(problem => [
           problem.id, `${pathname.match(/^\/(?:org\/[^/]+|personal)(?=\/|$)/)?.[0] || '/personal'}/problems/${encodeURIComponent(problem.Problem.id)}`,

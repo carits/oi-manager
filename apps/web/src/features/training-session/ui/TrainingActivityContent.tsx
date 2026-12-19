@@ -64,6 +64,7 @@ export function TrainingProblemPanel({
   stageId,
   groupId,
   selectedId,
+  focusedProblemId,
   onSelect,
   readOnlyLabel,
   problemLinks,
@@ -74,6 +75,7 @@ export function TrainingProblemPanel({
   stageId: string | number
   groupId: string | number
   selectedId: string | number
+  focusedProblemId?: string
   onSelect: (id: string | number) => void
   readOnlyLabel?: string
   problemLinks?: Record<string, string>
@@ -82,7 +84,8 @@ export function TrainingProblemPanel({
 }) {
   const resource = useTrainingGroupContent(sessionId, stageId, groupId)
   const [statementId, setStatementId] = useState('')
-  const selected = resource.data?.items.find(item => item.sessionProblemId === selectedId)
+  const effectiveSelectedId = focusedProblemId || selectedId
+  const selected = resource.data?.items.find(item => item.sessionProblemId === effectiveSelectedId)
     || resource.data?.items[0]
 
   const statementProblemId = selected?.sessionProblemId
@@ -91,10 +94,11 @@ export function TrainingProblemPanel({
     setStatementId(localStorage.getItem(`training-stmt-pref-${sessionId}-${statementProblemId}`) || '')
   }, [statementProblemId, sessionId])
   useEffect(() => {
+    if (focusedProblemId) return
     if (resource.data?.items.length && !resource.data.items.some(item => item.sessionProblemId === selectedId)) {
       onSelect(resource.data.items[0].sessionProblemId)
     }
-  }, [onSelect, resource.data, selectedId])
+  }, [focusedProblemId, onSelect, resource.data, selectedId])
 
   if (resource.error) return <LoadError compact message={resource.error} onRetry={resource.retry} />
   if (!resource.data) return <SkeletonRegion rows={8} label="题目内容正在准备" />
@@ -105,6 +109,7 @@ export function TrainingProblemPanel({
     : getOjProblemUrl(selected.source.platform, selected.source.problemId)
 
   return <ActivityProblemReader
+    hideNavigation={Boolean(focusedProblemId)}
     problems={resource.data.items.map(problem => ({
       id: problem.sessionProblemId,
       orderIndex: problem.orderIndex,

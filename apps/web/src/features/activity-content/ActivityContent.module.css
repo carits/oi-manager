@@ -312,6 +312,10 @@
   gap: var(--space-4);
 }
 
+.problemLayoutSingle {
+  grid-template-columns: minmax(0, 1fr) minmax(164px, 196px);
+}
+
 .problemNavigation,
 .problemContent,
 .problemActions {
@@ -327,6 +331,10 @@
 @media (max-width: 960px) {
   .problemLayout {
     grid-template-columns: minmax(148px, 188px) minmax(0, 1fr);
+  }
+
+  .problemLayoutSingle {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .problemActions {

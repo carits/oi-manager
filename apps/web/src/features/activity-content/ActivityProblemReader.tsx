@@ -11,7 +11,7 @@ export { ActivityDocument, type ActivityStatement } from './ProblemReadingSurfac
 
 export function ActivityProblemReader({
   problems, selectedId, onSelect, title, metadata, source, statements,
-  selectedStatementId, onSelectStatement, resourceUrl, contentState, documentActions, actions,
+  selectedStatementId, onSelectStatement, resourceUrl, contentState, documentActions, actions, hideNavigation = false,
 }: {
   problems: ActivityProblemSummary[]
   selectedId?: string | number | null
@@ -26,10 +26,11 @@ export function ActivityProblemReader({
   contentState?: ReactNode
   documentActions?: (statement: ActivityStatement) => ReactNode
   actions: ReactNode
+  hideNavigation?: boolean
 }) {
   const selected = problems.find(item => item.id === selectedId)
   return <ActivityProblemLayout
-    navigation={<div className={styles.readerNavigation}>
+    navigation={hideNavigation ? undefined : <div className={styles.readerNavigation}>
       {problems.map(problem => <Button
         key={problem.id}
         size="sm"
