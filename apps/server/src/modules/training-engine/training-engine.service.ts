@@ -1989,7 +1989,7 @@ async function resolveTrainingSubmissionScope(userId: number, sessionId: number,
 
 export async function getTrainingSubmissions(userId: number, sessionId: number, query: TrainingSubmissionQuery) {
   const scope = await resolveTrainingSubmissionScope(userId, sessionId, query)
-  const historyScope = query.historyScope === 'through-stage' ? 'through-stage' as const : 'stage' as const
+  const historyScope = query.historyScope === 'stage' ? 'stage' as const : 'through-stage' as const
   const allowedStages = historyScope === 'through-stage'
     ? scope.session.Rounds.filter(item => item.orderIndex <= scope.stage.orderIndex)
     : [scope.stage]

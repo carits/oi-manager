@@ -482,7 +482,7 @@ export const TrainingSubmissionsQuerySchema = z.object({
   keyword: z.string().trim().max(100).optional(),
   result: z.string().trim().max(100).optional(),
   language: z.string().trim().max(40).optional(),
-  historyScope: TrainingSubmissionHistoryScopeSchema.default('stage'),
+  historyScope: TrainingSubmissionHistoryScopeSchema.default('through-stage'),
   page: z.coerce.number().int().positive().default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(50),
 })
