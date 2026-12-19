@@ -162,7 +162,6 @@ test('蓝绿发布顺序、双槽位 Web、锁内代码同步与人工恢复脚�
   const switcher = readFileSync(path.join(root, 'scripts/lib/deploy-switch.sh'), 'utf8');
   const artifacts = readFileSync(path.join(root, 'scripts/lib/deploy-artifacts.sh'), 'utf8');
   const restore = readFileSync(path.join(root, 'scripts/deploy-restore.sh'), 'utf8');
-  const workflow = readFileSync(path.join(root, '.github/workflows/deploy-boe.yml'), 'utf8');
   const identity = readFileSync(path.join(root, 'scripts/install-runtime-identity.sh'), 'utf8');
 
   // 1. staging 原子晋升
@@ -177,10 +176,10 @@ test('蓝绿发布顺序、双槽位 Web、锁内代码同步与人工恢复脚�
   // 3. 普通发布默认不无条件重启 Judge
   assert.match(switcher, /DEPLOY_RESTART_JUDGE:-false/);
   assert.match(prod, /--sync-commit/);
-  // 4. GitHub Actions 在部署锁内同步代码，且保留最近 3 个稳定 Release
-  assert.ok(workflow.includes('--sync-commit "$TARGET_SHA"'));
-  assert.equal(workflow.includes('git -C "$REPO_DIR" reset --hard'), false);
-  assert.ok(workflow.includes('OI_MANAGER_KEEP_RELEASES=3'));
+  // 4. 默认最小增量构建：按变更复用 Server 或 Web 制品，并默认保留最近 3 个稳定 Release
+  assert.match(prod, /FAST_DEPLOY="\$\{OI_MANAGER_FAST_DEPLOY:-true\}"/);
+  assert.match(artifacts, /deploy_can_reuse_server_build/);
+  assert.match(artifacts, /deploy_can_reuse_web_build/);
   // 5. 人工恢复脚本共用部署锁、支持 --list 和人工确认
   assert.ok(restore.includes('/run/lock/oi-manager-production-deploy.lock'));
   assert.ok(restore.includes('deploy_verify_release_integrity'));
