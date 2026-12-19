@@ -9,25 +9,30 @@ vi.mock('next/navigation', () => ({
 }))
 
 describe('UserIdentityLink', () => {
-  it('未传 userType 时默认生成 /profile/user/:id 链接', () => {
+  it('组织空间未传 userType 时默认生成带 organizationId 的 /profile/user/:id 链接', () => {
     navigation.pathname = '/org/42/problems'
     const html = renderToStaticMarkup(<UserIdentityLink id={18} name="张老师" username="teacher1" showUsername />)
-    expect(html).toContain('href="/profile/user/18"')
+    expect(html).toContain('href="/profile/user/18?organizationId=42"')
     expect(html).toContain('张老师')
     expect(html).toContain('(teacher1)')
   })
 
-  it('在组织空间尊重 student/teacher 及管理员角色映射', () => {
+  it('在组织空间尊重 student/teacher 及管理员角色映射并保留对应组织编号', () => {
     navigation.pathname = '/org/42/training-sessions/9'
-    expect(renderToStaticMarkup(<UserIdentityLink id="25" userType="student" name="李明" />)).toContain('href="/profile/student/25"')
-    expect(renderToStaticMarkup(<UserIdentityLink id={7} userType="school_principal" name="校长" />)).toContain('href="/profile/teacher/7"')
+    expect(renderToStaticMarkup(<UserIdentityLink id="25" userType="student" name="李明" />)).toContain('href="/profile/student/25?organizationId=42"')
+    expect(renderToStaticMarkup(<UserIdentityLink id={7} userType="school_principal" name="校长" />)).toContain('href="/profile/teacher/7?organizationId=42"')
+    navigation.pathname = '/org/99/contests/3'
+    expect(renderToStaticMarkup(<UserIdentityLink id="25" name="李明（二中）" />)).toContain('href="/profile/user/25?organizationId=99"')
   })
 
-  it('在个人空间统一跳往 /profile/user/:id 并优先展示用户名', () => {
+  it('在个人与主平台空间统一跳往无组织参数的 /profile/user/:id', () => {
     navigation.pathname = '/personal/problems'
     const html = renderToStaticMarkup(<UserIdentityLink id={25} userType="student" name="李明" username="liming" />)
     expect(html).toContain('href="/profile/user/25"')
+    expect(html).not.toContain('organizationId=')
     expect(html).toContain('liming')
+    navigation.pathname = '/platform-admin/problems'
+    expect(renderToStaticMarkup(<UserIdentityLink id={25} name="李明" username="liming" />)).toContain('href="/profile/user/25"')
   })
 
   it('支持在新标签页打开以避免打断弹窗上下文', () => {

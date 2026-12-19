@@ -4,7 +4,7 @@ import { useAuth } from '@/features/auth'
 import { isGlobalAdministrator } from '@/lib/capabilities'
 import { publicErrorMessage } from '@/lib/humanErrors'
 import { useCallback, useEffect, useState } from 'react'
-import { useParams, useRouter } from 'next/navigation'
+import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import { ArrowLeft, School } from 'lucide-react'
 import type { PersonalProfileOverview, ProfileUserType, PublicUserProfile } from '@oi-manager/contracts'
 import { getAssetUrl } from '@/lib/assets'
@@ -71,21 +71,25 @@ function RatingHistoryChart({ item }: { item: PersonalProfileOverview['ratings']
 export function UserProfilePage({ userType }: { userType: ProfileUserType }) {
   const router = useRouter()
   const params = useParams()
+  const searchParams = useSearchParams()
   const id = params.id as string
+  const rawOrganizationId = searchParams.get('organizationId')
+  const organizationId = rawOrganizationId && /^[1-9]\d*$/.test(rawOrganizationId) ? rawOrganizationId : null
   const { user } = useAuth()
-  const ownHome = userType === 'user' && String(user?.userId) === id && !isGlobalAdministrator(user?.accountRole)
-  const roleLabel = userType === 'student' ? '学生' : userType === 'teacher' ? '教师' : '用户'
+  const ownHome = !organizationId && userType === 'user' && String(user?.userId) === id && !isGlobalAdministrator(user?.accountRole)
   const [profile, setProfile] = useState<PublicUserProfile | null>(null)
   const [overview, setOverview] = useState<PersonalProfileOverview | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const effectiveUserType = profile?.userType ?? userType
+  const roleLabel = effectiveUserType === 'student' ? '学生' : effectiveUserType === 'teacher' ? '教师' : '用户'
 
   const fetchProfile = useCallback(async () => {
     setLoading(true)
     setError(null)
     try {
       const [profileData, overviewData] = await Promise.all([
-        getPublicUserProfile(id, userType),
+        getPublicUserProfile(id, userType, organizationId),
         getPersonalProfileOverview(id),
       ])
       setProfile(profileData)
@@ -95,7 +99,7 @@ export function UserProfilePage({ userType }: { userType: ProfileUserType }) {
     } finally {
       setLoading(false)
     }
-  }, [id, userType])
+  }, [id, organizationId, userType])
 
   useEffect(() => {
     if (ownHome) {
@@ -142,7 +146,7 @@ export function UserProfilePage({ userType }: { userType: ProfileUserType }) {
                 <div className={styles.identityMain}>
                   <div className={styles.nameRow}>
                     <h2 className={styles.name}>{profile.name || profile.username}</h2>
-                    <Badge variant={userType === 'student' ? 'success' : userType === 'teacher' ? 'info' : 'neutral'}>{roleLabel}</Badge>
+                    <Badge variant={effectiveUserType === 'student' ? 'success' : effectiveUserType === 'teacher' ? 'info' : 'neutral'}>{roleLabel}</Badge>
                   </div>
                   {(profile.name || profile.school) && (
                     <div className={styles.metaLine}>

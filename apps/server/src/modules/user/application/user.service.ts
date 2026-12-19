@@ -35,17 +35,55 @@ export async function getUserProfile(actor: UserActor, userId: string, requested
   const userType = typeof requestedType === 'string' ? requestedType : 'user'
   if (!['teacher', 'student', 'user'].includes(userType)) fail(400, 'userType 参数无效')
   const id = userIdFromRoute(userId)
-  if (actor.personalContext || userType === 'user') {
+  const organizationId = actor.personalContext ? undefined : actor.organizationId || undefined
+
+  if (userType === 'user' && organizationId) {
+    const membership = await prisma.organizationMembership.findFirst({
+      where: { userId: id, organizationId, status: 'active' },
+      include: {
+        User: { select: { id: true, username: true, avatar: true, bio: true, status: true } },
+        Organization: { select: { id: true, name: true } },
+        TeacherProfile: true,
+        StudentProfile: true,
+      },
+    })
+    if (membership && membership.User.status === 'active') {
+      if (membership.TeacherProfile) {
+        return {
+          id: membership.userId,
+          profileId: membership.TeacherProfile.id,
+          name: membership.TeacherProfile.name,
+          username: membership.User.username,
+          avatar: membership.User.avatar || membership.TeacherProfile.avatar,
+          bio: membership.User.bio || membership.TeacherProfile.bio,
+          userType: 'teacher' as const,
+          school: membership.Organization,
+        }
+      }
+      if (membership.StudentProfile) {
+        return {
+          id: membership.userId,
+          profileId: membership.StudentProfile.id,
+          name: membership.StudentProfile.name,
+          username: membership.User.username,
+          avatar: membership.User.avatar || membership.StudentProfile.avatar,
+          bio: membership.User.bio,
+          userType: 'student' as const,
+          school: membership.Organization,
+        }
+      }
+    }
+  }
+
+  if (!organizationId || userType === 'user') {
+    if (userType !== 'user' && !actor.personalContext) fail(404, '用户不存在')
     const user = await prisma.user.findUnique({
       where: { id },
       select: { id: true, username: true, avatar: true, bio: true, status: true },
     })
     if (!user || user.status !== 'active') fail(404, '用户不存在')
-    return { ...user, userType: 'user' }
+    return { ...user, userType: 'user' as const }
   }
-
-  const organizationId = actor.organizationId
-  if (!organizationId) fail(404, '用户不存在')
   if (userType === 'student') {
     const profile = await prisma.organizationStudentProfile.findFirst({
       where: { Membership: { userId: id, organizationId, status: 'active' } },

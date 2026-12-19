@@ -36,8 +36,14 @@ function normalizeUserType(userType?: string | null, personalMode?: boolean): Pr
   return 'user'
 }
 
-function profileHref(id: string, userType: ProfileUserType): string {
-  return '/profile/' + userType + '/' + id
+function organizationIdFromPath(pathname: string): string | null {
+  const match = pathname.match(/^\/org\/([1-9]\d*)(?=\/|$)/)
+  return match ? match[1] : null
+}
+
+function profileHref(id: string, userType: ProfileUserType, organizationId: string | null): string {
+  const base = '/profile/' + userType + '/' + id
+  return organizationId ? `${base}?organizationId=${organizationId}` : base
 }
 
 function displayName(name?: string | null, username?: string | null, personalMode?: boolean): string {
@@ -61,10 +67,11 @@ export function UserIdentityLink({
 }: UserIdentityLinkProps) {
   const pathname = usePathname() || ''
   const personalMode = isPersonalPath(pathname)
+  const organizationId = personalMode ? null : organizationIdFromPath(pathname)
   const normalizedId = normalizeUserId(id)
   const normalizedType = normalizeUserType(userType, personalMode)
   const label = displayName(name, username, personalMode)
-  const href = normalizedId ? profileHref(normalizedId, normalizedType) : null
+  const href = normalizedId ? profileHref(normalizedId, normalizedType, organizationId) : null
   const avatarStyle = {
     '--identity-size': `${size}px`,
     '--identity-avatar': avatar ? `url(${getAssetUrl(avatar)})` : 'none',

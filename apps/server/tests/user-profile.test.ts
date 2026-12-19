@@ -64,6 +64,29 @@ describe('public user profile contract', () => {
     expect(response.body).not.toHaveProperty('data')
   })
 
+  it('userType=user 在显式组织上下文中返回该组织对应姓名，不泄露其他组织姓名', async () => {
+    const response = await createAuthenticatedRequest(app, generateTokenFromUser(viewer.user), { organizationId: String(organizationId) })
+      .get(`/api/users/${student.user.id}/profile?userType=user`)
+
+    expect(response.status).toBe(200)
+    expect(response.body.data).toMatchObject({
+      id: student.user.id,
+      profileId: student.organization!.studentProfileId,
+      username: student.user.username,
+      userType: 'student',
+      school: { id: organizationId },
+    })
+    expect(typeof response.body.data.name).toBe('string')
+
+    const remote = await createTestUser({ organization: { role: 'student' } })
+    const remoteRes = await createAuthenticatedRequest(app, generateTokenFromUser(viewer.user), { organizationId: String(organizationId) })
+      .get(`/api/users/${remote.user.id}/profile?userType=user`)
+    expect(remoteRes.status).toBe(200)
+    expect(remoteRes.body.data).toMatchObject({ id: remote.user.id, username: remote.user.username, userType: 'user' })
+    expect(remoteRes.body.data).not.toHaveProperty('name')
+    expect(remoteRes.body.data).not.toHaveProperty('school')
+  })
+
   it('rejects unsupported profile types at the shared contract boundary', async () => {
     const response = await createAuthenticatedRequest(app, generateTokenFromUser(viewer.user), { organizationId: String(organizationId) })
       .get(`/api/users/${student.user.id}/profile?userType=principal`)
