@@ -1179,16 +1179,6 @@ export async function updateTrainingStage(userId: number, sessionId: number, sta
     if (stage.lifecycle !== 'PENDING' && stage.timeLimitSeconds !== input.durationSeconds) {
       throw new TrainingEngineError(409, 'TRAINING_STAGE_DURATION_LOCKED', '进行中或暂停中的阶段只能通过延时操作增加时长')
     }
-    if (stage.lifecycle !== 'PENDING') {
-      const startedFormats = new Set(stage.Groups.filter(group => group.status === 'active').map(group => group.format))
-      for (const inputGroup of input.groups) {
-        const existingGroup = inputGroup.id ? stage.Groups.find(group => group.id === inputGroup.id) : null
-        if ((existingGroup && existingGroup.format !== inputGroup.format)
-          || (!existingGroup && !startedFormats.has(inputGroup.format))) {
-          throw new TrainingEngineError(409, 'TRAINING_STAGE_FORMAT_LOCKED', '阶段开始后不能修改赛制，新增分组须沿用本阶段已有赛制')
-        }
-      }
-    }
     const problems = await upsertSessionProblems(tx, managed, userId, input.groups)
     const previousMembers = await tx.trainingRoundMember.findMany({
       where: { roundId: stageId, status: 'confirmed', participantId: { not: null } },

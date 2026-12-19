@@ -118,7 +118,7 @@ describe('训练学习任务实际接口与归属', () => {
     expect(stored).toMatchObject({ inputFilename: null, outputFilename: null, ioAdapterVersion: 1 })
     expect(stored.CurrentJudgeRun).toMatchObject({ inputFilename: null, outputFilename: null, ioAdapterVersion: 1 })
   })
-  it('开课及暂停后拒绝修改赛制或省略组编号重建新赛制，其他设置仍可保存', async () => {
+  it('开课及暂停后允许修改已有分组赛制或为新分组选择不同赛制，已结束阶段拒绝修改', async () => {
     const save = async (groups: any[]) => {
       const current = await prisma.trainingSession.findUniqueOrThrow({ where: { id: Number(sessionId) } })
       return teacherRequest().put(`/api/training-sessions/${sessionId}/stages/${stageId}`).send({
@@ -130,25 +130,17 @@ describe('训练学习任务实际接口与归属', () => {
       { ...group('本人组', student.user.id, problem.id, 'EXISTING'), id: groupId },
       { ...group('其他组', peer.user.id, otherProblem.id, 'EXISTING'), id: otherGroupId },
     ]
-    for (const lifecycle of ['RUNNING', 'PAUSED']) {
-      if (lifecycle === 'PAUSED') await command('PAUSE')
-      for (const changed of [
-        [{ ...groups[0], format: 'OI' }, groups[1]],
-        [{ ...groups[0], id: undefined, format: 'IOI' }, groups[1]],
-        [...groups, { ...group('新组', outsider.user.id, problem.id), format: 'OI' }],
-      ]) {
-        const before = await prisma.trainingSession.findUniqueOrThrow({ where: { id: Number(sessionId) } })
-        const response = await save(changed)
-        expect(response.status, response.body.message).toBe(409)
-        expect(response.body.code).toBe('TRAINING_STAGE_FORMAT_LOCKED')
-        expect((await prisma.trainingSession.findUniqueOrThrow({ where: { id: Number(sessionId) } })).statusRevision).toBe(before.statusRevision)
-        expect((await prisma.trainingSessionGroup.findMany({ where: { roundId: Number(stageId), status: 'active' } })).map(item => item.format)).toEqual(['ACM', 'ACM'])
-      }
-      const unchanged = await save(groups)
-      expect(unchanged.status, unchanged.body.message).toBe(200)
-    }
-    const inherited = await save([...groups, group('沿用赛制新组', outsider.user.id, problem.id)])
-    expect(inherited.status, inherited.body.message).toBe(200)
+    const runningChanged = await save([{ ...groups[0], format: 'OI' }, groups[1]])
+    expect(runningChanged.status, runningChanged.body.message).toBe(200)
+    expect((await prisma.trainingSessionGroup.findMany({ where: { roundId: Number(stageId), status: 'active' }, orderBy: { orderIndex: 'asc' } })).map(item => item.format)).toEqual(['OI', 'ACM'])
+
+    await command('PAUSE')
+    const pausedChanged = await save([{ ...groups[0], format: 'IOI' }, groups[1], { ...group('新组', outsider.user.id, problem.id), format: 'OI' }])
+    expect(pausedChanged.status, pausedChanged.body.message).toBe(200)
+    expect((await prisma.trainingSessionGroup.findMany({ where: { roundId: Number(stageId), status: 'active' }, orderBy: { orderIndex: 'asc' } })).map(item => item.format)).toEqual(['IOI', 'ACM', 'OI'])
+
+    const restored = await save(groups)
+    expect(restored.status, restored.body.message).toBe(200)
     await command('END')
     expect((await save([{ ...groups[0], format: 'OI' }, groups[1]])).status).toBe(409)
   })

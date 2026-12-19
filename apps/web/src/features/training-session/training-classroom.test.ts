@@ -20,11 +20,10 @@ describe('训练课堂教师工作区', () => {
     expect(workspace).not.toContain('{!data.manager && <Button')
     expect(workspace).not.toContain('!data?.manager && selectedProblemId')
   })
-  it('已开始阶段所有分组赛制只读，待开始阶段保留选择', () => {
+  it('未结束阶段（含进行中与暂停中）均支持修改分组赛制，仅已结束只读态不可修改', () => {
     const editor = read('./ui/TrainingStageEditor.tsx')
-    expect(editor).toContain('if (activeStructureLocked && patch.format !== undefined) return')
-    expect(editor).toContain('activeStructureLocked ? <div className={styles.readOnlyField}><span>赛制</span><strong>{activeGroup.format}</strong>')
-    expect(editor).not.toContain('activeStructureLocked && Boolean(activeGroup.id)')
+    expect(editor).not.toContain('if (activeStructureLocked && patch.format !== undefined) return')
+    expect(editor).not.toContain('activeStructureLocked ? <div className={styles.readOnlyField}><span>赛制</span>')
     expect(editor).toContain('<option value="OI">OI</option>')
     expect(editor).toContain('<option value="IOI">IOI</option>')
     expect(editor).toContain('<option value="ACM">ACM</option>')
