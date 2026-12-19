@@ -209,8 +209,16 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       for (const key of ['trainingProblem', 'trainingUser', 'trainingKeyword', 'trainingResult', 'trainingLanguage', 'trainingHistory', 'trainingPage']) next.delete(key)
     }
     for (const [key, value] of Object.entries(patch)) {
+      if (!dataRef.current?.manager && (key === 'stage' || key === 'group')) {
+        next.delete(key)
+        continue
+      }
       if (!value || (key === 'tab' && value === 'problemList')) next.delete(key)
       else next.set(key, value)
+    }
+    if (!dataRef.current?.manager) {
+      next.delete('stage')
+      next.delete('group')
     }
     const href = `${pathname}${next.size ? `?${next}` : ''}`
     pendingNavigationQuery.current = next.toString()
@@ -359,6 +367,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     if (appliedNavigationQuery.current === query) return
     const firstNavigation = appliedNavigationQuery.current === null
     appliedNavigationQuery.current = query
+    skipNavigationWrite.current = true
     const urlTab = searchParams.get('tab')
     const normalizedTab = ['problemList', 'problems', 'submissions', 'solutions', 'attachments', 'ranking'].includes(urlTab || '')
       ? urlTab as ActivityContentTab
@@ -367,7 +376,6 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     const urlStageId = searchParams.get('stage')
     const urlStage = data?.manager ? visibleStages.find(stage => stage.id === urlStageId) : undefined
     if (urlStage) {
-      skipNavigationWrite.current = true
       const urlGroupId = searchParams.get('group')
       const nextGroupId = urlStage.Groups.some(group => group.id === urlGroupId)
         ? urlGroupId!
@@ -402,8 +410,13 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     }
     if (!data || !viewStageId || !viewGroupId) return
     const next = new URLSearchParams(searchParams.toString())
-    next.set('stage', viewStageId)
-    next.set('group', viewGroupId)
+    if (data.manager) {
+      next.set('stage', viewStageId)
+      next.set('group', viewGroupId)
+    } else {
+      next.delete('stage')
+      next.delete('group')
+    }
     if (selectedProblemId) next.set('problem', selectedProblemId)
     else next.delete('problem')
     if (classroomTab === 'problemList') next.delete('tab')
