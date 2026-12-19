@@ -144,7 +144,7 @@ describe('TrainingStageEditor 统一布局与精简展示', () => {
     expect(text).not.toContain('继承训练设置')
     expect(selects.some(select => select.value === 'AFTER_STAGE')).toBe(true)
     expect(text).toContain('分组安排')
-    expect(text).toContain('2 题（去重）')
+    expect(text).not.toContain('（去重）')
   })
 
   it('多分组支持双向调配：既可在本组移出到其他组，也可直接从其他组单个或批量调入本组', async () => {

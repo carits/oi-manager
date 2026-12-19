@@ -661,10 +661,7 @@ export function TrainingStageEditor(props: Props) {
             <div><dt>赛制</dt><dd>{activeGroup.format}</dd></div>
             <div><dt>题目</dt><dd>{activeGroup.problemIds.length} 题</dd></div>
           </>
-          : <>
-            <div><dt>分组</dt><dd>{summary.groupCount} 组</dd></div>
-            <div><dt>题目</dt><dd>{summary.distinctProblemCount} 题（去重）</dd></div>
-          </>}
+          : <div><dt>分组</dt><dd>{summary.groupCount} 组</dd></div>}
       </dl>
       {groups.length > 1 && <div className={styles.stageSummaryGroups}>
         <p className={styles.summaryGroupsHeading}>分组安排</p>
