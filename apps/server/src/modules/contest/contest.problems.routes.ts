@@ -209,7 +209,7 @@ contestProblemsRouter.get('/contests/:id/problem-status', authenticate, asyncHan
         bestScore: hideOiStatus ? null : status.bestScore,
         bestResult: hideOiStatus ? null : status.bestResult,
         latestResult: hideOiStatus ? null : status.latestResult,
-        hasAccepted: status.hasAccepted,
+        hasAccepted: hideOiStatus ? false : status.hasAccepted,
         displayStatus: hideOiStatus ? (status.hasSubmitted ? 'submitted' : null) : status.displayStatus,
       }
     })

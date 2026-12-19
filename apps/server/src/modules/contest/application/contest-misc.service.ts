@@ -258,7 +258,7 @@ export async function getContestOverview(id: number, userId: string) {
           bestScore: hideOiStatus ? null : itemStatus.bestScore,
           bestResult: hideOiStatus ? null : itemStatus.bestResult,
           latestResult: hideOiStatus ? null : itemStatus.latestResult,
-          hasAccepted: itemStatus.hasAccepted,
+          hasAccepted: hideOiStatus ? false : itemStatus.hasAccepted,
           displayStatus: hideOiStatus
             ? itemStatus.hasSubmitted ? 'submitted' : null
             : itemStatus.displayStatus,

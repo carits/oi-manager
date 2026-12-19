@@ -205,13 +205,16 @@ contestSubmissionsRouter.get('/contests/:id/submissions', authenticate, asyncHan
     }
 
     const isAdminUser = await canManageContest(userId, contest)
+    // OI 赛制：赛中非管理员隐藏评测结果，同时忽略按评测结果筛选，防止反推真实评测结果
+    const computedStatus = getContestRuntimeStatus(contest)
+    const hideOiResults = contest.format === 'oi' && computedStatus !== 'finished' && !isAdminUser
     const queried = await queryContestSubmissions({
       contest,
       requesterId: userId,
       isAdmin: isAdminUser,
       filters: {
         userId: filterUserId ? Number(filterUserId) : undefined, problemId: filterProblemId || undefined, username: filterUsername,
-        result: filterResult, language: filterLanguage,
+        result: hideOiResults ? undefined : filterResult, language: filterLanguage,
       },
       pagination: { skip, pageSize: pageSizeNum },
     })
@@ -236,10 +239,6 @@ contestSubmissionsRouter.get('/contests/:id/submissions', authenticate, asyncHan
         : membership.StudentProfile?.name) || usernameMap.get(membership.userId) || '未知'
     ] as [number, string]))
 
-    // OI 赛制：赛中非管理员隐藏评测结果
-    const now = Date.now()
-    const computedStatus = getContestRuntimeStatus(contest)
-    const hideOiResults = contest.format === 'oi' && computedStatus !== 'finished' && !isAdminUser
     const hideProblemIdentity = shouldHideContestProblemSource(contest, isAdminUser)
     // Contest/contest remote IDs are operational identifiers. Only managers may see them.
     const hideRemoteSubmissionId = !isAdminUser
