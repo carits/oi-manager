@@ -84,6 +84,31 @@
   flex-wrap: wrap;
 }
 
+.focusBannerChips {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.focusBannerChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px 2px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-size: var(--text-xs);
+}
+
+.focusBannerChipClose {
+  min-width: 22px;
+  min-height: 22px;
+  padding: 0;
+}
+
 .focusMatrix {
   display: grid;
   gap: var(--space-3);

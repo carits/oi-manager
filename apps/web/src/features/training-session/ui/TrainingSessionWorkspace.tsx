@@ -7,7 +7,7 @@ import { WorkspaceRequestOrder } from '../model/workspace-request-order'
 import type { TrainingWorkspace } from '@oi-manager/contracts'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { Bell, Clock3, Edit3, Focus, Pause, Play, Plus, RefreshCw, Square } from 'lucide-react'
+import { Bell, Clock3, Edit3, Focus, Pause, Play, Plus, RefreshCw, Square, X } from 'lucide-react'
 import { PageFrame } from '@/components/ui/PageFrame'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Section } from '@/components/ui/Section'
@@ -814,13 +814,36 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         <div className={classroomStyles.focusBannerInfo}>
           <Focus size={16} className={classroomStyles.focusBannerIcon} />
           <StatusBadge variant="info">正在聚焦</StatusBadge>
-          {focusGroups.length > 0 && activeFocusItems.length === focusGroups.length && new Set(activeFocusItems.map(item => item.sessionProblemId)).size === 1 ? (
+          {activeFocusItems.length === 1 ? (
             <>
               <strong>{activeFocusItems[0].problemLabel}</strong>
-              <span className={classroomStyles.focusBannerMeta}>{focusGroups.length > 1 ? '所有人' : activeFocusItems[0].groupName}</span>
+              <span className={classroomStyles.focusBannerMeta}>{activeFocusItems[0].groupName}</span>
             </>
           ) : (
-            <span>{activeFocusItems.map(item => `${item.groupName}：${item.problemLabel}`).join(' · ')}</span>
+            <span className={classroomStyles.focusBannerChips}>
+              {activeFocusItems.map(item => (
+                <span className={classroomStyles.focusBannerChip} key={item.groupId}>
+                  <span>{item.groupName}：{item.problemLabel}</span>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    iconOnly
+                    icon={<X size={13} />}
+                    className={classroomStyles.focusBannerChipClose}
+                    aria-label={`结束${item.groupName}的聚焦`}
+                    disabled={Boolean(busy)}
+                    onClick={() => void run(`focus-end:${item.groupId}`, () => executeTrainingFocusCommand(sessionId, {
+                      type: 'END_FOCUS',
+                      expectedRevision: data.session.statusRevision,
+                      stageId: currentStage.id,
+                      targetType: 'GROUP',
+                      targetId: item.groupId,
+                      sessionProblemId: null,
+                    }), `已结束${item.groupName}的聚焦`)}
+                  />
+                </span>
+              ))}
+            </span>
           )}
         </div>
         <div className={classroomStyles.focusBannerActions}>
@@ -836,9 +859,9 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
               targetType: activeFocusItems.length === 1 ? 'GROUP' : 'ALL',
               targetId: activeFocusItems.length === 1 ? activeFocusItems[0].groupId : null,
               sessionProblemId: null,
-            }), '已结束聚焦')}
+            }), activeFocusItems.length === 1 ? `已结束${activeFocusItems[0].groupName}的聚焦` : '已结束全部聚焦')}
           >
-            结束聚焦
+            {activeFocusItems.length === 1 ? '结束聚焦' : '全部结束'}
           </Button>
         </div>
       </div>
