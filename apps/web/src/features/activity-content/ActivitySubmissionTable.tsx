@@ -106,7 +106,7 @@ export function ActivitySubmissionTable({
                 }
               }}
             >
-            <TableCell><Button variant="ghost" aria-label={`查看评测详情 #${row.id}`} onClick={openDetail} disabled={!canOpen}>#{row.id}</Button></TableCell>
+            <TableCell><Button variant="ghost" className={styles.submissionIdButton} aria-label={`查看评测详情 #${row.id}`} onClick={openDetail} disabled={!canOpen}>#{row.id}</Button></TableCell>
             {showProblem && <TableCell>
               <span className={styles.problemIdentity}>
                 {onOpenProblem && row.problemId != null
@@ -118,18 +118,18 @@ export function ActivitySubmissionTable({
             {showUser && <TableCell>{row.user && <span className={styles.userIdentity}>
               <UserIdentityLink id={row.user.id} name={row.user.displayName} username={row.user.username} avatar={row.user.avatar} avatarOnly size={32} className={styles.submissionAvatar} />
               <span className={styles.userText}>
-                <UserIdentityLink id={row.user.id} name={row.user.displayName} username={row.user.username} />
+                <UserIdentityLink id={row.user.id} name={row.user.displayName} username={row.user.username} className={styles.submissionUserLink} />
                 <small title={row.user.username}>{row.user.username}</small>
               </span>
             </span>}</TableCell>}
             <TableCell><JudgeResultBadge result={row.result || row.resultLabel} label={row.resultLabel} variant={row.resultTone ? resultToneVariant[row.resultTone] : undefined} />{showCounted && row.counted && <small className={styles.counted}>计入当前成绩</small>}</TableCell>
-            {showScore && <TableCell className={styles.numericCell}>{row.score ?? '-'}</TableCell>}
+            {showScore && <TableCell className={`${styles.numericCell} ${styles.scoreCell}`}>{row.score ?? '-'}</TableCell>}
             {showPerformance && <><TableCell className={styles.numericCell}>{row.timeUsed == null ? '-' : `${row.timeUsed} ms`}</TableCell><TableCell className={styles.numericCell}>{row.memoryUsed == null ? '-' : `${(row.memoryUsed / 1024).toFixed(2)} MB`}</TableCell></>}
             {showCodeLength && <TableCell className={styles.numericCell}>{row.codeLength == null ? '-' : `${row.codeLength} B`}</TableCell>}
-            <TableCell>{onOpenLanguage && row.canViewDetail !== false
-              ? <Button variant="ghost" onClick={() => onOpenLanguage(row.id)}>{row.languageLabel}</Button>
+            <TableCell className={styles.languageCell}>{onOpenLanguage && row.canViewDetail !== false
+              ? <Button variant="ghost" className={styles.languageButton} onClick={() => onOpenLanguage(row.id)}>{row.languageLabel}</Button>
               : row.languageLabel}</TableCell>
-            <TableCell>{submissionTime(row.createdAt)}</TableCell>
+            <TableCell className={styles.timeCell}>{submissionTime(row.createdAt)}</TableCell>
           </TableRow>
           })}
         </TableBody>

@@ -624,15 +624,65 @@
   font-variant-numeric: tabular-nums;
 }
 .submissionTable th, .submissionTable td {
-  padding: 8px 12px;
+  padding: 10px 16px;
   border-bottom: 1px solid var(--border);
   text-align: left;
   vertical-align: middle;
   overflow-wrap: anywhere;
 }
-.submissionTable th { height: 44px; background: var(--bg-muted); font-weight: 650; color: var(--text-secondary); }
-.submissionTable td { height: 56px; }
-.numericCell { text-align: right !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.submissionTable th {
+  height: 44px;
+  background: var(--bg-muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+.submissionTable td {
+  height: 58px;
+  color: var(--text-primary);
+}
+.numericCell {
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--text-primary);
+}
+.scoreCell {
+  font-weight: 600;
+}
+.languageCell {
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+.languageButton {
+  font-weight: 500;
+  color: var(--text-primary);
+}
+.languageButton:hover {
+  color: var(--primary);
+}
+.timeCell {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+.submissionIdButton {
+  font-weight: 600;
+  color: var(--primary);
+  font-variant-numeric: tabular-nums;
+}
+.submissionIdButton:hover {
+  text-decoration: underline;
+}
+.submissionUserLink {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.submissionUserLink:hover {
+  color: var(--primary);
+}
 .submissionTable tbody tr:last-child td { border-bottom: 0; }
 .submissionTable tbody tr:hover { background: var(--bg-hover); }
 .submissionTable tbody tr.submissionRow { cursor: pointer; }
@@ -673,7 +723,7 @@
 .submissionScroll { container-type: inline-size; }
 .submissionEmpty { position: sticky; left: 0; display: block; width: 100cqw; max-width: 100%; padding: 32px 12px; box-sizing: border-box; text-align: center; }
 .submissionFilters, .submissionAdvanced { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; min-width: 0; }
-.submissionFilters > label, .submissionAdvanced > label { display: grid; gap: 6px; width: 176px; max-width: 100%; font-size: 14px; color: var(--text-secondary); }
+.submissionFilters > label, .submissionAdvanced > label { display: grid; gap: 6px; width: 176px; max-width: 100%; font-size: var(--text-xs); font-weight: 600; color: var(--text-primary); }
 .submissionFilterActions { display: flex; align-items: center; gap: 6px; }
 .submissionFilterCount { font-size: 12px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .submissionFilterActions .submissionExpand { display: none; }
