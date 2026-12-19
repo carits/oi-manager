@@ -108,13 +108,13 @@ describe('训练课堂教师工作区', () => {
     expect(classroomStyles).not.toContain('var(--bg-card)1f0')
   })
 
-  it('binds focus to a group or the current-stage group intersection', () => {
+  it('binds focus per group with shared所有人 shortcut and 自由做题 default', () => {
     const workspace = read('./ui/TrainingSessionWorkspace.tsx')
-    expect(workspace).toContain('<option value="ALL">所有人</option>')
-    expect(workspace).toContain('本阶段各组没有共同题目，请选择一个分组进行聚焦。')
-    expect(workspace).toContain("targetType: focusScope")
-    expect(workspace).toContain("targetType: 'GROUP'")
-    expect(workspace).toContain('将影响 {focusAffectedCount} 名学生，不影响计时与成绩。')
+    expect(workspace).toContain("type: 'SYNC_GROUP_FOCUSES'")
+    expect(workspace).toContain('<strong>所有人</strong>')
+    expect(workspace).toContain('<option value="">自由做题</option>')
+    expect(workspace).toContain('aria-label={`${group.name}聚焦题目`}')
+    expect(workspace).not.toContain('聚焦本组')
   })
 
   it('区分阶段控制与阶段查看，修复暂停态文案，并提供延时快捷项与下一阶段对比弹窗', () => {

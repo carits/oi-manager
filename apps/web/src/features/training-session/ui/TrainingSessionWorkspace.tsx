@@ -24,6 +24,7 @@ import { useAuth } from '@/features/auth'
 import {
   ActivityContentTabs,
   ActivityMaterialsPanel,
+  activityProblemLabel,
   type ActivityContentTab,
 } from '@/features/activity-content'
 import {
@@ -178,9 +179,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const [extendStageId, setExtendStageId] = useState('')
   const [extendMinutes, setExtendMinutes] = useState(10)
   const [focusOpen, setFocusOpen] = useState(false)
-  const [focusProblemId, setFocusProblemId] = useState('')
-  const [focusScope, setFocusScope] = useState<'GROUP' | 'ALL'>('GROUP')
-  const [focusGroupId, setFocusGroupId] = useState('')
+  const [focusDraft, setFocusDraft] = useState<Record<string, string>>({})
   const requestedTab = searchParams.get('tab') as ActivityContentTab | null
   const [classroomTab, setClassroomTab] = useState<ActivityContentTab>(
     ['problemList', 'problems', 'submissions', 'solutions', 'attachments', 'ranking'].includes(requestedTab || '')
@@ -491,35 +490,33 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
             ? selectedPermission.reason
             : '当前不可编辑'
   const canSubmit = Boolean(selected && selectedPermission?.canSubmit && viewingCurrentStage && currentStage?.lifecycle === 'RUNNING')
-  const focusAssignments = useMemo(() => {
-    if (!currentStage) return []
-    const targetGroupId = focusGroupId || focusGroups[0]?.id || ''
-    if (focusScope === 'GROUP') {
-      return currentStage.Assignments
-        .filter(item => item.active && item.groupId === targetGroupId)
-        .sort((left, right) => left.orderIndex - right.orderIndex)
-    }
+  const sharedFocusAssignments = useMemo(() => {
+    if (!currentStage || focusGroups.length < 2) return []
     const sets = focusGroups.map(group => new Set(currentStage.Assignments
       .filter(item => item.active && item.groupId === group.id)
       .map(item => item.sessionProblemId)))
-    if (!sets.length) return []
     return currentStage.Assignments
       .filter(item => item.active && item.groupId === focusGroups[0].id && sets.every(set => set.has(item.sessionProblemId)))
       .sort((left, right) => left.orderIndex - right.orderIndex)
-  }, [currentStage, focusGroupId, focusGroups, focusScope])
-  const focusAffectedCount = useMemo(() => {
-    if (!currentStage) return 0
-    const targetGroups = focusScope === 'ALL' ? focusGroups : focusGroups.filter(group => group.id === (focusGroupId || focusGroups[0]?.id))
-    return targetGroups.reduce((sum, group) => sum + (group.Members || []).filter(member =>
-      member.status === 'confirmed' && member.Participant?.status === 'active' && !member.Participant?.accessRevokedAt).length, 0)
-  }, [currentStage, focusGroupId, focusGroups, focusScope])
-
-  useEffect(() => {
-    if (!focusOpen) return
-    if (!focusAssignments.some(item => item.sessionProblemId === focusProblemId)) {
-      setFocusProblemId(focusAssignments[0]?.sessionProblemId || '')
+  }, [currentStage, focusGroups])
+  const focusAllValue = useMemo(() => {
+    if (focusGroups.length < 2) return ''
+    const values = focusGroups.map(group => focusDraft[group.id] || '')
+    const first = values[0] || ''
+    if (values.every(value => value === first)) {
+      if (!first || sharedFocusAssignments.some(item => item.sessionProblemId === first)) return first
     }
-  }, [focusAssignments, focusOpen, focusProblemId])
+    return '__MIXED__'
+  }, [focusDraft, focusGroups, sharedFocusAssignments])
+  const focusDraftDirty = useMemo(() => {
+    if (!data || !currentStage) return false
+    return focusGroups.some(group => {
+      const currentOverlay = data.session.Overlays.find(
+        item => item.type === 'FOCUS_PROBLEM' && item.status === 'active' && item.targetType === 'GROUP' && item.targetId === group.id,
+      )
+      return (focusDraft[group.id] || '') !== (currentOverlay?.sessionProblemId || '')
+    })
+  }, [currentStage, data, focusDraft, focusGroups])
 
   useEffect(() => {
     setRanking(current => current?.stageId === displayedStage?.id && current?.groupId === displayedGroup?.id ? current : undefined)
@@ -642,22 +639,19 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   if (loading) return <PageFrame><Section><p className={styles.muted}>正在加载训练…</p></Section></PageFrame>
   if (!data) return <PageFrame><Section><div className={styles.errorPanel}><p>{loadError || '训练不存在'}</p><Button icon={<RefreshCw size={16} />} onClick={() => void refresh()}>重试</Button></div></Section></PageFrame>
 
-  const openFocus = (problemId?: string) => {
+  const openFocus = () => {
     if (!currentStage || !['RUNNING', 'PAUSED'].includes(currentStage.lifecycle)) {
       toast.error('只能对当前运行中或暂停中的阶段设置聚焦')
       return
     }
-    const preferredGroupId = displayedStage?.id === currentStage.id && displayedGroup?.id
-      ? displayedGroup.id
-      : currentStage.Groups[0]?.id || ''
-    setFocusScope('GROUP')
-    setFocusGroupId(preferredGroupId)
-    const available = currentStage.Assignments
-      .filter(item => item.active && item.groupId === preferredGroupId)
-      .sort((left, right) => left.orderIndex - right.orderIndex)
-    setFocusProblemId(problemId && available.some(item => item.sessionProblemId === problemId)
-      ? problemId
-      : available[0]?.sessionProblemId || '')
+    const initial: Record<string, string> = {}
+    for (const group of focusGroups) {
+      const overlay = data.session.Overlays.find(
+        item => item.type === 'FOCUS_PROBLEM' && item.status === 'active' && item.targetType === 'GROUP' && item.targetId === group.id,
+      )
+      initial[group.id] = overlay?.sessionProblemId || ''
+    }
+    setFocusDraft(initial)
     setFocusOpen(true)
   }
 
@@ -805,7 +799,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       </div>
     </Section>}
 
-    {data.manager && <Section title="阶段控制" actions={<div className={styles.actions}>{currentStage?.lifecycle === 'RUNNING' && <Button variant="outline" icon={<Focus size={16} />} onClick={() => openFocus(selected?.id)}>聚焦题目</Button>}<Button icon={<Plus size={16} />} disabled={Boolean(busy)} onClick={() => setStageEditor({ scope: workspaceScope })}>添加阶段</Button></div>}>
+    {data.manager && <Section title="阶段控制" actions={<div className={styles.actions}>{currentStage && ['RUNNING', 'PAUSED'].includes(currentStage.lifecycle) && <Button variant="outline" icon={<Focus size={16} />} onClick={openFocus}>聚焦题目</Button>}<Button icon={<Plus size={16} />} disabled={Boolean(busy)} onClick={() => setStageEditor({ scope: workspaceScope })}>添加阶段</Button></div>}>
       {controlStage ? renderStageControl(controlStage) : <p className={styles.muted}>暂无阶段</p>}
       {Boolean(otherStages.length) && <details className={styles.stageManagement}>
         <summary>其他阶段（{otherStages.length}）</summary>
@@ -830,7 +824,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
           )}
         </div>
         <div className={classroomStyles.focusBannerActions}>
-          <Button size="sm" variant="outline" onClick={() => openFocus(selected?.id)}>调整聚焦</Button>
+          <Button size="sm" variant="outline" onClick={openFocus}>调整聚焦</Button>
           <Button
             size="sm"
             variant="outline"
@@ -944,11 +938,6 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
             disabled={!canEditDraft}
             onClick={() => setSubmitOpen(true)}
           >提交代码</Button>
-          {data.manager && viewingCurrentStage && currentStage?.lifecycle === 'RUNNING' && <Button
-            variant="outline"
-            icon={<Focus size={16} />}
-            onClick={() => openFocus(problem.sessionProblemId)}
-          >聚焦本组</Button>}
           {visibleRecentSubmission?.sessionProblemId === problem.sessionProblemId && <p className={styles.stageEditorNotice}>
             最近提交：{trainingSubmissionStatus(visibleRecentSubmission.status, visibleRecentSubmission.result)} · <Button variant="text" onClick={() => setSubmissionDetailId(visibleRecentSubmission.id)}>查看 #{visibleRecentSubmission.id}</Button>
           </p>}
@@ -1120,58 +1109,84 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       isOpen={focusOpen}
       onClose={() => setFocusOpen(false)}
       onSubmit={() => {
-        if (!data || !currentStage || !focusProblemId) return
+        if (!data || !currentStage) return
+        const items = focusGroups.map(group => ({
+          groupId: group.id,
+          sessionProblemId: focusDraft[group.id] || null,
+        }))
+        const focusedCount = items.filter(item => item.sessionProblemId).length
         void run('focus', () => executeTrainingFocusCommand(sessionId, {
-          type: 'FOCUS_PROBLEM',
+          type: 'SYNC_GROUP_FOCUSES',
           expectedRevision: data.session.statusRevision,
           stageId: currentStage.id,
-          targetType: focusScope,
-          targetId: focusScope === 'GROUP' ? focusGroupId : null,
-          sessionProblemId: focusProblemId,
-        }), focusScope === 'ALL' ? '已聚焦所有人' : '已聚焦目标分组')
+          items,
+        }), focusedCount > 0 ? '聚焦设置已保存' : '已恢复自由做题')
         setFocusOpen(false)
       }}
       title="聚焦题目"
       description={currentStage ? `${currentStage.name} · ${stageStatusText[currentStage.lifecycle]}` : '当前没有可操作的阶段'}
-      submitText="开始聚焦"
-      submitDisabled={!focusProblemId || focusAffectedCount === 0}
+      submitText="保存"
+      submitDisabled={!focusDraftDirty || Boolean(busy)}
     >
-      {focusGroups.length > 1 && <label className={styles.field}>作用范围<Select value={focusScope === 'ALL' ? 'ALL' : focusGroupId} onChange={event => {
-        if (event.target.value === 'ALL') {
-          setFocusScope('ALL')
-          setFocusGroupId('')
-        } else {
-          setFocusScope('GROUP')
-          setFocusGroupId(event.target.value)
-        }
-      }}>
-        {focusGroups.map(group => <option key={group.id} value={group.id}>{group.name}</option>)}
-        <option value="ALL">所有人</option>
-      </Select></label>}
-      {focusGroups.length === 1 && <p className={classroomStyles.focusSummary}>作用范围：{focusGroups[0]?.name}</p>}
-      <label className={styles.field}>聚焦题目<Select value={focusProblemId} onChange={event => setFocusProblemId(event.target.value)} disabled={!focusAssignments.length}>
-        {focusAssignments.map(assignment => <option key={assignment.sessionProblemId} value={assignment.sessionProblemId}>{assignment.alias || assignment.SessionProblem.titleSnapshot}</option>)}
-      </Select></label>
-      {focusScope === 'ALL' && !focusAssignments.length && <p className={styles.stageEditorError}>本阶段各组没有共同题目，请选择一个分组进行聚焦。</p>}
-      <p className={classroomStyles.focusSummary}>将影响 {focusAffectedCount} 名学生，不影响计时与成绩。</p>
-      {currentStage && data.session.Overlays.some(overlay => overlay.type === 'FOCUS_PROBLEM' && overlay.status === 'active') && <div className={styles.stageCandidateList}>
-        {focusGroups.flatMap(group => {
-          const overlay = data.session.Overlays.find(item => item.type === 'FOCUS_PROBLEM' && item.status === 'active' && item.targetType === 'GROUP' && item.targetId === group.id)
-          if (!overlay) return []
-          const problem = currentStage.Assignments.find(item => item.groupId === group.id && item.sessionProblemId === overlay.sessionProblemId)
-          return [<div className={styles.stageCandidateRow} key={group.id}>
-            <span className={styles.stagePersonText}><strong>{group.name}</strong><small>正在聚焦：{problem?.alias || problem?.SessionProblem.titleSnapshot || '当前题目'}</small></span>
-            <Button size="sm" variant="outline" onClick={() => void run(`focus-end:${group.id}`, () => executeTrainingFocusCommand(sessionId, {
-              type: 'END_FOCUS',
-              expectedRevision: data.session.statusRevision,
-              stageId: currentStage.id,
-              targetType: 'GROUP',
-              targetId: group.id,
-              sessionProblemId: null,
-            }), `已结束${group.name}的聚焦`)}>结束聚焦</Button>
-          </div>]
+      <div className={classroomStyles.focusMatrix}>
+        {focusGroups.length > 1 && sharedFocusAssignments.length > 0 && (
+          <div className={`${classroomStyles.focusMatrixRow} ${classroomStyles.focusMatrixAll}`}>
+            <span className={classroomStyles.focusMatrixGroup}>
+              <strong>所有人</strong>
+              <small>统一应用到全部分组</small>
+            </span>
+            <Select
+              aria-label="所有人聚焦题目"
+              value={focusAllValue}
+              onChange={event => {
+                const nextValue = event.target.value
+                if (nextValue === '__MIXED__') return
+                setFocusDraft(Object.fromEntries(focusGroups.map(group => [group.id, nextValue])))
+              }}
+            >
+              {focusAllValue === '__MIXED__' && <option value="__MIXED__" disabled>按分组分别设置</option>}
+              <option value="">自由做题</option>
+              {sharedFocusAssignments.map(assignment => (
+                <option key={assignment.sessionProblemId} value={assignment.sessionProblemId}>
+                  {`${activityProblemLabel(assignment.orderIndex)} - ${assignment.alias || assignment.SessionProblem.titleSnapshot}`}
+                </option>
+              ))}
+            </Select>
+          </div>
+        )}
+        {focusGroups.map(group => {
+          const groupAssignments = (currentStage?.Assignments || [])
+            .filter(item => item.active && item.groupId === group.id)
+            .sort((left, right) => left.orderIndex - right.orderIndex)
+          const memberCount = (group.Members || []).filter(member =>
+            member.status === 'confirmed' && member.Participant?.status === 'active' && !member.Participant?.accessRevokedAt,
+          ).length
+          return (
+            <div className={classroomStyles.focusMatrixRow} key={group.id}>
+              <span className={classroomStyles.focusMatrixGroup}>
+                <strong>{group.name}</strong>
+                <small>{memberCount} 人</small>
+              </span>
+              <Select
+                aria-label={`${group.name}聚焦题目`}
+                value={focusDraft[group.id] || ''}
+                disabled={!groupAssignments.length}
+                onChange={event => {
+                  const nextValue = event.target.value
+                  setFocusDraft(current => ({ ...current, [group.id]: nextValue }))
+                }}
+              >
+                <option value="">{groupAssignments.length ? '自由做题' : '暂无题目'}</option>
+                {groupAssignments.map(assignment => (
+                  <option key={assignment.sessionProblemId} value={assignment.sessionProblemId}>
+                    {`${activityProblemLabel(assignment.orderIndex)} - ${assignment.alias || assignment.SessionProblem.titleSnapshot}`}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          )
         })}
-      </div>}
+      </div>
     </FormDialog>
 
     {selected && <SubmissionCodeDialog

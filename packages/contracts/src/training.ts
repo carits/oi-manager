@@ -365,12 +365,16 @@ export const TrainingStageCommandInputSchema = z.object({
 })
 
 export const TrainingFocusCommandInputSchema = z.object({
-  type: z.enum(['FOCUS_PROBLEM', 'END_FOCUS']),
+  type: z.enum(['FOCUS_PROBLEM', 'END_FOCUS', 'SYNC_GROUP_FOCUSES']),
   expectedRevision: z.number().int().nonnegative(),
   stageId: z.string().min(1),
-  targetType: z.enum(['ALL', 'GROUP']),
+  targetType: z.enum(['ALL', 'GROUP']).optional(),
   targetId: z.string().nullable().optional(),
   sessionProblemId: z.string().nullable().optional(),
+  items: z.array(z.object({
+    groupId: z.string().min(1),
+    sessionProblemId: z.string().nullable(),
+  })).optional(),
 })
 
 export const TrainingInvitationActionSchema = z.object({

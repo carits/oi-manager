@@ -84,6 +84,49 @@
   flex-wrap: wrap;
 }
 
+.focusMatrix {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.focusMatrixRow {
+  display: grid;
+  grid-template-columns: minmax(120px, 160px) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.focusMatrixAll {
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+
+.focusMatrixGroup {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.focusMatrixGroup strong {
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.focusMatrixGroup small {
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+
+@media (max-width: 560px) {
+  .focusMatrixRow {
+    grid-template-columns: 1fr;
+    gap: var(--space-1);
+  }
+}
+
 .scopeTabs {
   display: flex;
   gap: 4px;

@@ -1484,11 +1484,51 @@ export async function executeTrainingFocusCommand(userId: number, sessionId: num
   const session = await assertManage(userId, sessionId)
   const stage = session.currentRoundId ? session.Rounds.find(item => item.id === session.currentRoundId) : null
   const stageId = Number(body.stageId)
-  const targetGroupId = body.targetId == null ? null : Number(body.targetId)
   if (!stage || stage.id !== stageId || !['RUNNING', 'PAUSED'].includes(stage.lifecycle)) {
     throw new TrainingEngineError(409, 'TRAINING_STAGE_NOT_ACTIVE', '只能操作当前运行中或暂停中的阶段')
   }
   const activeGroups = stage.Groups.filter(item => item.status === 'active')
+  if (body.type === 'SYNC_GROUP_FOCUSES') {
+    const rawItems: Array<{ groupId: string; sessionProblemId: string | null }> = Array.isArray(body.items) ? body.items : []
+    const activeGroupIds = new Set(activeGroups.map(group => group.id))
+    const normalized = rawItems.map(item => {
+      const groupId = Number(item.groupId)
+      if (!activeGroupIds.has(groupId)) throw new TrainingEngineError(404, 'TRAINING_GROUP_NOT_FOUND', '目标分组不存在')
+      const problemId = item.sessionProblemId ? Number(item.sessionProblemId) : null
+      if (problemId !== null) {
+        const allowed = resolveFocusProblemIdsFromSnapshot(activeGroups.map(group => group.id), stage.Assignments, 'GROUP', groupId)
+        if (!allowed.includes(problemId)) throw new TrainingEngineError(422, 'TRAINING_FOCUS_PROBLEM_NOT_SHARED', '聚焦题目不属于目标分组')
+      }
+      return { groupId, sessionProblemId: problemId }
+    })
+    await prisma.$transaction(async tx => {
+      await lockTrainingSession(tx, sessionId, body.expectedRevision)
+      for (const item of normalized) {
+        if (item.sessionProblemId !== null) {
+          await startGroupFocus(tx, {
+            sessionId,
+            stageId: stage.id,
+            groupId: item.groupId,
+            sessionProblemId: item.sessionProblemId,
+            actorUserId: String(userId),
+          })
+          await appendEvent(tx, sessionId, 'FOCUS_PROBLEM', 'GROUP', String(item.groupId), {
+            stageId: stage.id,
+            sessionProblemId: item.sessionProblemId,
+          })
+        } else {
+          await endGroupFocus(tx, sessionId, stage.id, item.groupId)
+          await appendEvent(tx, sessionId, 'END_FOCUS', 'GROUP', String(item.groupId), {
+            stageId: stage.id,
+            sessionProblemId: null,
+          })
+        }
+      }
+      await tx.trainingSession.update({ where: { id: sessionId }, data: { statusRevision: { increment: 1 } } })
+    })
+    return getTrainingWorkspace(userId, sessionId)
+  }
+  const targetGroupId = body.targetId == null ? null : Number(body.targetId)
   const targetGroups = body.targetType === 'ALL'
     ? activeGroups
     : activeGroups.filter(item => item.id === targetGroupId)
