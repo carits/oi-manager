@@ -427,7 +427,15 @@
   min-height: 48px;
   display: grid;
   justify-items: center;
+  align-content: center;
   gap: 2px;
+}
+
+.rankResultCell .rankCellButton,
+.rankResultCell .rankCellButton:hover,
+.rankResultCell .rankCellButton:focus-visible {
+  color: inherit;
+  background: transparent;
 }
 
 .rankSummaryCell,
@@ -443,7 +451,11 @@
 
 .rankResultCell[data-tone='first'] {
   background: var(--success);
-  color: var(--text-inverse);
+  color: #ffffff;
+}
+
+.rankResultCell[data-tone='first'] .rankCellButton small {
+  color: rgba(255, 255, 255, 0.88);
 }
 
 .rankResultCell[data-tone='partial'] {
