@@ -94,7 +94,7 @@ export function TrainingProblemList({ sessionId, stageId, groupId, stageLifecycl
       statusHeading={manager ? (isAcm ? '当前通过' : '当前满分') : '我的状态'}
       resultHeading={manager ? (isAcm ? '本阶段提交' : '平均分 / 本阶段提交') : '成绩'}
       showStatus={!isPendingStage}
-      showResult={!isPendingStage && (manager || !isAcm)}
+      showResult={!isPendingStage && (manager || (!isAcm && !progress?.hidden))}
       emptyText="当前分组尚未添加题目。"
       onSelect={problemId => onSelect(String(problemId))}
     />

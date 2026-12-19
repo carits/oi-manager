@@ -920,17 +920,29 @@ export async function getTrainingWorkspace(userId: number, sessionId: number) {
     take: 100,
     include: { CurrentJudgeRun: { select: { status: true, result: true, score: true } } },
   }) : []
+  const hiddenOiRoundIds = new Set(
+    manager || !participant
+      ? []
+      : session.Rounds
+        .filter(stage => stage.lifecycle !== 'ENDED' && stage.Groups.some(group =>
+          group.status === 'active'
+          && group.format === 'OI'
+          && group.Members.some(member => member.participantId === participant.id && member.status === 'confirmed'),
+        ))
+        .map(stage => stage.id),
+  )
   const seenRecentProblemIds = new Set<number>()
   const recentSubmissions = recentSubmissionRows.flatMap(submission => {
     const problemId = submission.trainingSessionProblemId
     if (!problemId || seenRecentProblemIds.has(problemId)) return []
     seenRecentProblemIds.add(problemId)
+    const hideOi = Boolean(!manager && submission.trainingRoundId && hiddenOiRoundIds.has(submission.trainingRoundId))
     return [{
       id: submission.id,
       sessionProblemId: problemId,
-      status: submission.CurrentJudgeRun?.status || 'QUEUED',
-      result: submission.CurrentJudgeRun?.result || null,
-      score: submission.CurrentJudgeRun?.score ?? null,
+      status: hideOi ? 'HIDDEN' : (submission.CurrentJudgeRun?.status || 'QUEUED'),
+      result: hideOi ? null : (submission.CurrentJudgeRun?.result || null),
+      score: hideOi ? null : (submission.CurrentJudgeRun?.score ?? null),
       createdAt: submission.createdAt,
     }]
   })
@@ -1868,6 +1880,10 @@ export function calculateTrainingProblemCell(input: {
   }
 }
 
+function shouldHideTrainingOiResults(manager: boolean, format: string, lifecycle: string): boolean {
+  return !manager && format === 'OI' && lifecycle !== 'ENDED'
+}
+
 async function rankingRows(
   userId: number,
   sessionId: number,
@@ -1886,13 +1902,72 @@ async function rankingRows(
   const group = requestedGroupId ? stage.Groups.find(item => item.id === requestedGroupId) : manager ? stage.Groups[0] : stage.Groups.find(item => item.id === viewerMembership?.groupId)
   if (!group) throw new TrainingEngineError(404, 'TRAINING_GROUP_NOT_FOUND', '阶段分组不存在')
   if (!manager && group.id !== viewerMembership?.groupId) throw new TrainingEngineError(403, 'TRAINING_RANKING_GROUP_FORBIDDEN', '只能查看自己参加分组的排名')
-  const excludedManagerIds = await excludedTrainingManagerIds({ ...session, includeAdminInRanking: resolveTrainingVisibility(session, stage).includeAdminInRanking })
-  const members = group.Members.filter(member => member.status === 'confirmed' && member.Participant && (manager || !excludedManagerIds.has(member.Participant.userId)))
   const assignments = stage.Assignments
     .filter(item => item.groupId === group.id && item.active)
     .sort((left, right) => left.orderIndex - right.orderIndex)
   const problemIds = assignments.map(item => item.sessionProblemId)
   const allowedStageIds = session.Rounds.filter(item => item.orderIndex <= stage.orderIndex).map(item => item.id)
+  if (shouldHideTrainingOiResults(manager, group.format, stage.lifecycle)) {
+    const viewerSubmissions = problemIds.length ? await prisma.submission.findMany({
+      where: {
+        trainingSessionId: sessionId,
+        trainingRoundId: { in: allowedStageIds },
+        userId,
+        trainingSessionProblemId: { in: problemIds },
+      },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: { id: true, trainingRoundId: true, trainingSessionProblemId: true },
+    }) : []
+    const viewerCells = problemIds.map(problemId => {
+      const relevant = viewerSubmissions.filter(item => item.trainingSessionProblemId === problemId)
+      const stageSubmissions = relevant.filter(item => item.trainingRoundId === stage.id)
+      const latest = relevant[relevant.length - 1]
+      return {
+        sessionProblemId: problemId,
+        state: relevant.length > 0 ? 'JUDGING' as const : 'NO_SUBMISSION' as const,
+        score: null,
+        countedResult: null,
+        countedSubmissionId: null,
+        latestResult: null,
+        latestStatus: relevant.length > 0 ? 'SUBMITTED' : null,
+        latestSubmissionId: latest?.id ?? null,
+        totalSubmissionCount: relevant.length,
+        stageSubmissionCount: stageSubmissions.length,
+        carriedFromPreviousStage: relevant.length > 0 && stageSubmissions.length === 0,
+      }
+    })
+    return {
+      stageId: stage.id,
+      stageName: stage.name,
+      format: group.format,
+      hidden: true,
+      hiddenMessage: 'OI 赛制阶段进行中不公开排名与成绩，阶段结束后可查看。',
+      scope: 'group' as const,
+      groupId: group.id,
+      groupName: group.name,
+      problems: assignments.map(assignment => ({
+        sessionProblemId: assignment.sessionProblemId,
+        orderIndex: assignment.orderIndex,
+        alias: assignment.alias || null,
+        title: assignment.SessionProblem.titleSnapshot,
+        stageSubmittedCount: 0,
+        stageNotSubmittedCount: 0,
+        currentFullCount: 0,
+        averageScore: null,
+      })),
+      viewerCells,
+      entries: [],
+      page: 1,
+      pageSize: Math.min(100, Math.max(1, Number(options.pageSize) || 50)),
+      total: 0,
+      pageCount: 0,
+      matchedCount: 0,
+      currentUserRank: null,
+      canViewOtherSubmissions: false,
+    }
+  }
+  const excludedManagerIds = await excludedTrainingManagerIds({ ...session, includeAdminInRanking: resolveTrainingVisibility(session, stage).includeAdminInRanking })
+  const members = group.Members.filter(member => member.status === 'confirmed' && member.Participant && (manager || !excludedManagerIds.has(member.Participant.userId)))
   const submissions = await prisma.submission.findMany({
     where: { trainingSessionId: sessionId, trainingRoundId: { in: allowedStageIds }, userId: { in: members.map(member => member.Participant!.userId) }, trainingSessionProblemId: { in: problemIds } },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -1951,6 +2026,8 @@ async function rankingRows(
     stageId: stage.id,
     stageName: stage.name,
     format: group.format,
+    hidden: false,
+    hiddenMessage: null,
     scope: 'group' as const,
     groupId: group.id,
     groupName: group.name,
@@ -2052,8 +2129,9 @@ export async function getTrainingSubmissions(userId: number, sessionId: number, 
       : { in: [...assignmentMap.keys()] },
     userId: { in: visibleUserIds },
   }
+  const hideOiResults = shouldHideTrainingOiResults(scope.manager, scope.group.format, scope.stage.lifecycle)
   if (query.language) where.language = query.language
-  if (query.result) Object.assign(where, currentJudgeResultWhere(query.result))
+  if (query.result && !hideOiResults) Object.assign(where, currentJudgeResultWhere(query.result))
   const total = visibleUserIds.length ? await prisma.submission.count({ where }) : 0
   const pageCount = Math.ceil(total / pageSize)
   const page = Math.min(requestedPage, Math.max(1, pageCount))
@@ -2091,10 +2169,10 @@ export async function getTrainingSubmissions(userId: number, sessionId: number, 
   }
   const capabilities = {
     canViewOtherUsers: scope.manager,
-    canFilterResult: true,
-    canViewResult: true,
-    canViewScore: true,
-    canViewPerformance: true,
+    canFilterResult: !hideOiResults,
+    canViewResult: !hideOiResults,
+    canViewScore: !hideOiResults,
+    canViewPerformance: !hideOiResults,
   }
   return {
     scope: {
@@ -2122,14 +2200,14 @@ export async function getTrainingSubmissions(userId: number, sessionId: number, 
           title: problem.SessionProblem.titleSnapshot,
         },
         user,
-        status: item.CurrentJudgeRun?.status || 'QUEUED',
-        result: item.CurrentJudgeRun?.result || null,
-        score: item.CurrentJudgeRun?.score ?? null,
-        timeUsed: item.CurrentJudgeRun?.timeUsed ?? null,
-        memoryUsed: item.CurrentJudgeRun?.memoryUsed ?? null,
+        status: hideOiResults ? 'HIDDEN' : (item.CurrentJudgeRun?.status || 'QUEUED'),
+        result: hideOiResults ? null : (item.CurrentJudgeRun?.result || null),
+        score: hideOiResults ? null : (item.CurrentJudgeRun?.score ?? null),
+        timeUsed: hideOiResults ? null : (item.CurrentJudgeRun?.timeUsed ?? null),
+        memoryUsed: hideOiResults ? null : (item.CurrentJudgeRun?.memoryUsed ?? null),
         language: item.language,
         createdAt: item.createdAt,
-        counted: counted.has(item.id),
+        counted: hideOiResults ? false : counted.has(item.id),
         canViewDetail: scope.manager || item.userId === userId,
       }]
     }),

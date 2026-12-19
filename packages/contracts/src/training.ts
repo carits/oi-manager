@@ -443,6 +443,8 @@ export const TrainingPeerProgressSchema = z.object({
   stageId: z.string(),
   stageName: z.string(),
   format: TrainingStageFormatSchema,
+  hidden: z.boolean().optional(),
+  hiddenMessage: z.string().nullable().optional(),
   scope: z.literal('group'),
   groupId: z.string(),
   groupName: z.string(),

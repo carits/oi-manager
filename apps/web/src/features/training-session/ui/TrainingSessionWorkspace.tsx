@@ -99,6 +99,7 @@ function RuntimeClock({ elapsed, runningSince, limit }: { elapsed: number; runni
 }
 
 function trainingSubmissionStatus(status?: string | null, result?: string | null) {
+  if (status === 'HIDDEN') return '已提交（赛后公布）'
   if (status === 'QUEUED' || status === 'PENDING') return '排队中'
   if (status === 'JUDGING' || status === 'RUNNING') return '评测中'
   if (status !== 'FINALIZED') return '等待评测'

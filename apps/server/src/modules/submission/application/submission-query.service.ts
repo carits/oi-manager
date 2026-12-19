@@ -412,6 +412,7 @@ export async function getSubmissionDetail(
     }
   }
 
+  let trainingSessionHideOi = false
   if (submission.trainingSessionProblemId && access.trainingSession) {
     const sessionProblem = await prisma.trainingSessionProblem.findFirst({
       where: {
@@ -434,17 +435,26 @@ export async function getSubmissionDetail(
             ? { roundId: submission.trainingRoundId }
             : undefined,
           orderBy: { orderIndex: 'asc' },
-          take: 1,
           select: {
             alias: true,
             orderIndex: true,
-            Group: { select: { format: true } },
+            Group: {
+              select: {
+                id: true,
+                format: true,
+                Members: {
+                  where: { status: 'confirmed', Participant: { userId: submission.userId } },
+                  select: { id: true },
+                  take: 1,
+                },
+              },
+            },
           },
         },
       },
     })
     if (!sessionProblem) throw notFound()
-    const assignment = sessionProblem.Assignments[0]
+    const assignment = sessionProblem.Assignments.find(item => item.Group.Members.length > 0) || sessionProblem.Assignments[0]
     trainingProblemId = sessionProblem.id
     problemAlias = assignment?.alias || sessionProblem.alias || null
     problemOrderIndex = assignment?.orderIndex ?? null
@@ -453,6 +463,15 @@ export async function getSubmissionDetail(
     sourcePlatform = sessionProblem.Problem.platform
     sourceProblemId = sessionProblem.Problem.problemId
     contestFormat = assignment?.Group.format || null
+    const submissionRound = submission.trainingRoundId
+      ? access.trainingSession.Rounds.find(round => round.id === submission.trainingRoundId)
+      : null
+    trainingSessionHideOi = Boolean(
+      !access.hasTrainingManagerAccess
+      && assignment?.Group.format === 'OI'
+      && submissionRound
+      && submissionRound.lifecycle !== 'ENDED',
+    )
   }
 
   const judgePresentation = resolveJudgePresentationConfig(problemJudgeConfig)
@@ -460,10 +479,13 @@ export async function getSubmissionDetail(
   try { judgeConfig = yaml.load(problemJudgeConfig || '{}') || {} } catch {}
   const resolvedIo = resolveSubmissionIoSnapshot(submission, judgeConfig)
   const hideOiDetail = Boolean(
-    access.training
-    && access.training.format === 'oi'
-    && getContestRuntimeStatus(access.training) !== 'finished'
-    && !access.hasContestManagerAccess,
+    (
+      access.training
+      && access.training.format === 'oi'
+      && getContestRuntimeStatus(access.training) !== 'finished'
+      && !access.hasContestManagerAccess
+    )
+    || trainingSessionHideOi,
   )
   const hideProblemIdentity = access.training
     ? shouldHideContestProblemSource(access.training, access.hasContestManagerAccess)

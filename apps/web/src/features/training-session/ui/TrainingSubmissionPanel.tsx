@@ -104,23 +104,30 @@ export function TrainingSubmissionPanel({
     return () => { current = false }
   }, [groupId, historyScope, debouncedKeyword, language, page, problemId, result, revision, sessionId, stageId, userId])
 
-  const rows = useMemo<ActivitySubmissionRow[]>(() => (data?.submissions || []).map(item => ({
-    id: item.id,
-    problemLabel: activityProblemLabel(item.problem.orderIndex),
-    problemTitle: item.problem.alias || item.problem.title,
-    stageLabel: !data?.capabilities.canViewOtherUsers || item.inViewedStage ? null : item.stageName,
-    user: item.user,
-    resultLabel: item.status === 'FINALIZED' ? judgeResultLabel(item.result || 'unknown') : item.status === 'RUNNING' ? '评测中' : '排队中',
-    result: item.status === 'FINALIZED' ? item.result : item.status === 'RUNNING' ? 'judging' : 'queuing',
-    resultTone: tone(item.result, item.status),
-    score: item.score,
-    timeUsed: item.timeUsed,
-    memoryUsed: item.memoryUsed,
-    languageLabel: getLanguageLabel(item.language),
-    createdAt: item.createdAt,
-    counted: item.counted,
-    canViewDetail: item.canViewDetail,
-  })), [data])
+  const rows = useMemo<ActivitySubmissionRow[]>(() => (data?.submissions || []).map(item => {
+    const hiddenResult = !data?.capabilities.canViewResult || item.status === 'HIDDEN'
+    return {
+      id: item.id,
+      problemLabel: activityProblemLabel(item.problem.orderIndex),
+      problemTitle: item.problem.alias || item.problem.title,
+      stageLabel: !data?.capabilities.canViewOtherUsers || item.inViewedStage ? null : item.stageName,
+      user: item.user,
+      resultLabel: hiddenResult
+        ? '已提交（赛后公布）'
+        : item.status === 'FINALIZED' ? judgeResultLabel(item.result || 'unknown') : item.status === 'RUNNING' ? '评测中' : '排队中',
+      result: hiddenResult
+        ? 'pending'
+        : item.status === 'FINALIZED' ? item.result : item.status === 'RUNNING' ? 'judging' : 'queuing',
+      resultTone: hiddenResult ? 'pending' : tone(item.result, item.status),
+      score: hiddenResult ? null : item.score,
+      timeUsed: hiddenResult ? null : item.timeUsed,
+      memoryUsed: hiddenResult ? null : item.memoryUsed,
+      languageLabel: getLanguageLabel(item.language),
+      createdAt: item.createdAt,
+      counted: hiddenResult ? false : item.counted,
+      canViewDetail: item.canViewDetail,
+    }
+  }), [data])
 
   const reset = () => {
     updateQuery({ trainingProblem: null, trainingUser: null, trainingKeyword: null, trainingResult: null, trainingLanguage: null, trainingHistory: null, trainingPage: null })

@@ -132,6 +132,19 @@ export function TrainingProgressMatrix({
   const selectedStudent = entryById.get(String(selectedStudentId))
   const selectedProblem = problemById.get(String(selectedProblemId))
 
+  if (ranking.hidden) {
+    return (
+      <ActivityRankPanel
+        participantCount={0}
+        problemCount={ranking.problems.length}
+        title="训练排名"
+        showSummary={false}
+      >
+        <p className={styles.muted}>{ranking.hiddenMessage || 'OI 赛制阶段进行中不公开排名与成绩，阶段结束后可查看。'}</p>
+      </ActivityRankPanel>
+    )
+  }
+
   return <>
     <ActivityRankPanel
       participantCount={ranking.total}
