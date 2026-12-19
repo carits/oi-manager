@@ -22,21 +22,10 @@
 }
 
 .headerTitle {
-  display: inline-flex;
-  align-items: baseline;
-  gap: var(--space-2);
-}
-
-.headerTitle h3 {
   margin: 0;
   font-size: var(--text-base);
   font-weight: 600;
   color: var(--text-primary);
-}
-
-.count {
-  font-size: var(--text-xs);
-  color: var(--text-secondary);
 }
 
 .fileList { margin: 0; padding: 0; list-style: none; gap: 0; }

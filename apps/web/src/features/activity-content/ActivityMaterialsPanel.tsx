@@ -141,10 +141,7 @@ function MaterialsPanel({ kind, id, refreshKey }: Props) {
   const items = [...data.items].sort((a, b) => Date.parse(b.uploadedAt) - Date.parse(a.uploadedAt) || b.id - a.id)
   return <section className={styles.panel} aria-label={label}>
     <div className={styles.header}>
-      <div className={styles.headerTitle}>
-        <h3>{label}</h3>
-        {items.length > 0 && <span className={styles.count}>{items.length}</span>}
-      </div>
+      <h3 className={styles.headerTitle}>{label}</h3>
       {data.canManage && (
         <Button size="sm" variant="outline" icon={<Upload size={15} />} onClick={() => { closeEditor(); setEditor({ kind: 'upload' }) }}>
           上传资料
