@@ -733,16 +733,17 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       <StatusBadge variant={stageStatusVariant(stage.lifecycle)}>{stageStatusText[stage.lifecycle]}</StatusBadge>
     </div>
     <div className={styles.stageActions}>
-      {stage.lifecycle === 'ENDED' && (
+      {stage.lifecycle === 'ENDED' ? (
         <Button
-          size="sm"
           variant="outline"
+          className={styles.stageViewButton}
           onClick={() => navigateToRoute(standaloneStageHref(stage.id))}
         >
           查看
         </Button>
+      ) : (
+        <Button size="sm" variant="outline" icon={<Edit3 size={15} />} disabled={Boolean(busy)} onClick={() => setStageEditor({ scope: workspaceScope, stageId: stage.id })}>设置</Button>
       )}
-      <Button size="sm" variant="outline" icon={stage.lifecycle === 'ENDED' ? undefined : <Edit3 size={15} />} disabled={Boolean(busy)} onClick={() => setStageEditor({ scope: workspaceScope, stageId: stage.id })}>{stage.lifecycle === 'ENDED' ? '配置' : '设置'}</Button>
       {stage.lifecycle === 'PENDING' && <Button size="sm" icon={<Play size={15} />} disabled={Boolean(data.session.currentRoundId) || Boolean(busy)} onClick={() => void stageCommand(stage.id, 'START')}>开始</Button>}
       {stage.lifecycle === 'RUNNING' && <Button size="sm" variant="outline" icon={<Pause size={15} />} disabled={Boolean(busy)} onClick={() => void stageCommand(stage.id, 'PAUSE')}>暂停</Button>}
       {stage.lifecycle === 'PAUSED' && <Button size="sm" icon={<Play size={15} />} disabled={Boolean(busy)} onClick={() => void stageCommand(stage.id, 'RESUME')}>继续</Button>}

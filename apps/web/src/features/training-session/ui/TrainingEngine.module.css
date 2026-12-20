@@ -1323,6 +1323,11 @@
   flex-wrap: wrap;
 }
 
+.stageViewButton {
+  min-width: 112px;
+  padding-inline: 24px;
+}
+
 .extendPresets {
   display: flex;
   flex-wrap: wrap;
