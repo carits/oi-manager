@@ -727,7 +727,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
           打开
         </Button>
       )}
-      <Button size="sm" variant="outline" icon={stage.lifecycle === 'ENDED' ? undefined : <Edit3 size={15} />} disabled={Boolean(busy)} onClick={() => setStageEditor({ scope: workspaceScope, stageId: stage.id })}>{stage.lifecycle === 'ENDED' ? '阶段配置' : '设置'}</Button>
+      <Button size="sm" variant="outline" icon={stage.lifecycle === 'ENDED' ? undefined : <Edit3 size={15} />} disabled={Boolean(busy)} onClick={() => setStageEditor({ scope: workspaceScope, stageId: stage.id })}>{stage.lifecycle === 'ENDED' ? '配置' : '设置'}</Button>
       {stage.lifecycle === 'PENDING' && <Button size="sm" icon={<Play size={15} />} disabled={Boolean(data.session.currentRoundId) || Boolean(busy)} onClick={() => void stageCommand(stage.id, 'START')}>开始</Button>}
       {stage.lifecycle === 'RUNNING' && <Button size="sm" variant="outline" icon={<Pause size={15} />} disabled={Boolean(busy)} onClick={() => void stageCommand(stage.id, 'PAUSE')}>暂停</Button>}
       {stage.lifecycle === 'PAUSED' && <Button size="sm" icon={<Play size={15} />} disabled={Boolean(busy)} onClick={() => void stageCommand(stage.id, 'RESUME')}>继续</Button>}
@@ -757,9 +757,9 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         <div className={styles.actions}>
           <StatusBadge variant={stageStatusVariant(displayedStage.lifecycle)}>{stageStatusText[displayedStage.lifecycle]}</StatusBadge>
           <Button size="sm" variant="outline" onClick={() => setStageEditor({ scope: workspaceScope, stageId: displayedStage.id })}>
-            {displayedStage.lifecycle === 'ENDED' ? '阶段配置' : '设置'}
+            {displayedStage.lifecycle === 'ENDED' ? '配置' : '设置'}
           </Button>
-          <Button size="sm" variant="secondary" onClick={() => router.push(pathname)}>返回主训练</Button>
+          <Button size="sm" variant="secondary" onClick={() => router.push(pathname)}>返回</Button>
         </div>
       ) : (
         <StatusBadge variant={data.session.state === 'RUNNING' ? 'success' : data.session.state === 'PAUSED' ? 'warning' : 'neutral'}>{data.session.state === 'IDLE' ? idleStateLabel : data.session.state === 'RUNNING' ? '进行中' : '已暂停'}</StatusBadge>
