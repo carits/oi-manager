@@ -7,7 +7,7 @@ import { WorkspaceRequestOrder } from '../model/workspace-request-order'
 import type { TrainingWorkspace } from '@oi-manager/contracts'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { Bell, Clock3, Edit3, Focus, Pause, Play, Plus, RefreshCw, Square } from 'lucide-react'
+import { Bell, Clock3, Edit3, ExternalLink, Focus, Pause, Play, Plus, RefreshCw, Square } from 'lucide-react'
 import { PageFrame } from '@/components/ui/PageFrame'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Section } from '@/components/ui/Section'
@@ -150,9 +150,12 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const workspaceRequest = useRef(new WorkspaceRequestOrder(workspaceScope))
   workspaceRequest.current.changeScope(workspaceScope)
   const [busy, setBusy] = useState('')
-  const [viewStageId, setViewStageId] = useState(() => searchParams.get('stage') || '')
+  const standaloneStageRequested = searchParams.get('stageView') === '1' && Boolean(searchParams.get('stage'))
+  const standaloneStageRequestedRef = useRef(standaloneStageRequested)
+  standaloneStageRequestedRef.current = standaloneStageRequested
+  const [viewStageId, setViewStageId] = useState(() => (standaloneStageRequested ? searchParams.get('stage') || '' : ''))
   const [viewGroupId, setViewGroupId] = useState(() => searchParams.get('group') || '')
-  const viewStageIdRef = useRef(searchParams.get('stage') || '')
+  const viewStageIdRef = useRef(standaloneStageRequested ? searchParams.get('stage') || '' : '')
   const viewGroupIdRef = useRef(searchParams.get('group') || '')
   const activeFocusRef = useRef(false)
   const focusIdentityRef = useRef('')
@@ -218,7 +221,11 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     }
     if (!dataRef.current?.manager) {
       next.delete('stage')
+      next.delete('stageView')
       next.delete('group')
+    } else if (!standaloneStageRequestedRef.current) {
+      next.delete('stage')
+      next.delete('stageView')
     }
     const href = `${pathname}${next.size ? `?${next}` : ''}`
     pendingNavigationQuery.current = next.toString()
@@ -245,8 +252,10 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       const visibleStages = workspace.session.Rounds.filter(stage => workspace.manager || stage.lifecycle !== 'PENDING')
       const fallbackStageId = workspace.session.currentRoundId && visibleStages.some(stage => stage.id === workspace.session.currentRoundId)
         ? workspace.session.currentRoundId
-        : visibleStages.at(-1)?.id || ''
-      const nextViewStageId = workspace.manager && visibleStages.some(stage => stage.id === viewStageIdRef.current)
+        : (workspace.manager ? visibleStages.find(stage => stage.lifecycle === 'PENDING')?.id : undefined)
+          || visibleStages.at(-1)?.id
+          || ''
+      const nextViewStageId = workspace.manager && standaloneStageRequestedRef.current && visibleStages.some(stage => stage.id === viewStageIdRef.current)
         ? viewStageIdRef.current
         : fallbackStageId
       const nextViewStage = visibleStages.find(stage => stage.id === nextViewStageId)
@@ -381,7 +390,9 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         : firstNavigation && activeFocusRef.current ? 'problems' : 'problemList'
     setClassroomTab(normalizedTab)
     const urlStageId = searchParams.get('stage')
-    const urlStage = data?.manager ? visibleStages.find(stage => stage.id === urlStageId) : undefined
+    const urlStage = data?.manager && standaloneStageRequested
+      ? visibleStages.find(stage => stage.id === urlStageId)
+      : undefined
     if (urlStage) {
       const urlGroupId = searchParams.get('group')
       const nextGroupId = urlStage.Groups.some(group => group.id === urlGroupId)
@@ -399,6 +410,25 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         setViewGroupId(nextGroupId)
       }
       setSelectedId(current => current === nextProblemId ? current : nextProblemId)
+    } else if (data?.manager) {
+      const activeStage = visibleStages.find(stage => stage.id === viewStageIdRef.current)
+      if (activeStage) {
+        const urlGroupId = searchParams.get('group')
+        const nextGroupId = activeStage.Groups.some(group => group.id === urlGroupId)
+          ? urlGroupId!
+          : activeStage.Groups.some(group => group.id === viewGroupIdRef.current)
+            ? viewGroupIdRef.current
+            : activeStage.Groups[0]?.id || ''
+        if (nextGroupId !== viewGroupIdRef.current) {
+          viewGroupIdRef.current = nextGroupId
+          setViewGroupId(nextGroupId)
+        }
+        const urlProblemId = searchParams.get('problem')
+        const activeProblems = stageProblems(activeStage, nextGroupId)
+        if (urlProblemId && activeProblems.some(problem => problem.id === urlProblemId)) {
+          setSelectedId(current => current === urlProblemId ? current : urlProblemId)
+        }
+      }
     } else if (!data?.manager) {
       const urlProblemId = searchParams.get('problem')
       const currentStageForStudent = visibleStages.find(stage => stage.id === viewStageIdRef.current)
@@ -407,7 +437,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         setSelectedId(current => current === urlProblemId ? current : urlProblemId)
       }
     }
-  }, [data?.manager, searchParams, visibleStages])
+  }, [data?.manager, searchParams, standaloneStageRequested, visibleStages])
 
   useEffect(() => {
     if (pendingNavigationQuery.current !== null) return
@@ -418,10 +448,17 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     if (!data || !viewStageId || !viewGroupId) return
     const next = new URLSearchParams(searchParams.toString())
     if (data.manager) {
-      next.set('stage', viewStageId)
+      if (standaloneStageRequested) {
+        next.set('stage', viewStageId)
+        next.set('stageView', '1')
+      } else {
+        next.delete('stage')
+        next.delete('stageView')
+      }
       next.set('group', viewGroupId)
     } else {
       next.delete('stage')
+      next.delete('stageView')
       next.delete('group')
     }
     if (selectedProblemId) next.set('problem', selectedProblemId)
@@ -434,7 +471,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       if (typeof window !== 'undefined') window.history.replaceState(null, '', href)
       else router.replace(href, { scroll: false })
     }
-  }, [classroomTab, data, pathname, router, searchParams, selectedProblemId, viewGroupId, viewStageId])
+  }, [classroomTab, data, pathname, router, searchParams, selectedProblemId, standaloneStageRequested, viewGroupId, viewStageId])
 
   const currentStage = data?.session.currentRound
   const nextStage = currentStage
@@ -671,24 +708,8 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const advanceTargetStage = data.session.Rounds.find(stage => stage.id === advanceStageId) || currentStage
   const advanceCurrentRemaining = stageRemainingSeconds(advanceTargetStage)
 
-  const switchViewedStage = (stage: TrainingStage) => {
-    const participantGroupId = stage.id === data.session.currentRoundId ? data.participant?.currentGroupId : undefined
-    const nextGroupId = participantGroupId && stage.Groups.some(group => group.id === participantGroupId)
-      ? participantGroupId
-      : stage.Groups[0]?.id || ''
-    const nextProblemId = stageProblems(stage, nextGroupId)[0]?.id || ''
-    viewStageIdRef.current = stage.id
-    viewGroupIdRef.current = nextGroupId
-    setViewStageId(stage.id)
-    setViewGroupId(nextGroupId)
-    setSelectedId(nextProblemId)
-    navigateActivity({ stage: stage.id, group: nextGroupId, problem: nextProblemId })
-  }
-
-  const returnToCurrentStage = () => {
-    if (!currentStage) return
-    switchViewedStage(currentStage)
-  }
+  const isStandaloneStageView = Boolean(data.manager && standaloneStageRequested && displayedStage)
+  const standaloneStageHref = (stageId: string) => `${pathname}?stage=${encodeURIComponent(stageId)}&stageView=1`
 
   const renderStageControl = (stage: TrainingStage) => <article className={styles.stageTimelineItem} key={stage.id}>
     <div className={styles.stageControlTitleRow}>
@@ -696,10 +717,17 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       <StatusBadge variant={stageStatusVariant(stage.lifecycle)}>{stageStatusText[stage.lifecycle]}</StatusBadge>
     </div>
     <div className={styles.stageActions}>
-      {stage.id !== displayedStage?.id && (
-        <Button size="sm" variant="ghost" onClick={() => switchViewedStage(stage)}>查看内容</Button>
+      {stage.lifecycle === 'ENDED' && (
+        <Button
+          size="sm"
+          variant="outline"
+          icon={<ExternalLink size={14} />}
+          onClick={() => window.open(standaloneStageHref(stage.id), '_blank', 'noopener,noreferrer')}
+        >
+          打开
+        </Button>
       )}
-      <Button size="sm" variant="outline" icon={stage.lifecycle === 'ENDED' ? undefined : <Edit3 size={15} />} disabled={Boolean(busy)} onClick={() => setStageEditor({ scope: workspaceScope, stageId: stage.id })}>{stage.lifecycle === 'ENDED' ? '查看' : '设置'}</Button>
+      <Button size="sm" variant="outline" icon={stage.lifecycle === 'ENDED' ? undefined : <Edit3 size={15} />} disabled={Boolean(busy)} onClick={() => setStageEditor({ scope: workspaceScope, stageId: stage.id })}>{stage.lifecycle === 'ENDED' ? '阶段配置' : '设置'}</Button>
       {stage.lifecycle === 'PENDING' && <Button size="sm" icon={<Play size={15} />} disabled={Boolean(data.session.currentRoundId) || Boolean(busy)} onClick={() => void stageCommand(stage.id, 'START')}>开始</Button>}
       {stage.lifecycle === 'RUNNING' && <Button size="sm" variant="outline" icon={<Pause size={15} />} disabled={Boolean(busy)} onClick={() => void stageCommand(stage.id, 'PAUSE')}>暂停</Button>}
       {stage.lifecycle === 'PAUSED' && <Button size="sm" icon={<Play size={15} />} disabled={Boolean(busy)} onClick={() => void stageCommand(stage.id, 'RESUME')}>继续</Button>}
@@ -724,8 +752,18 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
 
   return <PageFrame>
     <PageHeader
-      title={data.session.title}
-      actions={<StatusBadge variant={data.session.state === 'RUNNING' ? 'success' : data.session.state === 'PAUSED' ? 'warning' : 'neutral'}>{data.session.state === 'IDLE' ? idleStateLabel : data.session.state === 'RUNNING' ? '进行中' : '已暂停'}</StatusBadge>}
+      title={isStandaloneStageView && displayedStage ? `${data.session.title} · ${displayedStage.name}` : data.session.title}
+      actions={isStandaloneStageView && displayedStage ? (
+        <div className={styles.actions}>
+          <StatusBadge variant={stageStatusVariant(displayedStage.lifecycle)}>{stageStatusText[displayedStage.lifecycle]}</StatusBadge>
+          <Button size="sm" variant="outline" onClick={() => setStageEditor({ scope: workspaceScope, stageId: displayedStage.id })}>
+            {displayedStage.lifecycle === 'ENDED' ? '阶段配置' : '设置'}
+          </Button>
+          <Button size="sm" variant="secondary" onClick={() => router.push(pathname)}>返回主训练</Button>
+        </div>
+      ) : (
+        <StatusBadge variant={data.session.state === 'RUNNING' ? 'success' : data.session.state === 'PAUSED' ? 'warning' : 'neutral'}>{data.session.state === 'IDLE' ? idleStateLabel : data.session.state === 'RUNNING' ? '进行中' : '已暂停'}</StatusBadge>
+      )}
     />
     {refreshWarning && (
       <div className={classroomStyles.syncNotice} role="status">
@@ -740,7 +778,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       </div>
     )}
 
-    {currentStage && <Section className={styles.runtimeStrip}>
+    {!isStandaloneStageView && currentStage && <Section className={styles.runtimeStrip}>
       <div className={styles.runtimeStripRow}>
         <Clock3 size={18} />
         <StatusBadge variant={stageStatusVariant(currentStage.lifecycle)}>{stageStatusText[currentStage.lifecycle]}</StatusBadge>
@@ -753,7 +791,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       </div>
     </Section>}
 
-    {data.manager && <Section title="阶段控制" actions={<div className={styles.actions}>{currentStage && ['RUNNING', 'PAUSED'].includes(currentStage.lifecycle) && <Button variant="outline" icon={<Focus size={16} />} onClick={openFocus}>聚焦题目</Button>}<Button icon={<Plus size={16} />} disabled={Boolean(busy)} onClick={() => setStageEditor({ scope: workspaceScope })}>添加阶段</Button></div>}>
+    {data.manager && !isStandaloneStageView && <Section title="阶段控制" actions={<div className={styles.actions}>{currentStage && ['RUNNING', 'PAUSED'].includes(currentStage.lifecycle) && <Button variant="outline" icon={<Focus size={16} />} onClick={openFocus}>聚焦题目</Button>}<Button icon={<Plus size={16} />} disabled={Boolean(busy)} onClick={() => setStageEditor({ scope: workspaceScope })}>添加阶段</Button></div>}>
       {controlStage ? renderStageControl(controlStage) : <p className={styles.muted}>暂无阶段</p>}
       {Boolean(otherStages.length) && <details className={styles.stageManagement}>
         <summary>其他阶段（{otherStages.length}）</summary>
@@ -764,15 +802,31 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     </Section>}
 
     {!data.manager && !visibleStages.length ? <Section title="等待老师开始训练" description="训练开始后将自动显示题目">{null}</Section> : <>
-    {data.manager && <div className={classroomStyles.classroomScope}>
+    {data.manager && displayedStage && (displayedStage.Groups.length > 1 || (displayedGroupFocus && !isStandaloneStageView)) && <div className={classroomStyles.classroomScope}>
       <div className={classroomStyles.scopeBar}>
         <div className={classroomStyles.scopeBarInfo}>
-          <strong>正在查看：{displayedStage?.name || '暂无阶段'}{displayedGroup ? ` · ${displayedGroup.name}` : ''}</strong>
-          {displayedGroup?.format && <span>{displayedGroup.format}{viewingFutureStage ? ' · 预览' : historicalReadOnly ? ' · 只读' : ''}</span>}
-          {viewingNonCurrentStage && displayedStage && <StatusBadge variant={stageStatusVariant(displayedStage.lifecycle)}>{stageStatusText[displayedStage.lifecycle]}</StatusBadge>}
+          {displayedStage.Groups.length > 1 && <div className={classroomStyles.scopeTabs} role="tablist" aria-label="查看分组">
+            {displayedStage.Groups.map(group => <Button
+              key={group.id}
+              type="button"
+              variant={group.id === displayedGroup?.id ? 'primary' : 'text'}
+              size="sm"
+              role="tab"
+              aria-selected={group.id === displayedGroup?.id}
+              title={group.format}
+              onClick={() => {
+                const nextProblemId = stageProblems(displayedStage, group.id)[0]?.id || ''
+                viewGroupIdRef.current = group.id
+                setViewGroupId(group.id)
+                setSelectedId(nextProblemId)
+                navigateActivity({ ...(isStandaloneStageView ? { stage: displayedStage.id } : {}), group: group.id, problem: nextProblemId })
+              }}
+            >{group.name}</Button>)}
+          </div>}
+          {displayedGroup?.format && <span>{displayedGroup.format}</span>}
         </div>
-        <div className={classroomStyles.scopeBarActions}>
-          {displayedGroupFocus && currentStage && (
+        {displayedGroupFocus && currentStage && !isStandaloneStageView && (
+          <div className={classroomStyles.scopeBarActions}>
             <span className={classroomStyles.focusInlineStatus}>
               <Focus size={14} aria-hidden="true" />
               <span>聚焦中：{displayedGroupFocus.problemLabel}</span>
@@ -792,30 +846,9 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
                 结束聚焦
               </Button>
             </span>
-          )}
-          {viewingNonCurrentStage && (
-            <Button size="sm" variant="secondary" onClick={returnToCurrentStage}>返回当前阶段</Button>
-          )}
-        </div>
+          </div>
+        )}
       </div>
-      {displayedStage && displayedStage.Groups.length > 1 && <div className={classroomStyles.scopeTabs} role="tablist" aria-label="查看分组">
-        {displayedStage.Groups.map(group => <Button
-          key={group.id}
-          type="button"
-          variant={group.id === displayedGroup?.id ? 'primary' : 'text'}
-          size="sm"
-          role="tab"
-          aria-selected={group.id === displayedGroup?.id}
-          title={group.format}
-          onClick={() => {
-            const nextProblemId = stageProblems(displayedStage, group.id)[0]?.id || ''
-            viewGroupIdRef.current = group.id
-            setViewGroupId(group.id)
-            setSelectedId(nextProblemId)
-            navigateActivity({ stage: displayedStage.id, group: group.id, problem: nextProblemId })
-          }}
-        >{group.name}</Button>)}
-      </div>}
     </div>}
 
     {!studentFocusLocked && <div className={classroomStyles.classroomTabs}>
