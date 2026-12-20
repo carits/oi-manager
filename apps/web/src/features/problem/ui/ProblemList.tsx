@@ -107,7 +107,7 @@ export function ProblemList({ role }: ProblemListProps) {
     : true
   const tabItems: Array<{ value: ProblemBankTab; label: string }> = [
     ...libraries.map(item => ({ value: item.scope as ProblemBankTab, label: libraryLabel[item.scope] })),
-    ...(directoryLoaded && canBrowsePersonalPublic ? [{ value: 'personal_public' as const, label: '个人公开' }] : []),
+    ...(directoryLoaded && canBrowsePersonalPublic ? [{ value: 'personal_public' as const, label: '个人题库' }] : []),
   ]
   const requested = searchParams.get('library')
   const isPersonalPublicTab = requested === 'personal_public' && canBrowsePersonalPublic
@@ -170,9 +170,9 @@ export function ProblemList({ role }: ProblemListProps) {
   ))
   const emptyText = keyword ? '未找到匹配题目' : '暂无题目'
   const emptyDescription = !keyword
-    ? isPersonalPublicTab
-      ? '暂无已公开的个人题目。'
-      : library === 'organization' ? '暂无符合条件的组织题目。' : library === 'personal' ? '暂无符合条件的个人题目。' : '当前筛选条件下没有平台题目。'
+    ? isPersonalPublicTab || library === 'personal'
+      ? '暂无符合条件的个人题目。'
+      : library === 'organization' ? '暂无符合条件的组织题目。' : '当前筛选条件下没有平台题目。'
     : parsedKeyword?.platform && platform && parsedKeyword.platform !== platform
       ? `搜索中的来源为“${ojPlatformDisplayName(parsedKeyword.platform)}”，与当前来源筛选不一致。`
       : searchLooksLikeProblemId
@@ -207,7 +207,7 @@ export function ProblemList({ role }: ProblemListProps) {
   return (
     <PageFrame>
       <PageHeader
-        title={transferView ? '复制与迁移记录' : isPersonalPublicTab ? '个人公开题库' : libraryLabel[library]}
+        title={transferView ? '复制与迁移记录' : isPersonalPublicTab ? '个人题库' : libraryLabel[library]}
         actions={<ToolbarGroup>
           {!inLibrary
             ? <Button variant="secondary" onClick={() => navigate({ view: null, page: null })}>返回题库</Button>
