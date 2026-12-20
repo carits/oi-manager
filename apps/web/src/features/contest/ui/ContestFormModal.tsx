@@ -1,7 +1,7 @@
 'use client'
 
-import { activityDuration } from '@/lib/activityTime'
-import { localDateTimeZoneLabel, toLocalDateTimeInput } from '@/lib/localDateTime'
+import { formatDateTimeMinute, formatDurationClock, parseDurationClock, toDateTimeLocalString } from '@/lib/durationClock'
+import { toLocalDateTimeInput } from '@/lib/localDateTime'
 import { publicErrorMessage } from '@/lib/humanErrors'
 import { useState, useEffect, useRef } from 'react'
 import collisionStyles from './ContestFormModal.collision.module.css'
@@ -142,6 +142,39 @@ function ContestFormEditor({ isOpen, onClose, teamId, schoolId, organizationId, 
   const [format, setFormat] = useState<'oi' | 'ioi' | 'icpc'>('ioi')
   const [startTime, setStartTime] = useState('')
   const [endTime, setEndTime] = useState('')
+  const [durationText, setDurationText] = useState('')
+  useEffect(() => {
+    const startMs = Date.parse(startTime)
+    const endMs = Date.parse(endTime)
+    if (!Number.isNaN(startMs) && !Number.isNaN(endMs) && endMs > startMs) {
+      const minutes = Math.round((endMs - startMs) / 60_000)
+      if (parseDurationClock(durationText) !== minutes) {
+        setDurationText(formatDurationClock(minutes))
+      }
+    }
+  }, [endTime, startTime]) // eslint-disable-line react-hooks/exhaustive-deps
+  const handleContestStartTimeChange = (nextStart: string) => {
+    setStartTime(nextStart)
+    const nextStartMs = Date.parse(nextStart)
+    const minutes = parseDurationClock(durationText)
+    if (!Number.isNaN(nextStartMs) && minutes && minutes > 0) {
+      setEndTime(toDateTimeLocalString(new Date(nextStartMs + minutes * 60_000)))
+    }
+  }
+  const handleContestDurationChange = (raw: string) => {
+    setDurationText(raw)
+    const startMs = Date.parse(startTime)
+    const minutes = parseDurationClock(raw)
+    if (!Number.isNaN(startMs) && minutes && minutes > 0) {
+      setEndTime(toDateTimeLocalString(new Date(startMs + minutes * 60_000)))
+    } else if (!raw.trim()) {
+      setEndTime('')
+    }
+  }
+  const handleContestDurationBlur = () => {
+    const minutes = parseDurationClock(durationText)
+    if (minutes && minutes > 0) setDurationText(formatDurationClock(minutes))
+  }
   const [problemIdVisible, setProblemIdVisible] = useState(false)
   const [solutionVisible, setSolutionVisible] = useState(false)
   const [includeAdminInRanking, setIncludeAdminInRanking] = useState(false)
@@ -622,11 +655,14 @@ function ContestFormEditor({ isOpen, onClose, teamId, schoolId, organizationId, 
                 <label className={unifiedStyles.fullField}><span className={unifiedStyles.fieldLabel}>标题 *</span><Input value={title} disabled={saving} onChange={event => setTitle(event.target.value)} placeholder={`${entityName}名称`} /></label>
                 <label className={unifiedStyles.fullField}><span className={unifiedStyles.fieldLabel}>公告</span><Textarea value={description} disabled={saving} onChange={event => setDescription(event.target.value)} placeholder={`${entityName}公告（可选）`} rows={2} className={unifiedStyles.descriptionInput} /></label>
                 {mode !== 'contest' && <label><span className={unifiedStyles.fieldLabel}>赛制</span><Select aria-label="赛制" value={format} disabled={saving} onChange={event => setFormat(event.target.value as typeof format)}><option value="ioi">IOI（即时反馈 + 部分分）</option><option value="icpc">ICPC（即时反馈 + AC / 罚时）</option><option value="oi">OI（赛中不反馈，赛后统一公布）</option></Select></label>}
-                <label><span className={unifiedStyles.fieldLabel}>开始时间 *</span><Input type="datetime-local" value={startTime} disabled={saving} onChange={event => setStartTime(event.target.value)} /></label>
-                <label><span className={unifiedStyles.fieldLabel}>结束时间 *</span><Input type="datetime-local" value={endTime} disabled={saving} onChange={event => setEndTime(event.target.value)} /></label>
-                <p className={unifiedStyles.fullField}>{localDateTimeZoneLabel()}
-                  {Date.parse(endTime) > Date.parse(startTime) && ' · 时长 ' + activityDuration((Date.parse(endTime) - Date.parse(startTime)) / 1000)}
-                </p>
+                <label><span className={unifiedStyles.fieldLabel}>开始时间 *</span><Input type="datetime-local" value={startTime} disabled={saving} onChange={event => handleContestStartTimeChange(event.target.value)} /></label>
+                <label>
+                  <span className={unifiedStyles.fieldLabel}>时长 *</span>
+                  <div className={unifiedStyles.inlineInputs}>
+                    <Input aria-label="比赛时长" value={durationText} disabled={saving} placeholder="如 2:00 或 168:00" onChange={event => handleContestDurationChange(event.target.value)} onBlur={handleContestDurationBlur} />
+                    {Date.parse(endTime) > Date.parse(startTime) && <span style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)', whiteSpace: 'nowrap', alignSelf: 'center' }}>（结束时间：{formatDateTimeMinute(endTime)}）</span>}
+                  </div>
+                </label>
               </div>
             </section>
 

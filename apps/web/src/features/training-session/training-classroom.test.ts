@@ -24,9 +24,7 @@ describe('训练课堂教师工作区', () => {
     const editor = read('./ui/TrainingStageEditor.tsx')
     expect(editor).not.toContain('if (activeStructureLocked && patch.format !== undefined) return')
     expect(editor).not.toContain('activeStructureLocked ? <div className={styles.readOnlyField}><span>赛制</span>')
-    expect(editor).toContain('<option value="OI">OI</option>')
-    expect(editor).toContain('<option value="IOI">IOI</option>')
-    expect(editor).toContain('<option value="ACM">ACM</option>')
+    expect(editor).toContain("(['OI', 'IOI', 'ACM'] as const)")
   })
 
   it('排名和最近提交就地查看，使用相同训练鉴权详情且不叠加弹窗', () => {

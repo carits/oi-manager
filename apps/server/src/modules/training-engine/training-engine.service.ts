@@ -534,7 +534,7 @@ async function upsertSessionProblems(
 }
 async function validateStageInput(userId: number, session: { id?: number; organizationId: number | null; teamId: number | null }, input: StageInput, requireComplete = false) {
   boundedText(input.name, 200, '阶段名称', 1)
-  boundedInteger(input.durationSeconds, 60, 7 * 24 * 3600, '阶段时长')
+  boundedInteger(input.durationSeconds, 60, 365 * 24 * 3600, '阶段时长')
   if (!input.groups.length) throw new TrainingEngineError(422, 'TRAINING_GROUP_REQUIRED', '阶段至少需要一个分组')
   const groupNames = new Set<string>()
   const allMembers: StageMemberInput[] = []

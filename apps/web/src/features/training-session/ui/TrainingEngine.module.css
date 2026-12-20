@@ -315,9 +315,51 @@
 }
 
 .durationInputGroup {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 92px;
-  gap: var(--space-2);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.durationClockInput {
+  width: 148px;
+  font-variant-numeric: tabular-nums;
+}
+
+.durationInlineMeta {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.formatSegmentGroup {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  width: fit-content;
+}
+
+.formatSegmentButton {
+  border: 0;
+  border-radius: 0;
+  min-height: 36px;
+  padding: 0 var(--space-4);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.formatSegmentButton + .formatSegmentButton {
+  border-left: 1px solid var(--border);
+}
+
+.formatSegmentButtonActive {
+  background: var(--primary-light);
+  color: var(--primary);
+  font-weight: 600;
 }
 
 .pagination {

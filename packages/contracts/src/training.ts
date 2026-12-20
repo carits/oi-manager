@@ -45,7 +45,7 @@ export const TrainingStageGroupInputSchema = z.object({
 
 export const TrainingStageInputSchema = z.object({
   name: z.string().trim().min(1).max(200),
-  durationSeconds: z.number().int().min(60).max(7 * 24 * 3600),
+  durationSeconds: z.number().int().min(60).max(365 * 24 * 3600),
   visibility: TrainingStageVisibilitySchema.optional(),
   groups: z.array(TrainingStageGroupInputSchema).min(1).max(50),
 })
