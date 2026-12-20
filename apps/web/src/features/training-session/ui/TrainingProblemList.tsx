@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { ActivityProblemList, ActivityProblemStatus, ActivitySubmissionStat, type ActivityProblemListItem } from '@/features/activity-content'
+import { Badge } from '@/components/ui/Badge'
 import { formatProblemDifficulty } from '@oi-manager/contracts'
 import { LoadError } from '@/components/ui/LoadError'
 import { SkeletonRegion } from '@/components/ui/AsyncRegion'
@@ -45,7 +46,6 @@ export function TrainingProblemList({ sessionId, stageId, groupId, stageLifecycl
   if (error) return <LoadError compact message={error} onRetry={() => setRevision(value => value + 1)} />
   if (!content) return <SkeletonRegion rows={6} label="题目列表正在准备" />
   const isPendingStage = stageLifecycle === 'PENDING'
-  const isAcm = progress?.format === 'ACM'
   const rows: ProblemRow[] = content.items.map(problem => ({ ...problem, id: problem.sessionProblemId }))
   const difficultyValues = Object.fromEntries(rows.map(problem => [problem.sessionProblemId, (problem as { difficulty?: string | null }).difficulty])) as Record<string, string | null | undefined>
   const problems: ActivityProblemListItem[] = rows.map(problem => {
@@ -64,10 +64,12 @@ export function TrainingProblemList({ sessionId, stageId, groupId, stageLifecycl
     const statusNode = isPendingStage
       ? undefined
       : managerStatNode || (scoreLike
-        ? undefined
+        ? <Badge variant={status.tone === 'success' ? 'success' : status.tone === 'warning' ? 'warning' : 'error'}>{status.label}</Badge>
         : available && status.label
           ? <ActivityProblemStatus verdict={status.label} />
-          : <span>{statusText}</span>)
+          : available
+            ? <span aria-hidden="true" />
+            : <span>{statusText}</span>)
     return {
       id: problem.id,
       orderIndex: problem.orderIndex,
@@ -75,7 +77,6 @@ export function TrainingProblemList({ sessionId, stageId, groupId, stageLifecycl
       source: <span>{problem.source.platform === 'carits' ? 'Carits' : ojPlatformDisplayName(problem.source.platform)} · {problem.source.problemId}</span>,
       meta: difficulty ? <span>难度 <span style={difficultyColorStyle(difficulty)}>{formatProblemDifficulty(difficulty)}</span></span> : undefined,
       status: statusNode,
-      score: isPendingStage || manager ? undefined : (scoreLike ? <span>{status.label}</span> : undefined),
     }
   })
 
@@ -85,9 +86,8 @@ export function TrainingProblemList({ sessionId, stageId, groupId, stageLifecycl
       problems={problems}
       heading="题目列表"
       statusHeading={manager ? '提交统计' : '状态'}
-      resultHeading="成绩"
       showStatus={!isPendingStage}
-      showResult={!isPendingStage && !manager && !isAcm && !progress?.hidden}
+      showResult={false}
       emptyText="当前分组尚未添加题目。"
       onSelect={problemId => onSelect(String(problemId))}
     />

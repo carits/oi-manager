@@ -120,4 +120,33 @@ describe('TrainingProblemList 统计口径与未开始阶段状态', () => {
     expect(text).not.toContain('平均')
     expect(text).not.toContain('本阶段提交')
   })
+
+  it('学生端 IOI 赛制只在状态栏展示分数，不显示独立成绩列', async () => {
+    await act(async () => {
+      root.render(
+        <TrainingProblemList
+          sessionId="5"
+          stageId="4"
+          groupId="7"
+          stageLifecycle="RUNNING"
+          manager={false}
+          contentRevision={1}
+          progress={{
+            format: 'IOI',
+            total: 71,
+            problems: [{ sessionProblemId: 'sp-1', currentFullCount: 1, stageSubmittedCount: 1, averageScore: 100 }],
+            viewerCells: [{ sessionProblemId: 'sp-1', totalSubmissionCount: 1, countedSubmissionId: 1, score: 100, state: 'FULL', latestStatus: 'FINALIZED', latestResult: 'Accepted' }],
+          } as never}
+          progressError=""
+          onRetryProgress={vi.fn()}
+          onSelect={vi.fn()}
+        />,
+      )
+    })
+
+    const text = host.textContent || ''
+    expect(text).toContain('状态')
+    expect(text).toContain('100 / 100')
+    expect(text).not.toContain('成绩')
+  })
 })

@@ -1,4 +1,5 @@
 import { ActivityProblemList, ActivityProblemStatus, ActivitySubmissionStat, formatActivityScore } from '@/features/activity-content'
+import { Badge } from '@/components/ui/Badge'
 import { judgeResultLabel } from '@/lib/judge-constants'
 import { isContestFinished, type ContestInfo, type ProblemListEntry } from '../../model/types'
 import { contestProblemSource, contestProblemTitle } from '../problem-label'
@@ -20,7 +21,17 @@ export function contestProblemVerdict(problem: ProblemListEntry, contest: Contes
 
 function renderStatus(problem: ProblemListEntry, contest: ContestInfo) {
   const verdict = contestProblemVerdict(problem, contest)
-  if (!verdict) return null
+  if (!verdict) return <span aria-hidden="true" />
+  if (
+    contest.format !== 'icpc'
+    && verdict !== 'JUDGING'
+    && (contest.format === 'ioi' || isContestFinished(contest))
+    && problem.bestScore != null
+  ) {
+    const maxPoints = problem.points ?? 100
+    const variant = problem.bestScore >= maxPoints ? 'success' : problem.bestScore > 0 ? 'warning' : 'error'
+    return <Badge variant={variant}>{formatActivityScore(problem.bestScore, maxPoints)}</Badge>
+  }
   const label = verdict === 'SUBMITTED' ? 'Submitted' : judgeResultLabel(verdict)
   return <ActivityProblemStatus verdict={verdict} label={label} />
 }
@@ -31,16 +42,6 @@ function renderTeacherStatus(problem: ProblemListEntry, contest: ContestInfo) {
   const passed = contest.format === 'icpc' ? stats.acceptedCount : stats.fullScoreCount
   const submitted = Math.max(stats.submittedCount, passed)
   return <ActivitySubmissionStat passed={passed} submitted={submitted} />
-}
-
-function renderScore(problem: ProblemListEntry, contest: ContestInfo) {
-  if (contest.isAdmin) return null
-  if (contest.format === 'icpc') return null
-  if (!problem.hasSubmitted) return null
-  const result = activeResult(problem)
-  if (result === 'judging' || result === 'queuing') return null
-  if (!isContestFinished(contest) && !contest.isAdmin) return null
-  return <span>{formatActivityScore(problem.bestScore, problem.points ?? 100)}</span>
 }
 
 interface ContestProblemListProps {
@@ -74,13 +75,11 @@ export function ContestProblemList({
       title: contestProblemTitle(problem),
       source: renderSource(problem),
       status: contest.isAdmin && problem.teacherStats ? renderTeacherStatus(problem, contest) : renderStatus(problem, contest),
-      score: renderScore(problem, contest),
     }))}
     heading="题目列表"
     statusHeading={contest.isAdmin ? '提交统计' : '状态'}
-    resultHeading="成绩"
     showStatus
-    showResult={!contest.isAdmin && contest.format !== 'icpc'}
+    showResult={false}
     emptyText={contest.type === 'homework' ? '当前作业尚未添加题目。' : '当前比赛尚未添加题目。'}
     onSelect={id => onSelectProblem(String(id))}
   />
