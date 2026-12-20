@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/Badge'
 import { formatProblemDifficulty } from '@oi-manager/contracts'
 import { LoadError } from '@/components/ui/LoadError'
 import { SkeletonRegion } from '@/components/ui/AsyncRegion'
-import { ojPlatformDisplayName } from '@/lib/oj-platforms'
+import { getOjProblemUrl, ojPlatformDisplayName } from '@/lib/oj-platforms'
 import { publicErrorMessage } from '@/lib/humanErrors'
 import { getTrainingGroupContent, getTrainingPeerProgress } from '../api/trainingSessionApi'
 import { trainingProblemStatus } from '../model/trainingProblemStatus'
@@ -16,7 +16,7 @@ type Progress = Awaited<ReturnType<typeof getTrainingPeerProgress>>
 type Content = Awaited<ReturnType<typeof getTrainingGroupContent>>
 type ProblemRow = Content['items'][number] & { id: string }
 
-export function TrainingProblemList({ sessionId, stageId, groupId, stageLifecycle, manager, contentRevision, progress, progressError, onRetryProgress, onSelect }: {
+export function TrainingProblemList({ sessionId, stageId, groupId, stageLifecycle, manager, contentRevision, progress, progressError, problemLinks, onRetryProgress, onSelect }: {
   sessionId: string | number
   stageId: string
   groupId: string
@@ -25,6 +25,7 @@ export function TrainingProblemList({ sessionId, stageId, groupId, stageLifecycl
   contentRevision: number
   progress?: Progress
   progressError: string
+  problemLinks?: Record<string, string>
   onRetryProgress: () => void
   onSelect: (id: string) => void
 }) {
@@ -70,11 +71,18 @@ export function TrainingProblemList({ sessionId, stageId, groupId, stageLifecycl
           : available
             ? <span aria-hidden="true" />
             : <span>{statusText}</span>)
+    const sourceLabel = `${problem.source.platform === 'carits' ? 'Carits' : ojPlatformDisplayName(problem.source.platform)} ${problem.source.problemId}`
+    const sourceHref = problem.source.platform === 'carits'
+      ? problemLinks?.[problem.sessionProblemId] || null
+      : getOjProblemUrl(problem.source.platform, problem.source.problemId)
+    const isExternalSource = problem.source.platform !== 'carits'
     return {
       id: problem.id,
       orderIndex: problem.orderIndex,
       title: problem.alias || problem.title,
-      source: <span>{problem.source.platform === 'carits' ? 'Carits' : ojPlatformDisplayName(problem.source.platform)} · {problem.source.problemId}</span>,
+      source: sourceHref
+        ? <a href={sourceHref} target={isExternalSource ? '_blank' : undefined} rel={isExternalSource ? 'noopener noreferrer' : undefined} onClick={event => event.stopPropagation()}>{sourceLabel}</a>
+        : <span>{sourceLabel}</span>,
       meta: difficulty ? <span>难度 <span style={difficultyColorStyle(difficulty)}>{formatProblemDifficulty(difficulty)}</span></span> : undefined,
       status: statusNode,
     }

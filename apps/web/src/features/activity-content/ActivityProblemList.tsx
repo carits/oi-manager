@@ -1,21 +1,24 @@
 'use client'
 
 import type { CSSProperties, KeyboardEvent, MouseEvent, ReactNode } from 'react'
+import { ChevronRight } from 'lucide-react'
 import { activityProblemLabel } from './model'
 import styles from './ActivityProblemList.module.css'
 
 export function ActivitySubmissionStat({ passed, submitted }: { passed: number; submitted: number }) {
   if (submitted <= 0) return <span className={styles.submissionStatEmpty} aria-hidden="true" />
   const ratio = Math.max(0, Math.min(100, Math.round((passed / submitted) * 100)))
+  const tone = passed === submitted ? 'full' : passed > 0 ? 'partial' : 'zero'
   return (
     <span
       className={styles.submissionStat}
+      data-tone={tone}
       style={{ '--pass-ratio': `${ratio}%` } as CSSProperties}
       aria-label={`通过 ${passed} / 提交 ${submitted}`}
     >
-      <span className={styles.submissionStatValue}>{passed}</span>
+      <span className={styles.submissionStatPassed}>{passed}</span>
       <span className={styles.submissionStatSep}>/</span>
-      <span className={styles.submissionStatValue}>{submitted}</span>
+      <span className={styles.submissionStatTotal}>{submitted}</span>
     </span>
   )
 }
@@ -110,10 +113,13 @@ export function ActivityProblemList({
         onKeyDown={event => onKeyDown(event, problem.id)}
       >
         {hasStatus && <div className={styles.status}>{statusCell(problem)}</div>}
-        <div className={styles.sequence}><span>{activityProblemLabel(problem.orderIndex)}</span></div>
+        <div className={styles.sequence}><span className={styles.sequenceBadge}>{activityProblemLabel(problem.orderIndex)}</span></div>
         {hasSource && <div className={styles.sourceCell} onClick={stopSourceClick}>{sourceCell(problem)}</div>}
         <div className={styles.titleCell}>
-          <strong className={styles.title} title={problem.title}>{problem.title}</strong>
+          <div className={styles.titleRow}>
+            <strong className={styles.title} title={problem.title}>{problem.title}</strong>
+            {onSelect && <ChevronRight size={16} className={styles.rowArrow} aria-hidden="true" />}
+          </div>
           {problem.meta && <div className={styles.meta}>{problem.meta}</div>}
         </div>
         {hasResult && <div className={styles.result}>

@@ -887,6 +887,9 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         contentRevision={data.session.statusRevision}
         progress={!viewingFutureStage && ranking?.stageId === displayedStage.id && ranking.groupId === displayedGroup.id ? ranking : undefined}
         progressError={viewingFutureStage ? '' : rankingError}
+        problemLinks={Object.fromEntries((canViewCanonicalProblems ? displayedProblems : []).filter(problem => problem.Problem.id).map(problem => [
+          problem.id, `${pathname.match(/^\/(?:org\/[^/]+|personal)(?=\/|$)/)?.[0] || '/personal'}/problems/${encodeURIComponent(problem.Problem.id)}`,
+        ]))}
         onRetryProgress={() => void refresh(true)}
         onSelect={problemId => {
           setSelectedId(String(problemId))
