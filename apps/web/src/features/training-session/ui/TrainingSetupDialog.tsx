@@ -204,7 +204,6 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
     isOpen={isOpen}
     onClose={close}
     title="创建训练"
-    description="先保存备课草稿，学生和题目可以稍后补齐；开始前需完成全部安排。"
     size="wide"
     loading={Boolean(submitting)}
     dirty={dirty}
@@ -229,7 +228,7 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
       </section>
 
       {!organizationId && !fixedTeamId && <section className={styles.setupSection}>
-        <div><h3>训练团队</h3><p>选择后，团队学生会统一进入第 1 组。</p></div>
+        <div><h3>训练团队</h3></div>
         <div className={styles.trainingAudienceList}>
           {teams.map(team => <Button
             type="button"

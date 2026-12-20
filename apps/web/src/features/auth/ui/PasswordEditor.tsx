@@ -31,7 +31,7 @@ export function PasswordEditor() {
 
     // 验证
     if (!form.currentPassword || !form.newPassword || !form.confirmPassword) {
-      setError('请填写所有密码字段')
+      setError('请完整填写密码')
       return
     }
 

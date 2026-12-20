@@ -88,6 +88,6 @@ export function ActiveAssignmentProblemEditor({ assignment, onSaved }: { assignm
       onBlockingChange={setBlocked}
       emptyText="点击“添加一道题目”开始编辑"
     />
-    <div className={styles.stack}><Button variant="secondary" loading={saving} disabled={saving || blocked} onClick={() => void save()}>保存题目列表</Button><span className={styles.muted}>删除只移出当前作业，历史提交和评测记录会保留。</span></div>
+    <div className={styles.stack}><Button variant="secondary" loading={saving} disabled={saving || blocked} onClick={() => void save()}>保存题目列表</Button></div>
   </div>
 }

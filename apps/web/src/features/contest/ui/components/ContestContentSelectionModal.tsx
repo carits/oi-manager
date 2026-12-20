@@ -94,7 +94,7 @@ export function ContestContentSelectionModal({
         toast.error(response.error.userMessage || '保存失败')
         return
       }
-      toast.success('活动内容版本已更新')
+      toast.success('题解设置已更新')
       await onSaved()
       onClose()
     } finally {
@@ -112,16 +112,13 @@ export function ContestContentSelectionModal({
         <div className={unifiedStyles.u1}>
           <Button variant="ghost" onClick={onClose} className={unifiedStyles.u2}>取消</Button>
           <Button variant="primary" onClick={save} disabled={!changed || saving || loading}>
-            {saving ? '保存中…' : '应用新版本'}
+            {saving ? '保存中…' : '应用'}
           </Button>
         </div>
       )}
     >
-      {loading || !data ? <div className={unifiedStyles.u3}>正在加载可用版本…</div> : (
+      {loading || !data ? <div className={unifiedStyles.u3}>正在加载可用题解…</div> : (
         <div className={unifiedStyles.u4}>
-          <p className={unifiedStyles.u5}>
-            题面请前往“题面选择”页面统一配置。
-          </p>
           {([
             { kind: 'solution' as const, label: '活动题解', value: solutionKey, setValue: setSolutionKey, options: data.solution, revision: data.currentSelection.solutionRevision },
           ]).map(item => (

@@ -177,6 +177,6 @@ export function SubmissionCodeEditor({
     {fallback
       ? <Textarea id={id} className={`${styles.fallback} ${heightClass} ${className || ''}`.trim()} value={value} onChange={event => onChange(event.target.value)} readOnly={readOnly} spellCheck={false} aria-label={ariaLabel} aria-labelledby={ariaLabelledBy} aria-describedby={ariaDescribedBy} aria-invalid={ariaInvalid} />
       : <div ref={host} className={`${styles.editor} ${heightClass} ${className || ''}`.trim()} data-language={language} />}
-    {draftKey !== undefined && draftStatus === 'error' && <p className={styles.draftStatus} data-status={draftStatus} role="status" aria-live="polite">本机草稿保存失败，可继续编辑并复制代码</p>}
+    {draftKey !== undefined && draftStatus === 'error' && <p className={styles.draftStatus} data-status={draftStatus} role="status" aria-live="polite">代码暂存失败，请注意复制备份</p>}
   </div>
 }

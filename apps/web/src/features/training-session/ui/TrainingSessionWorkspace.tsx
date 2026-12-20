@@ -297,8 +297,8 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     } catch (error) {
       if (!current()) return
       if (dataRef.current) {
-        if (quiet) setRefreshWarning('同步暂时超时，已保留当前内容，稍后会自动恢复')
-        else toast.error(publicErrorMessage(error, '刷新失败，已保留当前内容'))
+        if (quiet) setRefreshWarning('连接暂时中断，正在重连')
+        else toast.error(publicErrorMessage(error, '刷新失败'))
       } else {
         setLoadError(publicErrorMessage(error, '训练加载失败'))
       }
@@ -561,7 +561,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       setCode(draft?.code || '')
       setLanguage(draft?.language || 'cpp17')
     }).catch(error => {
-      if (active && draftIdentityRef.current === identity) toast.error(publicErrorMessage(error, '代码草稿加载失败'))
+      if (active && draftIdentityRef.current === identity) toast.error(publicErrorMessage(error, '已保存代码加载失败'))
     })
     return () => { active = false }
   }, [data?.session.organizationId, selectedProblemId, sessionId, sessionKey, toast, user?.userId])
@@ -749,7 +749,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         {!data.manager && focusGroups.length > 1 && displayedGroup && <strong>{displayedGroup.name}</strong>}
         {!data.manager && displayedGroup?.format && <span>{displayedGroup.format}</span>}
         <RuntimeClock elapsed={currentStage.activeElapsedSeconds} runningSince={currentStage.lifecycle === 'RUNNING' ? currentStage.runningSince : null} limit={currentStage.timeLimitSeconds} />
-        {currentStage.lifecycle === 'PAUSED' && <span className={styles.muted}>训练已暂停，代码已保留，暂不可提交</span>}
+        {currentStage.lifecycle === 'PAUSED' && <span className={styles.muted}>训练已暂停，暂不可提交</span>}
       </div>
     </Section>}
 
@@ -763,7 +763,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       </details>}
     </Section>}
 
-    {!data.manager && !visibleStages.length ? <Section title="等待老师开始训练" description="训练开始后将自动显示题目，无需重复加入。">{null}</Section> : <>
+    {!data.manager && !visibleStages.length ? <Section title="等待老师开始训练" description="训练开始后将自动显示题目">{null}</Section> : <>
     {data.manager && <div className={classroomStyles.classroomScope}>
       <div className={classroomStyles.scopeBar}>
         <div className={classroomStyles.scopeBarInfo}>
@@ -1000,7 +1000,6 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         if (nextId) void stageCommand(id, 'END_AND_START_NEXT', { nextStageId: nextId })
       }}
       title="切换到下一阶段？"
-      description="当前阶段将结束，并立即开始下一阶段。"
       submitText="结束并开始下一阶段"
       submitDisabled={!nextStage}
     >
@@ -1048,7 +1047,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       )}
     </FormDialog>
     <ConfirmDialog isOpen={Boolean(endStageId)} onClose={() => setEndStageId('')} onConfirm={() => { const id = endStageId; setEndStageId(''); void stageCommand(id, 'END') }} title="结束当前阶段？" message={`结束“${data.session.Rounds.find(stage => stage.id === endStageId)?.name || '当前阶段'}”后将停止接收新提交，训练仍可继续添加后续阶段。`} confirmText="结束阶段" danger />
-    <ConfirmDialog isOpen={Boolean(deleteStageId)} onClose={() => setDeleteStageId('')} onConfirm={() => { const id = deleteStageId; setDeleteStageId(''); if (data) void run('stage-delete', () => deleteTrainingStage(sessionId, id, { expectedRevision: data.session.statusRevision }), '阶段已删除') }} title="删除未开始阶段？" message={`删除“${data.session.Rounds.find(stage => stage.id === deleteStageId)?.name || '这个阶段'}”的设置，不影响其他阶段。`} confirmText="删除阶段" danger />
+    <ConfirmDialog isOpen={Boolean(deleteStageId)} onClose={() => setDeleteStageId('')} onConfirm={() => { const id = deleteStageId; setDeleteStageId(''); if (data) void run('stage-delete', () => deleteTrainingStage(sessionId, id, { expectedRevision: data.session.statusRevision }), '阶段已删除') }} title="删除未开始阶段？" message={`确定删除“${data.session.Rounds.find(stage => stage.id === deleteStageId)?.name || '这个阶段'}”吗？`} confirmText="删除阶段" danger />
 
     <FormDialog
       isOpen={focusOpen}

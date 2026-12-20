@@ -12,7 +12,7 @@ describe('shared submission editor product contract', () => {
     expect(editor).toContain('setFallback(true)')
     expect(editor).toContain('<Textarea')
     expect(editor).toContain("updateDraftStatus('saving')")
-    expect(editor).toContain('本机草稿保存失败')
+    expect(editor).toContain('代码暂存失败')
     expect(editor).not.toContain('已保存到本机')
   })
 

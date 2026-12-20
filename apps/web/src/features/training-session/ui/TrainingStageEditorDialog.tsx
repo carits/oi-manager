@@ -222,7 +222,7 @@ export function TrainingStageEditorDialog({ sessionId, workspace, stageId, savin
       setGroups(resolvedGroups)
       setCatalog(nextCatalog)
       setStageTeams(visibleTeams)
-      setStageNotice(!stage && source ? `已沿用“${source.name}”的设置，可直接调整。` : '')
+      setStageNotice('')
       setStageBaseline(trainingStageDraftFingerprint(nextStageName, nextDuration, resolvedGroups, nextVisibility))
       setStagePersistedMemberIds(stage ? memberUserIds : [])
       setReady(true)
@@ -287,7 +287,7 @@ export function TrainingStageEditorDialog({ sessionId, workspace, stageId, savin
     if (ok) {
       onClose()
     } else {
-      setStageNotice('阶段设置未保存，当前输入仍保留在此页面，请核对提示后重试。')
+      setStageNotice('')
     }
   }
 
@@ -300,7 +300,6 @@ export function TrainingStageEditorDialog({ sessionId, workspace, stageId, savin
     isOpen
     onClose={onClose}
     title={dialogTitle}
-    description={mode === 'view' ? '本阶段已结束，以下为已保存的历史安排。' : stage?.lifecycle === 'PENDING' ? '可先保存不完整安排，补齐学生和题目后才能开始。' : mode === 'create' && data.session.currentRoundId ? '保存不会影响当前进行中的阶段。' : undefined}
     size="wide"
     dirty={stageDirty}
     loading={saving}

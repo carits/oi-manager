@@ -76,7 +76,7 @@ export function ContestStatementManagementPage({ contestId, backPath }: { contes
     if (!data) return
     for (const problem of data.problems) {
       const state = selection[problem.contestProblemId]
-      if (!state?.keys.length || !state.keys.includes(state.defaultKey)) return toast.error(`${problem.alias || problem.orderIndex + 1} 题必须选择题面并指定默认版本`)
+      if (!state?.keys.length || !state.keys.includes(state.defaultKey)) return toast.error(`请为第 ${problem.alias || problem.orderIndex + 1} 题选择题面并指定默认题面`)
     }
     setSaving(true)
     const response = await saveContestStatementManagement(contestId, {
@@ -91,18 +91,18 @@ export function ContestStatementManagementPage({ contestId, backPath }: { contes
     setSaving(false)
   }
 
-  if (loading && !data) return <PageFrame><div className={unifiedStyles.u1}>正在加载题面矩阵…</div></PageFrame>
+  if (loading && !data) return <PageFrame><div className={unifiedStyles.u1}>正在加载题面配置…</div></PageFrame>
   if (!data) return <PageFrame><PageHeader title="题面选择无法加载" description={loadError || '活动题面数据暂时不可用'} actions={<Button variant="ghost" onClick={() => backPath ? router.replace(backPath) : router.back()}>返回活动</Button>} /></PageFrame>
   const matrixStyle = { '--statement-matrix-width': `${Math.max(900, 330 + data.problems.length * 150)}px` } as CSSProperties
   return (
     <PageFrame>
       <PageHeader title="题面选择" description={data.contest.title} actions={<div className={unifiedStyles.u2}><Button variant="ghost" onClick={() => backPath ? router.replace(backPath) : router.back()}>返回活动</Button><Button variant="ghost" onClick={save} disabled={saving}>{saving ? '保存中…' : '保存题面选择'}</Button></div>} />
-      <div className={unifiedStyles.u3}>点击空白/✓切换是否提供；点击星标设为默认。每道题可有多个 ✓，但只能有一个 ★。</div>
+      <div className={unifiedStyles.u3}>点击格子切换是否提供，点击 ☆ 设为默认题面。</div>
       <div className={unifiedStyles.u4}>
         <TableRoot className={unifiedStyles.matrixTable} style={matrixStyle}>
           <TableHead><TableRow><TableHeaderCell className={unifiedStyles.u5}>可用题面</TableHeaderCell>{data.problems.map(problem => <TableHeaderCell key={problem.contestProblemId} className={unifiedStyles.u6}>{problem.alias || String.fromCharCode(65 + problem.orderIndex)}</TableHeaderCell>)}</TableRow></TableHead>
           <TableBody>{rows.map(row => <TableRow key={row.key}>
-            <TableCell className={unifiedStyles.u8}><strong>{row.label.name}</strong><div className={unifiedStyles.u9}>{row.label.authorUsername} · {row.label.visibility === 'mine' ? '我的' : row.label.visibility === 'frozen' ? '已固化' : row.key.startsWith('canonical:') ? '官方' : '公开'} · {row.label.language || '未知'} · {row.label.format.toUpperCase()}</div></TableCell>
+            <TableCell className={unifiedStyles.u8}><strong>{row.label.name}</strong><div className={unifiedStyles.u9}>{row.label.authorUsername} · {row.label.visibility === 'mine' ? '我的' : row.label.visibility === 'frozen' ? '已锁定' : row.key.startsWith('canonical:') ? '官方' : '公开'} · {row.label.language || '未知'} · {row.label.format.toUpperCase()}</div></TableCell>
             {data.problems.map(problem => {
               const option = row.cells[problem.contestProblemId]
               if (!option) return <TableCell key={problem.contestProblemId} className={unifiedStyles.u10}>—</TableCell>

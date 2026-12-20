@@ -49,7 +49,7 @@ export function UserProblemContentPanel({ problemId }: Props) {
       setItems(data.contents)
       setShareTargets(data.shareTargets)
     } catch (error) {
-      toast.error(publicErrorMessage(error, '加载个人版本失败'))
+      toast.error(publicErrorMessage(error, '加载失败'))
     } finally {
       setLoading(false)
     }
@@ -94,7 +94,7 @@ export function UserProblemContentPanel({ problemId }: Props) {
       if (!shareResponse.ok) {
         toast.warning(shareResponse.error.userMessage || '内容已保存，但共享范围保存失败')
       } else {
-        toast.success('个人版本已保存')
+        toast.success('已保存')
       }
       await load()
     } finally {
@@ -123,7 +123,7 @@ export function UserProblemContentPanel({ problemId }: Props) {
 
   const current = items.find(item => item.kind === kind)
   const toggleShare = (key: string) => setShareKeys(keys => keys.includes(key) ? keys.filter(item => item !== key) : [...keys, key])
-  if (loading) return <div className={unifiedStyles.loading}>正在加载个人版本…</div>
+  if (loading) return <div className={unifiedStyles.loading}>正在加载…</div>
 
   return (
     <div className={unifiedStyles.panel}>
@@ -161,7 +161,7 @@ export function UserProblemContentPanel({ problemId }: Props) {
 
       <div className={unifiedStyles.actions}>
         {current && <Button variant="ghost" onClick={() => setDeleteTarget(problemId)} disabled={saving} className={unifiedStyles.deleteButton}>删除</Button>}
-        <Button variant="ghost" onClick={save} disabled={saving} className={unifiedStyles.saveButton}>{saving ? '保存中…' : '保存个人版本'}</Button>
+        <Button variant="ghost" onClick={save} disabled={saving} className={unifiedStyles.saveButton}>{saving ? '保存中…' : '保存'}</Button>
       </div>
     </div>
   )

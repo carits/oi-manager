@@ -61,7 +61,7 @@ export default function CampusManagementPage() {
     requestNavigation(`${pathname}?${next.toString()}`)
   }
 
-  if (!organizationId) return <ContextualRecovery status="error" title="缺少组织上下文" description="请从组织工作区进入管理页面。" />
+  if (!organizationId) return <ContextualRecovery status="error" title="未进入组织" description="请先选择一个组织工作区，再打开管理页面。" />
   if (role === 'student' || deniedTab) return <ContextualRecovery status="403" title="无权访问该管理内容" description="当前组织成员身份不能访问此内容。" />
   if (!validTabs.has(requestedTab)) return <ContextualRecovery status="404" title="没有这个管理分区" description="请使用左侧成员或组织管理入口。" />
 

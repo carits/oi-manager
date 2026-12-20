@@ -59,11 +59,11 @@ export function formatStageMemberSummary(
 ): string {
   if (confirmedCount + inviteCount === 0) return '暂未添加学生'
   if (!persisted) {
-    if (inviteCount > 0 && confirmedCount > 0) return `${confirmedCount} 人拟加入 · ${inviteCount} 人待邀请`
+    if (inviteCount > 0 && confirmedCount > 0) return `${confirmedCount} 人 · ${inviteCount} 人待邀请`
     if (inviteCount > 0) return `${inviteCount} 人待邀请`
-    return `${confirmedCount} 人拟加入`
+    return `${confirmedCount} 人`
   }
-  if (inviteCount > 0 && confirmedCount > 0) return `${confirmedCount} 人已加入 · ${inviteCount} 人待接受`
+  if (inviteCount > 0 && confirmedCount > 0) return `${confirmedCount} 人 · ${inviteCount} 人待接受`
   if (inviteCount > 0) return `${inviteCount} 人待接受`
   return `${confirmedCount} 人`
 }
@@ -202,8 +202,8 @@ export function TrainingStageEditor(props: Props) {
   const effectiveSolutionReleasePolicy = visibility.solutionReleasePolicy ?? sessionDefaults?.solutionReleasePolicy ?? 'ALWAYS'
   const effectiveIncludeAdminInRanking = visibility.includeAdminInRanking ?? sessionDefaults?.includeAdminInRanking ?? false
   const durationHint = Number.isInteger(durationMinutes) && durationMinutes >= 1 && durationMinutes <= 10080
-    ? (durationMinutes >= 60 ? `相当于 ${activityDuration(durationMinutes * 60)}（最长 7 天）` : '最长 7 天')
-    : '请填写 1 至 10080 分钟（最长 7 天）'
+    ? ''
+    : '请填写 1 至 10080 分钟'
 
   const commitGroups = useCallback((next: CreateTrainingGroup[]) => {
     groupsRef.current = next
@@ -236,7 +236,6 @@ export function TrainingStageEditor(props: Props) {
     commitGroups(next)
     setActiveGroupKey(created.clientKey)
     setMemberPanelOpen(true)
-    toast.success(`已沿用“${activeGroup?.name || '上一组'}”的赛制与题目`)
   }
 
   const removeGroup = (groupKey: string) => {
@@ -321,7 +320,7 @@ export function TrainingStageEditor(props: Props) {
         <div className={styles.compactGrid}>
           {readOnly
             ? <><div className={styles.readOnlyField}><span>阶段名称</span><strong>{stageName}</strong></div><div className={styles.readOnlyField}><span>训练时长</span><strong>{activityDuration(durationMinutes * 60)}</strong></div></>
-            : <><label className={styles.field}>阶段名称<Input value={stageName} maxLength={200} onChange={event => onStageNameChange(event.target.value)} /></label><label className={styles.field}>训练时长（分钟）<Input disabled={activeStructureLocked} type="number" min={1} max={10080} value={durationMinutes} onChange={event => onDurationChange(Number(event.target.value))} /><small>{activeStructureLocked ? '阶段开始后请使用“延时”增加时长。' : durationHint}</small></label></>}
+            : <><label className={styles.field}>阶段名称<Input value={stageName} maxLength={200} onChange={event => onStageNameChange(event.target.value)} /></label><label className={styles.field}>训练时长（分钟）<Input disabled={activeStructureLocked} type="number" min={1} max={10080} value={durationMinutes} onChange={event => onDurationChange(Number(event.target.value))} />{(activeStructureLocked || durationHint) && <small>{activeStructureLocked ? '阶段开始后请使用“延时”增加时长。' : durationHint}</small>}</label></>}
         </div>
 
         <details className={styles.rulesDetails} open={!readOnly}>

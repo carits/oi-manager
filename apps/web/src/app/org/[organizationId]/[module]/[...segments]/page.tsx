@@ -36,7 +36,7 @@ export default function OrganizationResourcePage() {
     if (legacyTeamContestId) router.replace(`${prefix}/contests/${legacyTeamContestId}${legacyTeamContestSuffix}`)
   }, [legacyTeamContestId, legacyTeamContestSuffix, prefix, router])
 
-  if (legacyTeamContestId) return <ContextualRecovery title="正在打开比赛" description="比赛详情已统一到学校比赛页面。" />
+  if (legacyTeamContestId) return <ContextualRecovery title="正在打开比赛" description="请稍候..." />
 
   if (module === 'learners' && parts.length === 1) return <OrganizationLearnerDetailPage />
   if (module === 'teams' && parts.length === 1) {
@@ -75,5 +75,5 @@ export default function OrganizationResourcePage() {
   }
   if (module === 'problem-lists' && parts.length === 1) return <ProblemListDetailPage listIdOverride={parts[0]} />
   if (module === 'knowledge' && parts.length === 1) return <BlogDiscoveryDetail id={parts[0]} workspaceBasePath={`${prefix}/knowledge`} embedded />
-  return <ContextualRecovery status="404" title="这里没有这个学校页面" description="链接可能已经失效，或功能位置发生了变化。" />
+  return <ContextualRecovery status="404" title="这里没有这个学校页面" description="链接可能已失效，请返回重试。" />
 }

@@ -91,7 +91,7 @@ export default function ProblemListAssignmentDialog({ listId, sections, onClose,
 
   return (
     <FormDialog isOpen={true} onClose={onClose} title="从题单创建作业草稿"
-      description="创建后请在作业工作台确认名单、评分与发布规则。"
+     
       size="lg" loading={submitting} onSubmit={() => void handleSubmit()} submitText="创建并配置"
       submitDisabled={!selectedEntries.length || !selectedTeamId || !startTime || !endTime}
       dirty={Boolean(title || startTime || endTime || Object.keys(entryCategories).length || selectedSections.length !== sections.length)}>

@@ -80,12 +80,12 @@ export function RegisterForm({ organizationEntry }: { organizationEntry?: Organi
     <div className={styles.body}>
       <h1 className={styles.heading}>{recoveryCodes ? '请保存账号恢复码' : organizationEntry ? '注册并加入' + organizationLabel : '创建平台账号'}</h1>
       {recoveryCodes ? <>
-        <p>以下 8 枚恢复码仅在此时显示，每枚只能使用一次。请离线保存；遗失密码且无恢复码时需由平台人工核验。</p>
+        <p>以下 8 枚恢复码仅展示一次，每枚限用一次，请妥善保存以便后续找回密码。</p>
         <ul className={styles.codes}>{recoveryCodes.map(code => <li key={code}>{code}</li>)}</ul>
         <Checkbox label="我已安全保存恢复码" checked={acknowledged} onChange={event => setAcknowledged(event.target.checked)} />
         <Button disabled={!acknowledged} onClick={() => window.location.assign(next)}>继续</Button>
       </> : isAuthenticated ? <>
-        <p>你已经登录平台账号，无需重新注册。请使用现有账号处理组织邀请码。</p>
+        <p>你已登录，无需重复注册，可直接前往使用邀请码加入组织。</p>
         <Link prefetch={false} href={loginHref}>返回{organizationLabel}入口</Link>
       </> : closed ? <>
         <p>该{organizationLabel}目前不开放新成员加入。</p>

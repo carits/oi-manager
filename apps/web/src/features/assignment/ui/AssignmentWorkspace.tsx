@@ -57,11 +57,11 @@ const ASSIGNMENT_VALIDATION_MESSAGES: Record<string, string> = {
   CHALLENGE_PROBLEM_REQUIRED: '已启用挑战题加分，请至少设置一道挑战题。',
   RECIPIENTS_REQUIRED: '请至少选择一名学生。',
   ASSIGNMENT_PROBLEM_NOT_READY: '该题暂不可用于发布，请先补齐可用评测数据。',
-  ASSIGNMENT_READINESS_STALE: '该题的正式评测数据已变化，请重新保存题目后再检查。',
+  ASSIGNMENT_READINESS_STALE: '该题评测数据已更新，请重新保存题目。',
 }
 
 function assignmentValidationMessage(issue: ValidationIssue) {
-  const message = ASSIGNMENT_VALIDATION_MESSAGES[issue.code] || issue.message || '请检查该区域并重新运行发布检查。'
+  const message = ASSIGNMENT_VALIDATION_MESSAGES[issue.code] || issue.message || '请检查并修正后重试。'
   const scope = issue.problemIndex != null ? `第 ${issue.problemIndex + 1} 道题`
     : issue.path.startsWith('roster') ? '学生名单'
       : issue.path.startsWith('timeline') || issue.code === 'TIMELINE_INVALID' ? '时间设置'
@@ -122,7 +122,7 @@ function StudentWorkspace({ assignment, workspace, onSubmitted }: { assignment: 
     : choices.data?.reason === 'configuration_invalid' ? '该题语言配置无效，请联系题目维护者'
     : choices.data?.reason === 'no_common_language' ? '题目允许语言与当前评测节点没有交集，请联系教师'
     : choices.data?.reason === 'judge_unavailable' ? '评测节点暂不可用，请稍后重试'
-    : language && !availableLanguages.includes(language) ? '当前语言已不可用，请更换语言；源码草稿仍保留' : null
+    : language && !availableLanguages.includes(language) ? '当前语言不可用，请更换语言（已输入代码已保留）' : null
   const submit = async () => {
     if (!selectedForSubmit || !availableLanguages.includes(language)) return
     setSending(true)
@@ -247,7 +247,7 @@ function StudentWorkspace({ assignment, workspace, onSubmitted }: { assignment: 
     />}
     <ConfirmDialog isOpen={Boolean(selectedForSubmit && nextLanguage)} onClose={() => setNextLanguage(null)}
       onConfirm={() => { if (nextLanguage) setLanguage(nextLanguage); setNextLanguage(null) }}
-      title="切换提交语言？" message="当前语言的草稿会保留，切换后将加载目标语言的草稿。" confirmText="切换语言" />
+      title="切换提交语言？" message="切换后将加载对应语言已保存的代码，当前代码仍会保留。" confirmText="切换语言" />
     <SubmissionDetailModal
       isOpen={submissionDetailId !== null}
       onClose={() => setSubmissionDetailId(null)}

@@ -58,7 +58,7 @@ export function CaptchaField({ purpose, slug, onChange }: {
         onChange(challengeId && value ? { challengeId, answer: value } : null)
       }} />
     <Button type="button" variant="ghost" size="sm" onClick={() => setAccessible(value => !value)}>
-      {accessible ? '改用图片验证码' : '看不清？使用可访问计算题'}
+      {accessible ? '改用图片验证码' : '看不清？改用计算题'}
     </Button>
   </div>
 }

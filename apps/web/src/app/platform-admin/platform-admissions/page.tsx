@@ -401,7 +401,7 @@ export default function PlatformAdmissionsPage() {
 
                 {detail.sourceSummary && detail.sourceSummary.programs.length > 0 && (
                   <section className={styles.detailSection}>
-                    <h4>评测程序配置（冻结快照）</h4>
+                    <h4>评测程序配置</h4>
                     <div className={styles.programGrid}>
                       {detail.sourceSummary.programs.map(program => (
                         <div key={program.kind} className={styles.programCard}>
@@ -423,7 +423,7 @@ export default function PlatformAdmissionsPage() {
                 )}
 
                 <section className={styles.detailSection}>
-                  <h4>题目内容预览（提交时冻结快照）</h4>
+                  <h4>题目内容预览</h4>
                   <div className={styles.statementPreview}>
                     {detail.sourceSummary?.statements && detail.sourceSummary.statements.length > 0 ? (
                       detail.sourceSummary.statements.map(statement => (
@@ -436,14 +436,14 @@ export default function PlatformAdmissionsPage() {
                         </div>
                       ))
                     ) : (
-                      <p className={styles.muted}>暂无可预览的冻结题面内容。</p>
+                      <p className={styles.muted}>暂无可预览的题面内容。</p>
                     )}
                   </div>
                 </section>
 
                 {checks.length > 0 && (
                   <section className={styles.detailSection}>
-                    <h4>平台副本复制与资格复核进度</h4>
+                    <h4>收录处理进度</h4>
                     <ul className={styles.checkList}>
                       {checks.map(check => (
                         <li key={check.code} className={styles.checkRow}>

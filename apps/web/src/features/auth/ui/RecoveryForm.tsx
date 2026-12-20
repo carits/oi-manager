@@ -35,7 +35,7 @@ export function RecoveryForm() {
     <div className={styles.brand}><img src="/logo.png" alt="Carits 平台" /></div>
     <div className={styles.body}><h1 className={styles.heading}>使用恢复码重设密码</h1>
       {success ? <><p>密码已更新，其他已登录设备需要重新登录。</p><Link prefetch={false} href="/login">返回登录</Link></> : <>
-        <p className={styles.muted}>每枚恢复码只能用一次。若恢复码也已遗失，请联系平台人工核验；学校无法仅凭姓名重置平台账号密码。</p>
+        <p className={styles.muted}>每枚恢复码仅限使用一次。若已遗失，请联系平台管理员协助找回。</p>
         <form className={styles.form} onSubmit={event => void submit(event)}>
           <FormField label="用户名" required><Input autoComplete="username" required value={username} onChange={event => setUsername(event.target.value)} /></FormField>
           <FormField label="恢复码" required><Input autoComplete="off" required value={recoveryCode} onChange={event => setRecoveryCode(event.target.value)} /></FormField>

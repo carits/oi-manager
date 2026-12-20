@@ -80,7 +80,7 @@ export function LoginForm({ nextPath, organizationEntry }: { nextPath?: string; 
       const result = await redeemRegistrationInvitation(organizationEntry.slug, invitationCode.trim())
       if (!result.ok) { setError(result.error.userMessage || '邀请码无效或已失效'); return }
       window.location.assign(`/org/${result.data.organizationId}/overview`)
-    } catch { setError('邀请码暂时无法核销，请稍后重试') }
+    } catch { setError('邀请码验证失败，请稍后重试') }
     finally { setRedeeming(false) }
   }
 
@@ -113,7 +113,7 @@ export function LoginForm({ nextPath, organizationEntry }: { nextPath?: string; 
             注册
           </Link>
           {isAuthenticated && organizationEntry && <div className={styles.joinPanel}>
-            <p>当前账号尚未加入该组织。持有个人邀请码时，可直接核销，无需重新注册。</p>
+            <p>当前账号尚未加入该组织，如有邀请码可直接输入加入。</p>
             <Input aria-label="个人邀请码" autoComplete="off" value={invitationCode} onChange={event => setInvitationCode(event.target.value)} />
             <Button type="button" loading={redeeming} disabled={!invitationCode.trim()} onClick={() => void redeem()}>使用邀请码加入</Button>
           </div>}

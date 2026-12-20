@@ -45,8 +45,8 @@ const baseCatalog: TrainingProblemCatalog = {
 describe('TrainingStageEditor 统一布局与精简展示', () => {
   it('人数统计口径去除 0 人本次新增 / 0 人保存后邀请等机械表述', () => {
     expect(formatStageMemberSummary(71, 0, true)).toBe('71 人')
-    expect(formatStageMemberSummary(68, 3, true)).toBe('68 人已加入 · 3 人待接受')
-    expect(formatStageMemberSummary(71, 0, false)).toBe('71 人拟加入')
+    expect(formatStageMemberSummary(68, 3, true)).toBe('68 人 · 3 人待接受')
+    expect(formatStageMemberSummary(71, 0, false)).toBe('71 人')
     expect(formatStageMemberSummary(0, 0, true)).toBe('暂未添加学生')
   })
 

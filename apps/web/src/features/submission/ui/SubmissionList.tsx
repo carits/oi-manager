@@ -128,7 +128,7 @@ export function SubmissionList({ viewRole }: SubmissionListProps) {
   return (
     <PageFrame>
       <PageHeader title="评测记录" />
-      {isGlobalAdminView && <div className={styles.scopeSummary} role="status"><strong>管理员全量视图</strong><span>全平台范围</span>{total > 0 && <span>当前显示第 {displayStart}–{displayEnd} 条，共 {total} 条</span>}</div>}
+      {isGlobalAdminView && <div className={styles.scopeSummary} role="status"><strong>全平台评测记录</strong>{total > 0 && <span>当前显示第 {displayStart}–{displayEnd} 条，共 {total} 条</span>}</div>}
       <form
         className={styles.filterPanel}
         role="search"

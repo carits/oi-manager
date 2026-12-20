@@ -74,7 +74,6 @@ export function ContestContentEditorModal({ isOpen, contestId, value, onClose, o
       size="xl"
       footer={<div className={unifiedStyles.u1}><Button variant="ghost" onClick={onClose} disabled={saving}>取消</Button><Button variant="ghost" onClick={save} disabled={saving || (!isPdf && !content.trim())}>{saving ? '保存中…' : '保存'}</Button></div>}
     >
-      <div className={unifiedStyles.u2}>本次编辑只影响当前比赛；题库原内容和其他比赛不会改变。</div>
       {isPdf ? (
         <div className={unifiedStyles.u3}>
           {value?.fileUrl && <a href={value.fileUrl} target="_blank" rel="noreferrer" className={unifiedStyles.u4}>查看当前 PDF</a>}

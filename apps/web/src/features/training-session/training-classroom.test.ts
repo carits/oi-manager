@@ -129,6 +129,5 @@ describe('训练课堂教师工作区', () => {
     expect(workspace).toContain('EXTEND_PRESET_MINUTES = [5, 10, 15, 30]')
     expect(workspace).toContain('确认延时')
     expect(workspace).toContain('结束并开始下一阶段')
-    expect(workspace).toContain('当前阶段将结束，并立即开始下一阶段。')
   })
 })

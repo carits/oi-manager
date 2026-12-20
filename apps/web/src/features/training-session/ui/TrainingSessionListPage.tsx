@@ -172,11 +172,11 @@ export function TrainingSessionListPage({ organizationId, teamId }: { organizati
         {teams.map(team => <option value={team.id} key={team.id}>{team.name}</option>)}
       </Select></FormField>}
     </div>
-    {teamsResource.error && <LoadError compact message={`训练列表仍可使用；团队筛选暂不可用：${teamsResource.error.userMessage}`} onRetry={() => void teamsResource.retry()} />}
+    {teamsResource.error && <LoadError compact message={`团队筛选加载失败：${teamsResource.error.userMessage}`} onRetry={() => void teamsResource.retry()} />}
     <Section title={managerView ? '训练列表' : '我的训练'} description={resource.data ? `共 ${resource.data.pagination.total} 个` : undefined}>
       <AsyncRegion state={resource.state} onRetry={() => void resource.retry()}>{(data, refreshing) => <div aria-busy={refreshing}>
-        {refreshing && <p className={listStyles.notice} role="status">{resource.showingPreviousQuery ? '正在更新筛选结果，暂时显示上一次列表…' : '正在更新训练列表…'}</p>}
-        {resource.error && <p className={listStyles.notice}>以下为上一次成功获取的列表，可能不是最新结果。</p>}
+        {refreshing && <p className={listStyles.notice} role="status">正在更新…</p>}
+        {resource.error && <p className={listStyles.notice}>列表更新失败，请重试。</p>}
         {!data.items.length ? <Empty title={emptyCopy[0]} description={emptyCopy[1]} action={filtered
           ? <Button variant="secondary" onClick={() => { setKeywordDraft(''); updateLocation({ keyword: '', teamId: '' }) }}>清空筛选</Button>
           : canCreateTraining && (listFilter === 'ALL' || listFilter === 'RUNNING') ? <Button icon={<Plus size={16} />} onClick={() => setSetupOpen(true)}>创建训练</Button> : undefined} />

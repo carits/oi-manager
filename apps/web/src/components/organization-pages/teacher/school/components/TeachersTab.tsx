@@ -102,7 +102,7 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
   const fetchTeachers = useCallback(async () => {
     setLoading(true)
     try {
-      if (!organizationId) throw new Error('当前组织上下文无效')
+      if (!organizationId) throw new Error('当前组织信息无效，请刷新页面后重试')
       const result = await getOrganizationTeacherOptions(organizationId, { page, pageSize, q, role, status })
       setTeachers(result.data.map(item => ({ ...item, id: String(item.id), membershipId: String(item.membershipId) })))
       setTotal(result.total)
@@ -134,7 +134,7 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
       danger: true,
       onConfirm: async () => {
         try {
-          if (!organizationId) throw new Error('当前组织上下文无效')
+          if (!organizationId) throw new Error('当前组织信息无效，请刷新页面后重试')
           await archiveOrganizationTeacher(organizationId, id)
           toast.success('已移出组织')
           fetchTeachers()
@@ -158,7 +158,7 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
       danger: newStatus === 'disabled',
       onConfirm: async () => {
         try {
-          if (!organizationId) throw new Error('当前组织上下文无效')
+          if (!organizationId) throw new Error('当前组织信息无效，请刷新页面后重试')
           await updateOrganizationTeacherStatus(organizationId, teacher.id, newStatus)
           toast.success(`${action}成功`)
           fetchTeachers()
@@ -214,7 +214,7 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
       onConfirm: async () => {
         setTransferring(true)
         try {
-          if (!organizationId) throw new Error('当前组织上下文无效')
+          if (!organizationId) throw new Error('当前组织信息无效，请刷新页面后重试')
           await transferOrganizationPrincipal(organizationId, selectedNewPrincipal)
           toast.success('交接提议已发出，等待对方确认')
           transferModal.close()
@@ -442,7 +442,7 @@ function TeacherFormModal({
           body.password = values.password
         }
 
-        if (!organizationId) throw new Error('当前组织上下文无效')
+        if (!organizationId) throw new Error('当前组织信息无效，请刷新页面后重试')
         if (teacher) await updateOrganizationTeacher(organizationId, teacher.id, body)
         else await createOrganizationTeacher(organizationId, body)
         onSuccess()
@@ -489,7 +489,7 @@ function TeacherFormModal({
         )}
         {teacher && (
           <div className={unifiedStyles.u9}>
-            账号密码不能由组织管理员直接修改；请由本人通过账号安全设置或恢复流程修改。
+            密码需由本人前往「账号安全」修改。
           </div>
         )}
 
