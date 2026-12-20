@@ -94,7 +94,7 @@ describe('TrainingProblemList 统计口径与未开始阶段状态', () => {
     expect(text).not.toContain('本阶段提交')
   })
 
-  it('OI 赛制与比赛格式一致：展示「满分」与「统计」（平均分）', async () => {
+  it('OI 赛制与比赛格式一致：展示「满分」与「统计」（提交人数），不展示平均分', async () => {
     await act(async () => {
       root.render(
         <TrainingProblemList
@@ -121,7 +121,8 @@ describe('TrainingProblemList 统计口径与未开始阶段状态', () => {
     expect(text).toContain('满分')
     expect(text).toContain('满分 65 / 71')
     expect(text).toContain('统计')
-    expect(text).toContain('平均 94.2')
+    expect(text).toContain('提交 71 / 71')
+    expect(text).not.toContain('平均')
     expect(text).not.toContain('本阶段提交')
   })
 })

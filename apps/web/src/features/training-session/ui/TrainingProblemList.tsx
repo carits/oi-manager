@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { ActivityProblemList, ActivityProblemStatus, formatActivityAverageScore, type ActivityProblemListItem } from '@/features/activity-content'
+import { ActivityProblemList, ActivityProblemStatus, type ActivityProblemListItem } from '@/features/activity-content'
 import { formatProblemDifficulty } from '@oi-manager/contracts'
 import { LoadError } from '@/components/ui/LoadError'
 import { SkeletonRegion } from '@/components/ui/AsyncRegion'
@@ -58,9 +58,7 @@ export function TrainingProblemList({ sessionId, stageId, groupId, stageLifecycl
     const managerStats = manager && aggregate
       ? {
           status: <span>{status.label}</span>,
-          score: isAcm
-            ? <span>提交 {aggregate.stageSubmittedCount} / {progress!.total}</span>
-            : <span>平均 {formatActivityAverageScore(aggregate.averageScore)}</span>,
+          score: <span>提交 {aggregate.stageSubmittedCount} / {progress!.total}</span>,
         }
       : null
     const scoreLike = available && status.label.includes('/')

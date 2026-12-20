@@ -1,4 +1,4 @@
-import { ActivityProblemList, ActivityProblemStatus, formatActivityAverageScore, formatActivityScore } from '@/features/activity-content'
+import { ActivityProblemList, ActivityProblemStatus, formatActivityScore } from '@/features/activity-content'
 import { judgeResultLabel } from '@/lib/judge-constants'
 import { isContestFinished, type ContestInfo, type ProblemListEntry } from '../../model/types'
 import { contestProblemSource, contestProblemTitle } from '../problem-label'
@@ -36,8 +36,7 @@ function renderTeacherStatus(problem: ProblemListEntry, contest: ContestInfo) {
 function renderTeacherScore(problem: ProblemListEntry, contest: ContestInfo) {
   const stats = problem.teacherStats
   if (!contest.isAdmin || !stats) return null
-  if (contest.format === 'icpc') return <span>提交 {stats.submittedCount} / {stats.participantCount}</span>
-  return <span>平均 {formatActivityAverageScore(stats.averageScore)}</span>
+  return <span>提交 {stats.submittedCount} / {stats.participantCount}</span>
 }
 
 function renderScore(problem: ProblemListEntry, contest: ContestInfo) {
