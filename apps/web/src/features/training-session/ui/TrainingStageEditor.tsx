@@ -320,7 +320,7 @@ export function TrainingStageEditor(props: Props) {
         <div className={styles.compactGrid}>
           {readOnly
             ? <><div className={styles.readOnlyField}><span>阶段名称</span><strong>{stageName}</strong></div><div className={styles.readOnlyField}><span>训练时长</span><strong>{activityDuration(durationMinutes * 60)}</strong></div></>
-            : <><label className={styles.field}>阶段名称<Input value={stageName} maxLength={200} onChange={event => onStageNameChange(event.target.value)} /></label><label className={styles.field}>训练时长（分钟）<Input disabled={activeStructureLocked} type="number" min={1} max={10080} value={durationMinutes} onChange={event => onDurationChange(Number(event.target.value))} />{(activeStructureLocked || durationHint) && <small>{activeStructureLocked ? '阶段开始后请使用“延时”增加时长。' : durationHint}</small>}</label></>}
+            : <><label className={styles.field}>阶段名称<Input value={stageName} maxLength={200} onChange={event => onStageNameChange(event.target.value)} /></label><label className={styles.field}>训练时长（分钟）<Input disabled={activeStructureLocked} type="number" min={1} max={10080} value={durationMinutes} onChange={event => onDurationChange(Number(event.target.value))} />{!activeStructureLocked && durationHint && <small>{durationHint}</small>}</label></>}
         </div>
 
         <details className={styles.rulesDetails} open={!readOnly}>
