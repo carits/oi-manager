@@ -1,8 +1,24 @@
 'use client'
 
-import type { KeyboardEvent, MouseEvent, ReactNode } from 'react'
+import type { CSSProperties, KeyboardEvent, MouseEvent, ReactNode } from 'react'
 import { activityProblemLabel } from './model'
 import styles from './ActivityProblemList.module.css'
+
+export function ActivitySubmissionStat({ passed, submitted }: { passed: number; submitted: number }) {
+  if (submitted <= 0) return <span className={styles.submissionStatEmpty} aria-hidden="true" />
+  const ratio = Math.max(0, Math.min(100, Math.round((passed / submitted) * 100)))
+  return (
+    <span
+      className={styles.submissionStat}
+      style={{ '--pass-ratio': `${ratio}%` } as CSSProperties}
+      aria-label={`通过 ${passed} / 提交 ${submitted}`}
+    >
+      <span className={styles.submissionStatValue}>{passed}</span>
+      <span className={styles.submissionStatSep}>/</span>
+      <span className={styles.submissionStatValue}>{submitted}</span>
+    </span>
+  )
+}
 
 export interface ActivityProblemListItem {
   id: string | number

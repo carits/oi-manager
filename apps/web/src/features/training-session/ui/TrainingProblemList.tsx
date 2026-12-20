@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { ActivityProblemList, ActivityProblemStatus, type ActivityProblemListItem } from '@/features/activity-content'
+import { ActivityProblemList, ActivityProblemStatus, ActivitySubmissionStat, type ActivityProblemListItem } from '@/features/activity-content'
 import { formatProblemDifficulty } from '@oi-manager/contracts'
 import { LoadError } from '@/components/ui/LoadError'
 import { SkeletonRegion } from '@/components/ui/AsyncRegion'
@@ -52,21 +52,18 @@ export function TrainingProblemList({ sessionId, stageId, groupId, stageLifecycl
     const aggregate = !isPendingStage ? progress?.problems.find(item => item.sessionProblemId === problem.sessionProblemId) : undefined
     const cell = !isPendingStage ? progress?.viewerCells?.find(item => item.sessionProblemId === problem.sessionProblemId) : undefined
     const available = Boolean(!isPendingStage && !progressError && progress && (manager ? aggregate : progress.viewerCells !== null && Boolean(cell)))
-    const status = manager && aggregate
-      ? { label: `${isAcm ? 'AC' : '满分'} ${aggregate.currentFullCount} / ${progress!.total}`, tone: 'neutral' }
-      : progress && !isPendingStage ? trainingProblemStatus(progress.format, cell) : { label: '', tone: 'neutral' }
-    const managerStats = manager && aggregate
-      ? {
-          status: <span>{status.label}</span>,
-          score: <span>提交 {aggregate.stageSubmittedCount} / {progress!.total}</span>,
-        }
+    const passedCount = aggregate?.currentFullCount ?? 0
+    const submittedCount = aggregate ? Math.max(aggregate.stageSubmittedCount, passedCount) : 0
+    const status = progress && !isPendingStage && !manager ? trainingProblemStatus(progress.format, cell) : { label: '', tone: 'neutral' }
+    const managerStatNode = manager && aggregate
+      ? <ActivitySubmissionStat passed={passedCount} submitted={submittedCount} />
       : null
-    const scoreLike = available && status.label.includes('/')
+    const scoreLike = !manager && available && status.label.includes('/')
     const difficulty = difficultyValues[problem.sessionProblemId]
     const statusText = isPendingStage ? '' : available ? status.label : progressError || progress ? '状态暂不可用' : '正在读取状态'
     const statusNode = isPendingStage
       ? undefined
-      : managerStats?.status || (scoreLike
+      : managerStatNode || (scoreLike
         ? undefined
         : available && status.label
           ? <ActivityProblemStatus verdict={status.label} />
@@ -78,7 +75,7 @@ export function TrainingProblemList({ sessionId, stageId, groupId, stageLifecycl
       source: <span>{problem.source.platform === 'carits' ? 'Carits' : ojPlatformDisplayName(problem.source.platform)} · {problem.source.problemId}</span>,
       meta: difficulty ? <span>难度 <span style={difficultyColorStyle(difficulty)}>{formatProblemDifficulty(difficulty)}</span></span> : undefined,
       status: statusNode,
-      score: isPendingStage ? undefined : managerStats?.score || (scoreLike ? <span>{status.label}</span> : undefined),
+      score: isPendingStage || manager ? undefined : (scoreLike ? <span>{status.label}</span> : undefined),
     }
   })
 
@@ -87,10 +84,10 @@ export function TrainingProblemList({ sessionId, stageId, groupId, stageLifecycl
     <ActivityProblemList
       problems={problems}
       heading="题目列表"
-      statusHeading={manager ? (isAcm ? '通过' : '满分') : '状态'}
-      resultHeading={manager ? '统计' : '成绩 / 统计'}
+      statusHeading={manager ? '提交统计' : '状态'}
+      resultHeading="成绩"
       showStatus={!isPendingStage}
-      showResult={!isPendingStage && (manager || (!isAcm && !progress?.hidden))}
+      showResult={!isPendingStage && !manager && !isAcm && !progress?.hidden}
       emptyText="当前分组尚未添加题目。"
       onSelect={problemId => onSelect(String(problemId))}
     />

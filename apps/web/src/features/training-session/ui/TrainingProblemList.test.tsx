@@ -58,11 +58,10 @@ describe('TrainingProblemList 统计口径与未开始阶段状态', () => {
     const text = host.textContent || ''
     expect(text).toContain('整数查找')
     expect(text).not.toContain('正在读取状态')
-    expect(text).not.toContain('满分')
-    expect(text).not.toContain('通过')
+    expect(text).not.toContain('提交统计')
   })
 
-  it('ACM 赛制与比赛格式一致：展示「通过」与「统计」（AC / 提交），不展示平均分', async () => {
+  it('ACM 赛制展示 VJudge 风格「提交统计」（通过 / 提交）', async () => {
     await act(async () => {
       root.render(
         <TrainingProblemList
@@ -75,7 +74,7 @@ describe('TrainingProblemList 统计口径与未开始阶段状态', () => {
           progress={{
             format: 'ACM',
             total: 71,
-            problems: [{ sessionProblemId: 'sp-1', currentFullCount: 55, stageSubmittedCount: 10, averageScore: null }],
+            problems: [{ sessionProblemId: 'sp-1', currentFullCount: 3, stageSubmittedCount: 8, averageScore: null }],
             viewerCells: null,
           } as never}
           progressError=""
@@ -86,15 +85,13 @@ describe('TrainingProblemList 统计口径与未开始阶段状态', () => {
     })
 
     const text = host.textContent || ''
-    expect(text).toContain('通过')
-    expect(text).toContain('AC 55 / 71')
-    expect(text).toContain('统计')
-    expect(text).toContain('提交 10 / 71')
+    expect(text).toContain('提交统计')
+    expect(text).toContain('3/8')
     expect(text).not.toContain('平均')
     expect(text).not.toContain('本阶段提交')
   })
 
-  it('OI 赛制与比赛格式一致：展示「满分」与「统计」（提交人数），不展示平均分', async () => {
+  it('OI 赛制与 ACM 一致：展示「提交统计」（通过 / 提交），0 提交时留空', async () => {
     await act(async () => {
       root.render(
         <TrainingProblemList
@@ -118,10 +115,8 @@ describe('TrainingProblemList 统计口径与未开始阶段状态', () => {
     })
 
     const text = host.textContent || ''
-    expect(text).toContain('满分')
-    expect(text).toContain('满分 65 / 71')
-    expect(text).toContain('统计')
-    expect(text).toContain('提交 71 / 71')
+    expect(text).toContain('提交统计')
+    expect(text).toContain('65/71')
     expect(text).not.toContain('平均')
     expect(text).not.toContain('本阶段提交')
   })
