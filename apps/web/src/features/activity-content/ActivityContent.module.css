@@ -370,7 +370,13 @@
 }
 
 .rankTable {
+  width: 100%;
   min-width: max-content;
+}
+
+.rankTable th,
+.rankTable td {
+  vertical-align: middle;
 }
 
 .rankStickyPosition,
@@ -382,14 +388,16 @@
 
 .rankStickyPosition {
   left: 0;
-  width: 52px;
-  text-align: center;
+  width: 56px;
+  min-width: 56px;
+  text-align: center !important;
 }
 
 .rankStickyParticipant {
-  left: 52px;
+  left: 56px;
   width: 224px;
-  text-align: left;
+  min-width: 224px;
+  text-align: left !important;
 }
 
 @media (max-width: 760px) {
@@ -421,10 +429,34 @@
   font-size: var(--text-xs);
 }
 
+.rankSummaryHeader,
+.rankSummaryCell {
+  width: 84px;
+  min-width: 84px;
+  text-align: center !important;
+  font-variant-numeric: tabular-nums;
+}
+
+.rankSummaryCell {
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.rankProblemHeaderCell,
+.rankResultCell {
+  min-width: 88px;
+  padding: 0 !important;
+  text-align: center !important;
+  font-variant-numeric: tabular-nums;
+}
+
 .rankProblemHeader,
 .rankCellButton {
-  width: 88px;
-  min-height: 48px;
+  width: 100%;
+  min-width: 88px;
+  min-height: 52px;
+  padding: 6px 8px;
+  border-radius: 0;
   display: grid;
   justify-items: center;
   align-content: center;
@@ -436,12 +468,6 @@
 .rankResultCell .rankCellButton:focus-visible {
   color: inherit;
   background: transparent;
-}
-
-.rankSummaryCell,
-.rankResultCell {
-  text-align: center;
-  font-variant-numeric: tabular-nums;
 }
 
 .rankResultCell[data-tone='full'] {

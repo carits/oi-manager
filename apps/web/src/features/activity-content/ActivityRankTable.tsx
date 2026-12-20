@@ -69,8 +69,8 @@ export function ActivityRankTable({
       <TableHead><TableRow>
         <TableHeaderCell className={styles.rankStickyPosition}>#</TableHeaderCell>
         <TableHeaderCell className={styles.rankStickyParticipant}>{participantLabel}</TableHeaderCell>
-        {summaryHeaders.map(header => <TableHeaderCell key={header}>{header}</TableHeaderCell>)}
-        {problems.map(problem => <TableHeaderCell key={problem.id}>
+        {summaryHeaders.map(header => <TableHeaderCell key={header} className={styles.rankSummaryHeader}>{header}</TableHeaderCell>)}
+        {problems.map(problem => <TableHeaderCell key={problem.id} className={styles.rankProblemHeaderCell}>
           <Button variant="ghost" className={styles.rankProblemHeader} onClick={() => onOpenProblem?.(problem)}>
             <strong>{activityProblemLabel(problem.orderIndex)}</strong>
             {problem.secondary && <small>{problem.secondary}</small>}
