@@ -122,7 +122,7 @@ function BatchDetails({ id, onClose }: { id: string; onClose: () => void }) {
     setBusy(true)
     setError('')
     try {
-      const records = [['来源题 ID', '标题', '进度', '处理结果', '任务编号']]
+      const records = [['来源题目编号', '标题', '进度', '处理结果', '任务编号']]
       const pages = Math.ceil(batch.total / 100)
       for (let n = 1; n <= pages; n++) {
         const result = await readBatchPage(id, n, 100)
@@ -374,7 +374,7 @@ function BatchSetup({ onClose, onCreated }: { onClose: () => void; onCreated: (i
       title="新建批量操作"
       onClose={onClose}
       loading={busy}
-      submitText={pending ? '核对原操作' : '固定选择并预检'}
+      submitText={pending ? '查看操作结果' : '开始预检'}
       onSubmit={() => void submit()}
       submitDisabled={
         !library ||
@@ -483,7 +483,7 @@ function BatchSetup({ onClose, onCreated }: { onClose: () => void; onCreated: (i
             </label>
             {target === 'personal' && (
               <label>
-                接收账户 ID（留空则为本人）
+                接收人账号（留空则为本人）
                 <Input value={recipient} inputMode="numeric" onChange={(e) => setRecipient(e.target.value)} />
               </label>
             )}

@@ -459,7 +459,7 @@ function PlatformProblemCatalog() {
               {PLATFORM_COOKIE_FIELDS[fetchPlatform] && canManageCredentials && (
                 <div className={unifiedStyles.u20}>
                   <p className={unifiedStyles.u21}>
-                    已保存的值不会回传到浏览器。当前已配置：
+                    当前已配置：
                     {configuredCookieNames.length > 0 ? configuredCookieNames.join('、') : '无'}。
                     输入的新值会整体替换现有配置。
                   </p>
@@ -545,7 +545,7 @@ function PlatformProblemCatalog() {
                         <TableCell className={unifiedStyles.u7}>{job.problemId}</TableCell>
                         <TableCell className={unifiedStyles.u7}>{renderStatus(job.status)}</TableCell>
                         <TableCell className={unifiedStyles.u7}>{renderAttachmentColumn(job)}</TableCell>
-                        <TableCell className={unifiedStyles.u34}>{job.message ? '任务需要处理，请重试' : '-'}</TableCell>
+                        <TableCell className={unifiedStyles.u34}>{job.message ? '拉取失败，请重试' : '-'}</TableCell>
                         <TableCell className={unifiedStyles.u7}>
                           <div className={unifiedStyles.u10}>
                             {job.createdProblemId && (

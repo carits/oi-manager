@@ -5,7 +5,7 @@ export type EditorBindingsRead =
   | { ok: true; bindings: EditorOjBinding[] }
   | { ok: false; message: string }
 
-export const UNREADABLE_BINDINGS_MESSAGE = '历史关联来源无法安全读取，已原样保留；本次保存只更新其他字段。请联系管理员审计，暂不能编辑关联来源。'
+export const UNREADABLE_BINDINGS_MESSAGE = '关联来源暂无法读取，本次保存不会改动该项；如需调整请联系管理员。'
 
 /** A failed read must never manufacture [] and thereby authorize a destructive write. */
 export function readEditorBindings(raw: string | null): EditorBindingsRead {

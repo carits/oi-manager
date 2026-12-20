@@ -23,7 +23,7 @@ export function personalHomeHref(userId: number | string, globalAdministrator: b
 }
 
 export function ratingTrackLabel(track: string) {
-  return ({ OI: 'OI', IOI: 'IOI', ACM: 'ACM' } as Record<string, string>)[track] || '赛道待确认'
+  return ({ OI: 'OI', IOI: 'IOI', ACM: 'ACM' } as Record<string, string>)[track] || '其他'
 }
 type LastPracticeItem = {
   platform: string

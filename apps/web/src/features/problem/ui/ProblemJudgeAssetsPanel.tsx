@@ -309,11 +309,11 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
       if (!result.ok) {
         const rejected = result.error.kind === 'http' && result.error.status >= 400 && result.error.status < 500
         if (!rejected) setProgramAction(original)
-        setProgramActionMessage(rejected ? result.error.userMessage || '检查任务未创建' : '检查请求结果待确认，请读取原检查；不会重新排队')
+        setProgramActionMessage(rejected ? result.error.userMessage || '检查任务未创建' : '暂未确认检查是否发起，请刷新查看检查状态')
         return
       }
-      setProgramAction({ ...original, requestId: String(result.data.id) }); setProgramActionMessage('检查任务已进入队列，尚未证明程序可用')
-    } catch { setProgramAction(original); setProgramActionMessage('检查请求结果待确认，请读取原检查；不会重新排队') }
+      setProgramAction({ ...original, requestId: String(result.data.id) }); setProgramActionMessage('检查任务已加入队列')
+    } catch { setProgramAction(original); setProgramActionMessage('暂未确认检查是否发起，请刷新查看检查状态') }
     finally { programActionLock.current = false }
   }
   const activate = async (program: Program, version: Version) => {
@@ -325,12 +325,12 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
       if (!result.ok) {
         const rejected = result.error.kind === 'http' && result.error.status >= 400 && result.error.status < 500
         if (!rejected) setProgramAction(original)
-        setProgramActionMessage(rejected ? result.error.userMessage || '程序未启用' : '启用结果待确认，请读取当前启用版本；不会再次写入')
+        setProgramActionMessage(rejected ? result.error.userMessage || '程序未启用' : '暂未确认是否启用成功，请刷新查看当前版本')
         return
       }
       setProgramActionMessage('所选程序版本已启用')
       await load().catch(() => { setProgramActionMessage('所选程序版本已启用，列表读取失败，请重新读取') })
-    } catch { setProgramAction(original); setProgramActionMessage('启用结果待确认，请读取当前启用版本；不会再次写入') }
+    } catch { setProgramAction(original); setProgramActionMessage('暂未确认是否启用成功，请刷新查看当前版本') }
     finally { programActionLock.current = false }
   }
   useEffect(() => {
@@ -344,7 +344,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
           setPrograms(current.map(toProgramView))
           if (current.find(item => String(item.id) === programAction.programId)?.currentVersionId === programAction.versionId) {
             setProgramAction(null); setProgramActionMessage('当前已启用所选程序版本')
-          } else setProgramActionMessage('尚未确认所选版本已启用，请稍后读取；不会重复写入')
+          } else setProgramActionMessage('暂未确认是否启用成功，请稍后刷新查看')
           return
         }
         const original = (await getJudgeProgramVerification(problemId, programAction.programId, programAction.versionId, /^[0-9]+$/.test(programAction.requestId) ? programAction.requestId : undefined)).find(item => String(item.id) === programAction.requestId)
@@ -352,17 +352,17 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
         failures = 0
         if (original && !['queued', 'running'].includes(original.status)) {
           setProgramAction(null)
-          setProgramActionMessage(original.status === 'completed' ? '本次程序检查通过；启用需单独确认' : '本次程序检查未通过，请检查程序后再操作')
+          setProgramActionMessage(original.status === 'completed' ? '程序检查通过，请点击启用以生效' : '本次程序检查未通过，请检查程序后再操作')
           await load()
           return
         }
-        setProgramActionMessage(original ? '原检查任务仍在处理中' : '原检查任务尚未找到，继续保留待确认状态')
+        setProgramActionMessage(original ? '检查仍在处理中' : '暂未找到检查记录，请稍后刷新')
         if (++polls < 120) timer = setTimeout(refresh, 2500)
-        else setProgramActionMessage('自动读取已暂停，请手动读取原检查；不会重新排队')
+        else setProgramActionMessage('检查耗时较长，请手动刷新查看进度')
       } catch (error) {
         if (!live) return
         const permanent = error instanceof ApiError && [401, 403, 404].includes(error.status)
-        setProgramActionMessage('原程序操作暂时无法读取，未重复写入')
+        setProgramActionMessage('暂无法获取操作状态，请刷新重试')
         if (!permanent && ++failures < 3) timer = setTimeout(refresh, 2500 * failures)
       }
     }
@@ -378,13 +378,13 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
       if (!result.ok) {
         const rejected = result.error.kind === 'http' && result.error.status >= 400 && result.error.status < 500
         setSelectorUnknown(!rejected)
-        setSelectorMessage(rejected ? result.error.userMessage || '策略更新未生效，请重新读取当前策略' : '策略更新结果尚未确认，请读取当前策略，不要重复写入')
+        setSelectorMessage(rejected ? result.error.userMessage || '策略更新未生效，请重新读取当前策略' : '暂未确认策略更新结果，请刷新查看当前策略')
         return
       }
-      setSelectorMessage(selectorMode === 'auto' ? '已设置为达到现有条件后自动采用；不代表正式数据已更新' : '已设置为仅评估，不自动采用')
+      setSelectorMessage(selectorMode === 'auto' ? '已设为达到条件后自动采用，正式数据仍需单独确认更新' : '已设置为仅评估，不自动采用')
       await load().catch(() => { setSelectorMessage('策略已更新，但列表读取失败，请重新读取') })
     } catch {
-      setSelectorUnknown(true); setSelectorMessage('策略更新结果尚未确认，请读取当前策略，不要重复写入')
+      setSelectorUnknown(true); setSelectorMessage('暂未确认策略更新结果，请刷新查看当前策略')
     } finally { selectorLock.current = false; setSelectorBusy(false) }
   }
   const readSelectorPolicy = async () => {
@@ -393,8 +393,8 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
     try {
       const current = await getCandidatePool(problemId)
       setCandidatePool(current); setSelectorObserved(true)
-      setSelectorMessage(current.policy.selectorMode === 'auto' ? '当前策略为达到现有条件后自动采用；此读取不证明之前请求的执行结果' : '当前策略为仅评估，不自动采用；此读取不证明之前请求的执行结果')
-    } catch { setSelectorMessage('当前策略读取失败，请稍后再读取；尚未再次写入') }
+      setSelectorMessage(current.policy.selectorMode === 'auto' ? '当前策略：达到条件后自动采用' : '当前策略：仅评估，不自动采用')
+    } catch { setSelectorMessage('策略读取失败，请稍后重试') }
     finally { selectorLock.current = false; setSelectorBusy(false) }
   }
   const rebuildCorpus = async () => {
@@ -421,18 +421,18 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
       const result = await emergencyPublishCandidate(problemId, { candidateId: emergencyCandidate, reason: emergencyReason })
       if (!result.ok) {
         if (result.error.kind === 'http' && result.error.status >= 400 && result.error.status < 500) setEmergencyMessage(result.error.userMessage || '紧急采用未生效，原因仍保留')
-        else { setPendingEmergency(original); setEmergencyMessage('采用结果待确认，请读取候选数据和原更新；不会重复采用') }
+        else { setPendingEmergency(original); setEmergencyMessage('暂未确认采用结果，请刷新查看记录') }
         return
       }
       if (result.data.promoted) {
-        setEmergencyMessage('候选数据已采用；贡献认定与奖励仍需分别查看')
+        setEmergencyMessage('候选数据已采用')
         setEmergencyCandidate(null); setEmergencyReason(''); setSelectorPreview(null)
       } else if (result.data.writerId) {
         setPendingEmergency({ ...original, writerId: result.data.writerId })
-        setEmergencyMessage('数据更新已排队，尚未生效；请读取原更新')
-      } else setEmergencyMessage('本次候选数据尚未采用，请核对候选状态；原因与输入仍保留')
+        setEmergencyMessage('数据更新已排队，请稍后刷新查看')
+      } else setEmergencyMessage('本次候选数据尚未采用，填写内容已保留，请核对候选状态')
       await load()
-    } catch { setPendingEmergency(original); setEmergencyMessage('采用结果待确认，原因仍保留；请读取原更新，不要重复采用') }
+    } catch { setPendingEmergency(original); setEmergencyMessage('暂未确认采用结果，填写内容已保留，请刷新查看') }
     finally { emergencyLock.current = false; setSaving(false) }
   }
   const readEmergencyResult = async () => {
@@ -444,11 +444,11 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
       setCandidatePool(current)
       const writer = original.writerId ? await getProblemTestSetWriter(problemId, original.writerId) : null
       if (writer?.status === 'SUCCEEDED' || current.candidates.some(item => item.id === original.candidateId && item.status === 'PROMOTED')) {
-        setPendingEmergency(null); setEmergencyCandidate(null); setEmergencyMessage('已读取到采用事实；正式使用范围、贡献认定与奖励仍需分别查看')
+        setPendingEmergency(null); setEmergencyCandidate(null); setEmergencyMessage('候选数据已采用')
       } else if (writer && ['FAILED', 'CANCELLED'].includes(writer.status)) {
-        setPendingEmergency(null); setEmergencyMessage('原更新未生效，原因仍保留，请核对后处理')
-      } else setEmergencyMessage('原采用仍待确认；不会重复执行，请稍后再读取')
-    } catch { setEmergencyMessage('原采用记录读取失败，原因继续保留；不会重复执行') }
+        setPendingEmergency(null); setEmergencyMessage('更新未生效，填写内容已保留，请重试')
+      } else setEmergencyMessage('采用仍在处理中，请稍后刷新查看')
+    } catch { setEmergencyMessage('采用记录读取失败，填写内容已保留，请重试') }
     finally { emergencyLock.current = false; setSaving(false) }
   }
 
@@ -478,7 +478,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
       setGenerationMessage('生成任务已创建，尚未采用为评测数据')
       showJob(result.data.id)
       setJobs(current => [result.data, ...current.filter(item => item.id !== result.data.id)])
-    } catch { setUnknownJobId(requestId); setGenerationMessage('创建结果待确认，参数已保留，请核对生成任务，不要重复提交') }
+    } catch { setUnknownJobId(requestId); setGenerationMessage('暂未确认是否创建成功，参数已保留，请刷新查看任务列表') }
     finally { generationLock.current = false; setSaving(false) }
   }
   const importInputs = async (files: File[]) => {
@@ -501,11 +501,11 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
       const result = await createDataGenerationJob(problemId, { ...selectedJob.retry, requestId })
       if (!result.ok) {
         if (result.error.kind !== 'http' || result.error.status >= 500) setUnknownJobId(requestId)
-        setJobError(result.error.userMessage || '重试结果未确认，请读取原任务'); return
+        setJobError(result.error.userMessage || '暂未确认重试结果，请查看任务状态'); return
       }
       showJob(result.data.id)
       setJobs(current => [result.data, ...current.filter(item => item.id !== result.data.id)])
-    } catch { setUnknownJobId(requestId); setJobError('重试结果未确认，不会重复创建任务') }
+    } catch { setUnknownJobId(requestId); setJobError('暂未确认重试结果，请稍后查看任务列表') }
     finally { generationLock.current = false; setSaving(false) }
   }
 
@@ -517,12 +517,12 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
       const original = await getDataGenerationJob(problemId, id)
       showJob(original.id); setSelectedJob(original)
       if (kind === 'adoption' && (!original.adoption || !['SUCCEEDED', 'FAILED', 'CANCELLED'].includes(original.adoption.status))) {
-        setGenerationMessage(original.adoption ? '原更新仍在排队，尚未生效；不会重复采用' : '已找到原任务，但采用结果仍待确认；不会重复采用')
+        setGenerationMessage(original.adoption ? '更新仍在排队中，请稍后查看' : '已找到生成任务，请稍后查看采用结果')
       } else {
         setUnknownJobId('')
-        setGenerationMessage(kind === 'generation' ? '已找回原生成任务，参数仍保留' : original.adoption?.status === 'SUCCEEDED' ? '所选数据已进入训练增强数据，正式数据未自动更新' : '原数据更新未生效，选择仍保留')
+        setGenerationMessage(kind === 'generation' ? '已找到生成任务，参数已保留' : original.adoption?.status === 'SUCCEEDED' ? '所选数据已进入训练增强数据，正式数据未自动更新' : '数据更新未生效，当前选择已保留')
       }
-    } catch { setGenerationMessage('原任务尚未读取成功，不会重新创建、重复采用或重复扣除额度') }
+    } catch { setGenerationMessage('暂未查到任务记录，请稍后重试') }
     finally { generationLock.current = false; setSaving(false) }
   }
 
@@ -552,7 +552,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
         failures = 0
         if (['queued', 'running', 'finalizing', 'promotion_pending'].includes(next.status)) {
           if (++polls < 120) timer = setTimeout(refresh, 2500)
-          else setJobError('任务仍在处理中，自动刷新已暂停；可继续读取原任务')
+          else setJobError('任务仍在处理中，请手动刷新查看进度')
         }
       } catch (error) {
         if (!live) return
@@ -604,14 +604,14 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
     try {
       const result = await promoteDataGenerationJob(problemId, attempt.jobId, attempt.body)
       if (!result.ok) {
-        if (result.error.kind !== 'http' || result.error.status >= 500) { setUnknownJobId(attempt.jobId); setGenerationMessage('采用结果待确认，请查询原生成任务，不要重复采用') }
+        if (result.error.kind !== 'http' || result.error.status >= 500) { setUnknownJobId(attempt.jobId); setGenerationMessage('暂未确认采用结果，请刷新查看任务状态') }
         else setGenerationMessage(result.error.userMessage || '数据未采用，选择仍保留')
         return
       }
       setGenerationMessage(result.data.status === 'SUCCEEDED' ? '所选数据已进入训练增强数据；正式数据仍需独立检查与更新' : ['FAILED', 'CANCELLED'].includes(result.data.status) ? '更新未生效，选择已保留' : '训练增强数据更新已排队，尚未生效')
       if (!['SUCCEEDED', 'FAILED', 'CANCELLED'].includes(result.data.status)) setUnknownJobId(attempt.jobId)
       setPollRevision(value => value + 1)
-    } catch { setUnknownJobId(attempt.jobId); setGenerationMessage('采用结果待确认，请查询原生成任务，不要重复采用') }
+    } catch { setUnknownJobId(attempt.jobId); setGenerationMessage('暂未确认采用结果，请刷新查看任务状态') }
     finally { adoptionLock.current = false; setSaving(false); setAdoptionConfirm(null) }
   }
 
@@ -619,7 +619,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
     {loadError && <div role="alert"><p>{loadError}</p><Button variant="ghost" onClick={() => void load()}>重新加载</Button></div>}
     {!managementSection && visibleTabs.length > 1 && <div className={styles.tabs}>{visibleTabs.map(([value, label]) => <Button key={value} variant="ghost" aria-selected={tab === value} onClick={() => setTab(value)}>{label}</Button>)}</div>}
 
-    {showPrograms && programActionMessage && <p role="status">{programActionMessage}{programAction && <Button variant="outline" onClick={() => setProgramActionReload(value => value + 1)}>读取原程序操作</Button>}</p>}
+    {showPrograms && programActionMessage && <p role="status">{programActionMessage}{programAction && <Button variant="outline" onClick={() => setProgramActionReload(value => value + 1)}>查看操作结果</Button>}</p>}
     <div data-management-focus="programs" hidden={!showPrograms}>
       {(programsVisited || showPrograms) && <>
       <section className={styles.card}>
@@ -698,7 +698,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
       <DataGenerationInputs mode={sourceMode} protocol={selectedGenerator?.protocol} protocolConfig={selectedGenerator?.protocolConfig} rows={generationRows} onChange={setGenerationRows} />
     <Button variant="primary" disabled={saving || Boolean(unknownJobId) || Boolean(loadError) || !standardAvailable || !validatorAvailable || (sourceMode === 'generator' && !generatorAvailable) || !generationRows.length} onClick={createJob}>{saving ? '正在创建…' : '创建生成任务'}</Button></section>}
     {generationMessage && ['generate', 'candidates'].includes(tab) && <p role="status">{generationMessage}</p>}
-    {unknownJobId && <Button variant="outline" disabled={saving} onClick={recoverOriginalJob}>读取原任务结果</Button>}
+    {unknownJobId && <Button variant="outline" disabled={saving} onClick={recoverOriginalJob}>查看任务状态</Button>}
     {showJobs && <div className={styles.columns}><section className={styles.card}><h3>生成任务</h3>{jobs.map(job => <Button variant="ghost" className={styles.job} key={job.id} aria-pressed={selectedJobId === job.id} onClick={() => openJob(job)}><strong>生成任务 D-{job.id.replace(/[^a-zA-Z0-9]/g, '').slice(-12).toUpperCase()}</strong><span>{displayLabel(JOB_STATUS_LABELS, job.status)} · {new Date(job.createdAt).toLocaleString('zh-CN')}</span></Button>)}{!jobs.length && <p>暂无生成任务</p>}</section>
       {selectedJobId && <section className={styles.card} aria-label="生成任务详情"><h3>生成任务详情</h3>{jobError && <div role="alert">{jobError}<Button variant="outline" onClick={() => setPollRevision(value => value + 1)}>重新读取</Button></div>}{!selectedJob ? <p>正在读取任务…</p> : <>
         <p>{displayLabel(JOB_STATUS_LABELS, selectedJob.status)} · {selectedJob.cases.filter(item => ['validated', 'promoted'].includes(item.status)).length} 项检查通过 / {selectedJob.cases.length} 项</p>
@@ -720,9 +720,9 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
           <Button variant={candidatePool.policy.selectorMode === 'auto' ? 'primary' : 'outline'} disabled={selectorBusy || selectorUnknown || (candidatePool.subtasks.length > 0 && !candidatePool.subtasks.some(item => item.autoSelection))} onClick={() => updateSelectorMode('auto')}>达到现有条件后自动采用</Button>
           <Button variant="outline" loading={saving} onClick={previewSelector}>预览自动质量检查</Button>
         </div>
-        {selectorMessage && <p role="status">{selectorMessage}</p>}{emergencyMessage && <p role="status">{emergencyMessage}{pendingEmergency && <Button variant="outline" disabled={saving} onClick={readEmergencyResult}>读取原采用记录</Button>}</p>}
+        {selectorMessage && <p role="status">{selectorMessage}</p>}{emergencyMessage && <p role="status">{emergencyMessage}{pendingEmergency && <Button variant="outline" disabled={saving} onClick={readEmergencyResult}>查看采用状态</Button>}</p>}
         {selectorUnknown && <Button variant="outline" loading={selectorBusy} onClick={readSelectorPolicy}>读取当前策略</Button>}
-        {selectorUnknown && selectorObserved && <Button variant="outline" disabled={selectorBusy} onClick={() => { setSelectorUnknown(false); setSelectorObserved(false); setSelectorMessage('已采用刚读取的策略作为后续编辑基准；此前请求仍不作成功判断') }}>以当前策略继续编辑</Button>}
+        {selectorUnknown && selectorObserved && <Button variant="outline" disabled={selectorBusy} onClick={() => { setSelectorUnknown(false); setSelectorObserved(false); setSelectorMessage('已同步当前策略') }}>以当前策略继续编辑</Button>}
         </details>
         {selectorPreview && <div className={styles.protocolCard}><strong>{selectorPreview.publishable ? '存在可采用的候选数据' : '当前没有候选数据达到自动采用条件'}</strong><span>共检查 {selectorPreview.candidates.length} 条候选数据。</span>{selectorPreview.candidates.map((item, index) => <details key={item.id}><summary>候选数据 {index + 1} · {candidateStatusLabel(item.status)}</summary>{item.decisions?.map(decision => <p key={decision.subtaskId}>子任务 {decision.subtaskId}：{decision.selected ? '建议采用' : '暂不采用'} · 质量提升 {decision.qualityGain.toFixed(1)} / 要求 {decision.requiredGain.toFixed(1)}</p>)}</details>)}</div>}
         <TableRoot><TableHead><TableRow><TableHeaderCell>候选数据</TableHeaderCell><TableHeaderCell>来源</TableHeaderCell><TableHeaderCell>贡献者</TableHeaderCell><TableHeaderCell>用途</TableHeaderCell><TableHeaderCell>状态</TableHeaderCell><TableHeaderCell>预计提升</TableHeaderCell><TableHeaderCell>操作</TableHeaderCell></TableRow></TableHead><TableBody>{candidatePool.candidates.map((item, index) => <TableRow key={item.id}><TableCell>候选数据 {index + 1}</TableCell><TableCell>{displayLabel(SOURCE_LABELS, item.source, '其他来源')}</TableCell><TableCell>{item.contributor?.username || '—'}</TableCell><TableCell>{displayLabel(TARGET_LABELS, item.targetRole, '用途待确认')}</TableCell><TableCell>{candidateStatusLabel(item.status)}</TableCell><TableCell>{item.marginalValue}</TableCell><TableCell>{item.targetRole === 'hack_gate' && ['ELIGIBLE', 'ELIGIBLE_NOT_SELECTED', 'WAITING_REPLACEMENT'].includes(item.status) ? <Button variant="outline" disabled={saving || Boolean(pendingEmergency)} onClick={() => { setEmergencyCandidate(item.id); setEmergencyReason('') }}>紧急发布</Button> : '—'}</TableCell></TableRow>)}</TableBody></TableRoot>

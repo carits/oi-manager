@@ -111,8 +111,6 @@ export default function StudentPage() {
           ))}
           {learningFeed.status === 'ready' && pendingTaskCount === 0 && !organizationLearningResource.data?.hasMore &&
             <p className={styles.inboxEmpty}>当前没有待完成的作业、训练或比赛</p>}
-          {(pendingTaskCount > displayedTasks.length || organizationLearningResource.data?.hasMore) &&
-            <p className={styles.inboxEmpty}>更多任务请查看对应列表</p>}
         </div>
       </section>
 

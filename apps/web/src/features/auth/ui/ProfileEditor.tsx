@@ -144,7 +144,7 @@ export function ProfileEditor() {
 
       {/* 表单区域 */}
       <form onSubmit={handleSubmit} className={unifiedStyles.u7}>
-        <FormField label="用户名" hint="账号用户名不可在这里修改；校园真实姓名由各学校身份资料独立管理。">
+        <FormField label="用户名" hint="用户名不支持修改；校园姓名请在对应学校资料中修改。">
           <Input
             type="text"
             value={user?.username || ''}
@@ -191,7 +191,7 @@ export function ProfileEditor() {
 
       <fieldset className={unifiedStyles.privacySettings}>
         <legend>个人主页公开内容</legend>
-        <p className={unifiedStyles.privacyHint}>关闭后，其他访问者不会看到对应统计；本人仍可查看。</p>
+        <p className={unifiedStyles.privacyHint}>关闭后仅自己可见</p>
         {([
           ['profile', '个人资料'],
           ['rating', 'Rating 与比赛表现'],

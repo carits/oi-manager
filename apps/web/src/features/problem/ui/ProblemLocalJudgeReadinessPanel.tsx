@@ -15,9 +15,9 @@ import styles from './ProblemJudgeAssetsPanel.module.css'
 const labels: Record<string, string> = {
   CONFIG_REQUIRED: '评测配置', CONFIG_NOT_APPLIED: '评测配置', CONFIG_VALID: '评测配置', SCORING_VALID: '评分与分组安排',
   FORMAL_DATA_VALIDATOR: '正式数据通过输入校验',
-  TESTDATA_COMPLETE: '当前正式测试文件', TESTDATA_INVENTORY_COVERAGE: '固定评测机库存覆盖当前正式文件', CHECKER_READY: '答案检查程序', INTERACTOR_READY: '交互程序',
-  MANAGER_READY: '通信管理程序', TESTDATA_HOME_READY: '固定评测机上的正式数据',
-  JUDGE_HOME_CONNECTED: '固定评测机在线且可接收任务', DATA_UNCHANGED: '检查期间数据未变化',
+  TESTDATA_COMPLETE: '当前正式测试文件', TESTDATA_INVENTORY_COVERAGE: '评测节点数据完整', CHECKER_READY: '答案检查程序', INTERACTOR_READY: '交互程序',
+  MANAGER_READY: '通信管理程序', TESTDATA_HOME_READY: '评测节点数据已同步',
+  JUDGE_HOME_CONNECTED: '评测节点在线', DATA_UNCHANGED: '检查期间数据未变化',
 }
 
 export function ProblemLocalJudgeReadinessPanel({ problemId, active, platformProblem }: { problemId: string; active: boolean; platformProblem?: boolean }) {
@@ -54,8 +54,8 @@ export function ProblemLocalJudgeReadinessPanel({ problemId, active, platformPro
   return <section className={styles.card} aria-label="本地评测就绪检查">
     <div className={styles.readinessHeader}><h3>本地评测就绪</h3><Button variant="ghost" icon={<RefreshCw size={16} />} disabled={loading} onClick={() => setReload(value => value + 1)}>重新检查</Button></div>
     {loading && !state && <p>正在核对当前配置与文件…</p>}
-    {loading && state && <p role="status">正在重新核对；下面保留上次检查结果，当前结论待确认。</p>}
-    {failed && <p role="alert">检查读取失败，当前是否可评测尚未确认；下面保留上次检查结果。</p>}
+    {loading && state && <p role="status">正在重新检查…</p>}
+    {failed && <p role="alert">检查读取失败，以下为上次检查结果。</p>}
     {!loading && !failed && !state && <p>尚未读取评测状态，请点击重新检查。</p>}
     {state && <>
       <div className={styles.readinessSummary} data-state={state.pending ? 'pending' : state.ready ? 'ready' : 'blocked'}>

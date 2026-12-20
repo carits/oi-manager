@@ -78,7 +78,7 @@ export default function TeacherPage() {
       <AsyncRegion state={inboxResource.state} onRetry={inboxResource.retry} emptyText="当前没有可展示的组织工作台数据" skeletonRows={5}>
         {() => data ? <>
           <section className={styles.section}>
-            <div className={styles.sectionHeader}><h2 className={styles.sectionTitle}>待处理事项</h2>{data.taskHasMore && <span className={styles.sectionHint}>仅显示部分事项，更多请查看对应列表</span>}</div>
+            <div className={styles.sectionHeader}><h2 className={styles.sectionTitle}>待处理事项</h2></div>
             <div className={styles.taskInbox}>
               {data.tasks.map(item => <Link prefetch={false} className={styles.taskItem} href={item.href} key={item.id}>
                 <span className={styles.taskUrgency} data-level={taskLevel(item)}>{taskIcon(item.kind)}{item.actionLabel}</span>

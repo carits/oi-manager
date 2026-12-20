@@ -21,11 +21,11 @@ describe('contest problem save integrity', () => {
   })
 
   it('refuses ordering when a new row lacks a server ID or IDs collide', () => {
-    expect(() => contestProblemOrders([{ id: 'new' }], new Map())).toThrow('尚未取得服务端条目 ID')
+    expect(() => contestProblemOrders([{ id: 'new' }], new Map())).toThrow('题目信息尚未就绪')
     expect(() => contestProblemOrders([
       { id: 'a', contestProblemId: 'same' },
       { id: 'b', contestProblemId: 'same' },
-    ], new Map())).toThrow('比赛条目 ID 重复')
+    ], new Map())).toThrow('题目列表异常')
   })
 
   it('only deletes entries that were present in the loaded baseline', () => {
@@ -43,7 +43,7 @@ describe('contest problem save integrity', () => {
     expect(() => assertContestProblemMembership(
       [{ id: 'entry-a', problemId: 'a' }, { id: 'entry-b', problemId: 'b' }],
       [{ id: 'entry-a' }],
-    )).toThrow('比赛题目集合已变化')
+    )).toThrow('保存期间比赛题目已被修改')
     expect(() => assertContestProblemMembership(
       [{ id: 'entry-a', problemId: 'a' }],
       [{ id: 'entry-a' }],

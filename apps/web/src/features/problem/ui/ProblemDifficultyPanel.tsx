@@ -126,7 +126,7 @@ export function ProblemDifficultyPanel({ problemId, active = true }: { problemId
       setMessage('难度评价已提交')
       await load()
     } catch {
-      if (scope === generation.current) setMessage('提交结果暂未确认，请刷新记录后核对；原内容重试不会重复提交')
+      if (scope === generation.current) setMessage('暂未确认是否提交成功，请刷新查看后再试')
     } finally { submitting.current = false; setBusy(false) }
   }
   const externalSummary = current?.externalRatingSummary?.length ? <p className={styles.muted}>外部评级：{current.externalRatingSummary.map(item => `${ojPlatformDisplayName(item.platform)} ${item.value}`).join('；')}（仅供参考）</p> : null
@@ -141,13 +141,13 @@ export function ProblemDifficultyPanel({ problemId, active = true }: { problemId
     {externalSummary}
     {message && <p role="status" className={styles.message}>{message}</p>}
     {baseline === null ? actions.length > 0 && <Button disabled={busy || errors.current} onClick={begin}>{current.canEvaluate ? '评定难度' : '建议难度'}</Button> : <div className={styles.form}>
-      {changed && <p role="alert">难度记录已变化。当前填写内容已保留，请核对最新记录后重新开始评价。</p>}
+      {changed && <p role="alert">难度记录已更新，当前填写内容已保留，请刷新核对后再提交。</p>}
       <FormField label="评定操作"><Select value={action} disabled={busy} onChange={event => { const next = event.target.value as Action; setAction(next); if (next === 'CALIBRATE') setLevel('') }}>{actions.map(value => <option key={value} value={value}>{difficultyActionLabel(value)}</option>)}</Select></FormField>
       {(action === 'SUGGEST' || action === 'CALIBRATE') && (
         <p className={styles.muted}>
           {action === 'SUGGEST'
             ? '建议不会替换已确认的有效等级。'
-            : '校准仅追加独立人工评定，不改变当前等级和状态；完成自己的评定前，历史不展示他人的校准。'}
+            : '校准仅记录本次人工评定，不直接修改当前难度；提交前暂不显示他人的校准记录。'}
         </p>
       )}
       <FormField label="难度等级" required={action !== 'REVIEW_REQUIRED'}><Select value={level} disabled={busy} onChange={event => setLevel(event.target.value as Level | '')}><option value="">待评定</option>{ProblemDifficultyLevels.map(item => <option key={item.code} value={item.code}>{formatProblemDifficulty(item.code)}</option>)}</Select></FormField>

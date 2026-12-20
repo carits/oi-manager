@@ -30,8 +30,8 @@ export function contestProblemOrders(rows: readonly ContestSaveRow[], createdIds
   const seen = new Set<string>()
   return rows.map((row, orderIndex) => {
     const id = row.contestProblemId || createdIds.get(row.id)
-    if (!id) throw new Error('题目尚未取得服务端条目 ID，未发送不完整排序')
-    if (seen.has(id)) throw new Error('比赛条目 ID 重复，未发送排序')
+    if (!id) throw new Error('题目信息尚未就绪，请重试')
+    if (seen.has(id)) throw new Error('题目列表异常，请刷新后重试')
     seen.add(id)
     return { id, orderIndex }
   })
@@ -41,6 +41,6 @@ export function contestProblemOrders(rows: readonly ContestSaveRow[], createdIds
 export function assertContestProblemMembership(server: readonly ContestProblemBaseline[], orders: readonly { id: string }[]) {
   const expected = new Set(orders.map(order => order.id))
   if (server.length !== expected.size || server.some(row => !expected.has(String(row.id)))) {
-    throw new Error('保存期间比赛题目集合已变化，未覆盖新的题目或排序；请核对服务器状态')
+    throw new Error('保存期间比赛题目已被修改，请刷新核对后重试')
   }
 }

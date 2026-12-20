@@ -198,7 +198,7 @@ export function ProblemTransferDialog({
       title="复制或迁移题目"
       loading={busy}
       onSubmit={() => void handleSubmit()}
-      submitText={pending ? '核对原操作' : preview ? '提交申请' : '检查转移条件'}
+      submitText={pending ? '查看操作结果' : preview ? '提交申请' : '检查转移条件'}
       submitDisabled={
         !pending &&
         (!ready || (!!preview && (!preview.allowed || (mode === 'MOVE' && confirmation.trim() !== number))))
@@ -207,7 +207,7 @@ export function ProblemTransferDialog({
       <div className={styles.form}>
         <strong>{title}</strong>
         {pending ? (
-          <p>正在核对原操作结果，不会再次创建副本。</p>
+          <p>正在查看操作结果，请稍候。</p>
         ) : (
           <>
             <label>
@@ -254,7 +254,7 @@ export function ProblemTransferDialog({
             )}
             {scope === 'personal' && !chooseSelf && (
               <label>
-                {canCopyWithinPersonalLibrary ? '接收账户 ID' : '接收账户 ID（留空则为本人）'}
+                {canCopyWithinPersonalLibrary ? '接收人账号' : '接收人账号（留空则为本人）'}
                 <Input
                   value={recipient}
                   inputMode="numeric"
@@ -327,7 +327,7 @@ export function ProblemTransferDialog({
                   </option>
                   {eligible.map((g) => (
                     <option key={g.id} value={g.id}>
-                      {g.onward ? '允许一次再导出' : '仅本次交付'} · {g.id} ·{' '}
+                      {g.onward ? '允许一次再导出' : '仅本次交付'} ·{' '}
                       {new Date(g.expiresAt).toLocaleDateString()} 到期
                     </option>
                   ))}

@@ -76,7 +76,7 @@ export function ProblemFormalDataPanel({
     if (!active) return
     const rows = slots.map(slot => ({
       label: slot.slot === 'STABLE' ? '正式评测数据' : '训练增强数据',
-      value: `${slot.mode.toUpperCase()} · ${slot.caseCount ?? 0} 个测试点${slot.writerGateClosed ? ' · 等待安全写入' : ''}`,
+      value: `${slot.mode.toUpperCase()} · ${slot.caseCount ?? 0} 个测试点${slot.writerGateClosed ? ' · 等待当前评测完成' : ''}`,
     }))
     if (selected) rows.push({ label: '本次正式更新', value: JOB_LABELS[selected.status] || '待确认' })
     onTechnicalRows?.(rows)
@@ -128,10 +128,10 @@ export function ProblemFormalDataPanel({
               : Boolean(current.writerId) || ['succeeded', 'failed', 'cancelled'].includes(current.status))
           if (observed) {
             setUnknownId('')
-            setMessage('已读取原更新任务状态，请核对下方检查与写入结果。')
+            setMessage('已刷新更新状态，请查看下方检查与生效结果。')
             return
           }
-          setMessage('已找到原更新任务，正在等待处理结果确认，不会重复发起。')
+          setMessage('正在处理本次更新，请等待结果确认。')
           if (++unknownPolls <= 3) timer = setTimeout(refresh, unknownPolls * 3000)
           return
         }
@@ -176,7 +176,7 @@ export function ProblemFormalDataPanel({
         setError('当前操作未通过前置校验，请核对评测程序与测试数据状态后再试。')
       } else {
         setUnknownId(originalId)
-        setError('请求响应未确认，系统正在读取原任务以避免重复更新。')
+        setError('暂未收到更新结果，正在重新获取任务状态…')
       }
     } finally {
       busyRef.current = false
@@ -217,7 +217,7 @@ export function ProblemFormalDataPanel({
           ? '正式评测数据已更新生效，关联的有效贡献已自动完成贡献值结算。'
           : ['FAILED', 'CANCELLED'].includes(writer.status)
             ? '本次更新未生效，原正式评测数据保持不变。'
-            : '更新已进入安全写入队列；在途评测完成后自动切换并结算贡献值。',
+            : '已加入更新队列，将在当前评测完成后自动切换并结算贡献值。',
       )
     }, selected.id, 'apply')
   }
@@ -253,7 +253,7 @@ export function ProblemFormalDataPanel({
               <dd>
                 {stableSlot.mode.toUpperCase()} · {stableSlot.caseCount ?? 0} 个测试点
                 {stableSlot.mode === 'oi' ? ` · ${stableSlot.subtaskCount ?? 0} 个子任务` : ''}
-                {stableSlot.writerGateClosed ? ' · 等待安全更新' : ''}
+                {stableSlot.writerGateClosed ? ' · 等待更新完成' : ''}
               </dd>
             </div>
           )}

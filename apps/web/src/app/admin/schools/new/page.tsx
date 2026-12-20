@@ -280,7 +280,7 @@ export default function NewSchoolPage() {
         </Section>
 
         {/* 创建人信息 */}
-        <Section title="学校负责人（创建管理员账号）">
+        <Section title="学校负责人">
 
 
           <div className={unifiedStyles.u8}>

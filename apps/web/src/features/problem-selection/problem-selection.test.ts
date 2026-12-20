@@ -138,7 +138,7 @@ Baekjoon | 28057 | 1 | AN
     const ready = { ...found, problem: { ...found.problem!, stableData: { slot: 'STABLE' as const, graphHash: 'hash', fencingToken: 0, mode: 'acm' as const } } }
     const result = prepareProblemSelection([ready], [], 'stable')
     expect(result.accepted).toHaveLength(1)
-    expect(result.rows[0].message).toContain('仍需保存')
+    expect(result.rows[0].message).toContain('记得保存')
   })
   it('keeps contest and training creation task-oriented instead of wizard/table driven', () => {
     const contest = read('../contest/ui/ContestFormModal.tsx')

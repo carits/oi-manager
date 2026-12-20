@@ -16,7 +16,7 @@ export function DataGenerationInputs({ mode, protocol, protocolConfig, rows, onC
   const structured = protocol === 'oj.generator/v1'
   const update = (key: string, patch: Partial<GenerationInputRow>) => onChange(rows.map(row => row.key === key ? { ...row, ...patch } : row))
   return <div className={styles.preview}>
-    {structured && !config && <p role="alert">生成程序的参数定义无法读取，请检查程序版本。</p>}
+    {structured && !config && <p role="alert">无法读取生成程序的参数配置，请检查生成程序。</p>}
     {rows.map((row, index) => <fieldset key={row.key} className={styles.generationInput}><legend>测试点 {index + 1}</legend><div className={styles.formRow}><label>名称<Input value={row.name} maxLength={80} onChange={event => update(row.key, { name: event.target.value })} /></label>
       {mode === 'generator' && !structured && (row.seedEnabled
         ? <label>种子（可选）<Input value={row.seed} placeholder="留空则由系统生成" onChange={event => update(row.key, { seed: event.target.value })} /></label>

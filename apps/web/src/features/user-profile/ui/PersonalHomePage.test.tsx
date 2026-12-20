@@ -136,6 +136,6 @@ describe('个人首页与个人档案统一', () => {
     expect(personalContestState('2026-10-25T01:00:00Z', '2026-10-25T02:00:00Z', Date.parse('2026-10-25T00:00:00Z'))).toBe('即将开始')
     expect(personalContestState('2026-10-25T01:00:00Z', '2026-10-25T02:00:00Z', Date.parse('2026-10-25T01:30:00Z'))).toBe('进行中')
     expect(personalContestState('2026-10-25T01:00:00Z', '2026-10-25T02:00:00Z', Date.parse('2026-10-25T03:00:00Z'))).toBe('已结束')
-    expect(ratingTrackLabel('FUTURE_INTERNAL_VALUE')).toBe('赛道待确认')
+    expect(ratingTrackLabel('FUTURE_INTERNAL_VALUE')).toBe('其他')
   })
 })

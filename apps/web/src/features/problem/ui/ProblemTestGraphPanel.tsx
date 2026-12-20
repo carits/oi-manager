@@ -270,9 +270,9 @@ export function ProblemTestGraphPanel({ problemId, onDirtyChange }: { problemId:
         overrideReason: overrideReason.trim() || undefined,
       })
       if (!result.ok) {
-        if (result.error.kind !== 'http' || result.error.status >= 500) { setOperation({ status: 'unknown', message: '更新结果待确认，请查询原操作，不要重复应用' }); return }
+        if (result.error.kind !== 'http' || result.error.status >= 500) { setOperation({ status: 'unknown', message: '暂未确认更新结果，请查看更新状态' }); return }
         if (result.error.code === 'TEST_GRAPH_STALE') setConflict(true)
-        setOperation({ status: 'rejected', message: result.error.code === 'TEST_GRAPH_STALE' ? '测试数据已被其他管理员修改，当前草稿仍保留，请核对后重新加载' : result.error.userMessage || '更新未生效，当前修改仍保留' })
+        setOperation({ status: 'rejected', message: result.error.code === 'TEST_GRAPH_STALE' ? '测试数据已被他人修改，当前修改已保留，请核对后重新加载' : result.error.userMessage || '更新未生效，当前修改仍保留' })
         return
       }
       const outcome = result.data.mutation
@@ -286,7 +286,7 @@ export function ProblemTestGraphPanel({ problemId, onDirtyChange }: { problemId:
         toast.success(outcome.message)
       } else if (outcome.status === 'queued') { pendingDraft.current = submitted; toast.success(outcome.message) }
       else toast.error(outcome.message)
-    } catch { setOperation({ status: 'unknown', message: '更新结果待确认，修改已保留，请核对更新记录，不要重复应用' }) }
+    } catch { setOperation({ status: 'unknown', message: '暂未确认更新结果，当前修改已保留，请查看更新状态' }) }
     finally { saveLock.current = false; setSaving(false) }
   }
 
@@ -295,18 +295,18 @@ export function ProblemTestGraphPanel({ problemId, onDirtyChange }: { problemId:
     saveLock.current = true; setSaving(true)
     try {
       const writer = operation?.operationId ? await getProblemTestSetWriter(problemId, operation.operationId) : await getProblemTestSetWriterByRequest(problemId, saveRequestId.current)
-      if (!writer) { toast.error('尚未找到原更新记录，请稍后再核对'); return }
+      if (!writer) { toast.error('暂未找到更新记录，请稍后再试'); return }
       if (writer.status === 'SUCCEEDED') {
         const latest = await getProblemTestGraph(problemId, targetSlot.current)
         const submitted = pendingDraft.current
-        if (latest.fencingToken !== baseFence.current + 1) { setConflict(true); setOperation({ status: 'applied', operationId: writer.id, message: '本次更新已生效，但数据随后又有变化，请核对后重新加载' }); return }
+        if (latest.fencingToken !== baseFence.current + 1) { setConflict(true); setOperation({ status: 'applied', operationId: writer.id, message: '更新已生效，但数据随后有变化，请核对后重新加载' }); return }
         if (submitted && JSON.stringify(draftRef.current) === JSON.stringify(submitted)) replaceGraphData(latest)
         else { setGraph(latest); setConflict(true) }
         pendingDraft.current = null
         setOperation({ status: 'applied', operationId: writer.id, message: '评测数据更新已生效' })
       } else if (['FAILED', 'CANCELLED'].includes(writer.status)) setOperation({ status: 'rejected', operationId: writer.id, message: '更新未生效，修改已保留，请核对数据后重试' })
-      else setOperation(current => current && { ...current, message: '评测数据仍在等待安全更新，尚未生效' })
-    } catch { toast.error('暂时无法核对更新状态，修改和原任务已保留') }
+      else setOperation(current => current && { ...current, message: '评测数据仍在等待更新完成' })
+    } catch { toast.error('暂时无法查看更新状态，当前修改已保留') }
     finally { saveLock.current = false; setSaving(false) }
   }
 
@@ -406,7 +406,7 @@ export function ProblemTestGraphPanel({ problemId, onDirtyChange }: { problemId:
       if (error instanceof ApiError && error.kind === 'http' && error.status >= 400 && error.status < 500) {
         setPoolMessage(error.userMessage || '操作未生效，当前输入仍保留')
       } else {
-        setPendingPool(pending); setPoolMessage('操作结果待确认，请读取当前记录；不会重复执行，当前输入仍保留')
+        setPendingPool(pending); setPoolMessage('暂未确认操作结果，当前输入已保留，请刷新查看')
       }
       return false
     } finally { poolLock.current = false; setPoolBusy(false) }
@@ -425,11 +425,11 @@ export function ProblemTestGraphPanel({ problemId, onDirtyChange }: { problemId:
         : original.kind === 'protection'
           ? current.testcases.some(item => item.id === original.id && item.isProtected === original.isProtected)
           : original.pairs.every(pair => current.pairs.some(item => item.inputFileId === pair.inputFileId && item.outputFileId === pair.outputFileId && Boolean(item.testcaseId)))
-      if (!confirmed) { setPoolMessage('当前记录尚未达到本次目标，请稍后再读取；不会重复执行'); return }
-      setPendingPool(null); setPoolMessage('当前记录已达到本次目标；本次读取没有重复写入，也不改变未应用的分组草稿')
+      if (!confirmed) { setPoolMessage('暂未更新到最新状态，请稍后再试'); return }
+      setPendingPool(null); setPoolMessage('状态已更新，当前未保存的分组修改已保留')
       if (original.kind === 'delete') setDeleteFile(null)
       if (original.kind === 'protection') setProtectingTestcase(null)
-    } catch { setPoolMessage('当前记录读取失败，结果继续待确认；输入和分组草稿仍保留') }
+    } catch { setPoolMessage('记录读取失败，当前修改已保留，请重试') }
     finally { poolLock.current = false; setPoolBusy(false) }
   }
 
@@ -500,9 +500,9 @@ export function ProblemTestGraphPanel({ problemId, onDirtyChange }: { problemId:
           : `本批文件已导入${result.data.outcome === 'pending' ? '，正在检查并启用' : ''}；请继续安排到评分组`)
       } else {
         const rejected = result.error.kind === 'http' && result.error.status >= 400 && result.error.status < 500
-        setUploadAttempt({ files, mode, status: rejected ? 'rejected' : 'unknown', message: rejected ? '本批未上传，文件已保留，可修正后重试。' : '上传结果待确认，文件已保留；请读取原导入操作，不要重复上传。' })
+        setUploadAttempt({ files, mode, status: rejected ? 'rejected' : 'unknown', message: rejected ? '本批未上传，文件已保留，可修正后重试。' : '暂未确认上传结果，待上传文件已保留，请刷新查看服务器文件。' })
       }
-    } catch { setUploadAttempt({ files, mode, status: 'unknown', message: '上传结果待确认，文件已保留；请读取原导入操作，不要重复上传。' }) }
+    } catch { setUploadAttempt({ files, mode, status: 'unknown', message: '暂未确认上传结果，待上传文件已保留，请刷新查看服务器文件。' }) }
     finally { uploadLock.current = false; setUploading(false); if (uploadRef.current) uploadRef.current.value = '' }
   }
   const handleUpload = async (files: File[], mode: 'official' | 'sample' = uploadMode) => {
@@ -520,16 +520,16 @@ export function ProblemTestGraphPanel({ problemId, onDirtyChange }: { problemId:
       if (current.fencingToken !== baseFence.current) setConflict(true)
       if (original.status !== 'unknown') return
       if (original.files.some(file => /\.zip$/i.test(file.name)) || !globalThis.crypto?.subtle) {
-        setUploadAttempt({ ...original, message: '文件池已读取，但无法逐项核对本批内容；继续保留待确认，不重复上传。' })
+        setUploadAttempt({ ...original, message: '暂无法逐项核对压缩包内容，请稍后重试。' })
         return
       }
       const checks = await Promise.all(original.files.map(async file => {
         const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()))).map(value => value.toString(16).padStart(2, '0')).join('')
         return current.files.some(item => item.sha256 === hash && item.size === file.size)
       }))
-      if (checks.every(Boolean)) { setUploadAttempt(null); toast.success('现有服务器文件与本批逐项一致；没有重复上传，也不代表已用于评测') }
-      else setUploadAttempt({ ...original, message: '尚未找到与本批全部一致的服务器文件，继续保留待确认；不会自动重试。' })
-    } catch { setUploadAttempt({ ...original, message: '读取文件池失败，文件仍保留；没有重复上传。' }) }
+      if (checks.every(Boolean)) { setUploadAttempt(null); toast.success('服务器已有全部对应文件，尚未分配到评分组') }
+      else setUploadAttempt({ ...original, message: '未找到全部对应文件，请稍后重试或重新上传。' })
+    } catch { setUploadAttempt({ ...original, message: '读取服务器文件失败，待上传文件已保留，请重试。' }) }
     finally { uploadLock.current = false; setUploading(false) }
   }
 
@@ -561,11 +561,11 @@ export function ProblemTestGraphPanel({ problemId, onDirtyChange }: { problemId:
       <p role="status">{uploadAttempt.message}</p>
       <ul>{uploadAttempt.files.map((file, index) => <li key={index}>{file.name}{uploadAttempt.status === 'rejected' && <Button variant="ghost" disabled={uploading} onClick={() => setUploadAttempt(current => current && { ...current, files: current.files.filter((_, position) => position !== index) })}>移除</Button>}</li>)}</ul>
       <Button variant="outline" disabled={uploading} onClick={readUploadResult}>读取服务器文件</Button>
-      {uploadAttempt.status === 'rejected' && <Button variant="primary" disabled={uploading || !uploadAttempt.files.length} onClick={() => uploadBatch(uploadAttempt.files, uploadAttempt.mode)}>重试保留的文件（将生成新编号）</Button>}
+      {uploadAttempt.status === 'rejected' && <Button variant="primary" disabled={uploading || !uploadAttempt.files.length} onClick={() => uploadBatch(uploadAttempt.files, uploadAttempt.mode)}>重新上传</Button>}
       {uploadAttempt.status !== 'unknown' && <Button variant="ghost" disabled={uploading} onClick={() => setUploadAttempt(null)}>取消本批上传</Button>}
     </section>}
     {poolMessage && <div role="status"><p>{poolMessage}</p>{pendingPool && <Button variant="outline" loading={poolBusy} onClick={readPoolResult}>读取当前测试点和文件</Button>}</div>}
-    {conflict && <p role="alert" className={styles.error}>测试数据已在其他操作中更新。当前分组修改仍保留，请核对后重新加载；不会自动使用新版本覆盖。</p>}
+    {conflict && <p role="alert" className={styles.error}>测试数据已有更新，当前分组修改已保留，请核对后重新加载。</p>}
     {operation && <div role="status"><span>{operation.message}</span>{(operation.operationId || saveRequestId.current) && ['queued', 'unknown'].includes(operation.status) && <Button variant="outline" size="sm" onClick={checkOperation}>查看更新状态</Button>}</div>}
     {graph.pairIssues?.length > 0 && <div role="alert" className={styles.validationBar}>{graph.pairIssues.map(issue => <p key={issue.key}>{issue.filenames.join('、')}：{issue.kind === 'ambiguous' ? '输入或答案存在多个候选，无法自动配对' : issue.kind === 'missing_input' ? '缺少输入文件' : '缺少答案文件'}</p>)}</div>}
     <div className={styles.poolToolbar}><Input value={overrideReason} onChange={event => setOverrideReason(event.target.value)} placeholder="需要超出默认数据限制时，请填写发布原因（至少 10 字）" aria-label="强制发布原因" /></div>

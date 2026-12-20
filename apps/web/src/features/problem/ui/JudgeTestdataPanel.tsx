@@ -109,7 +109,7 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
     try {
       const state = await listProblemTestSetSlots(problemId)
       const currentFence = state.slots.find(item => item.slot === slot.current)?.fencingToken
-      if (baseFence.current == null || currentFence !== baseFence.current + 1) { setReady(false); toast.error('本次更新已生效，但数据随后又有变化；当前选择保留，请核对后重新读取'); return }
+      if (baseFence.current == null || currentFence !== baseFence.current + 1) { setReady(false); toast.error('更新已生效，但数据随后有变化，当前选择已保留，请刷新核对'); return }
       baseline.current = JSON.stringify(selection)
       baseFence.current = currentFence
       setAdjustMode(false)
@@ -130,7 +130,7 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
     try {
       const result = await applyProblemTestdataSelection(problemId, { requestId, slot: slot.current, expectedFencingToken: baseFence.current, pairs: resolved as Array<{ inputFileId: string; outputFileId: string }> })
       if (!result.ok) {
-        setOperation({ status: result.error.kind !== 'http' || result.error.status >= 500 ? 'unknown' : 'rejected', message: result.error.kind !== 'http' || result.error.status >= 500 ? '更新结果待确认，选择已保留，请核对更新记录，不要重复应用' : result.error.userMessage || '更新未生效，选择已保留' })
+        setOperation({ status: result.error.kind !== 'http' || result.error.status >= 500 ? 'unknown' : 'rejected', message: result.error.kind !== 'http' || result.error.status >= 500 ? '暂未确认更新结果，当前选择已保留，请查看更新状态' : result.error.userMessage || '更新未生效，选择已保留' })
         return
       }
       submittedSelection.current = snapshot
@@ -139,18 +139,18 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
       setOperation({ status, id: writer.id, message: status === 'applied' ? '所选测试点已进入评测数据' : status === 'queued' ? '测试数据更新已排队，尚未生效' : '更新未生效，选择已保留' })
       if (status === 'applied') await recordApplied(snapshot)
       setConfirmOpen(false)
-    } catch { setOperation({ status: 'unknown', message: '更新结果待确认，选择已保留，请核对更新记录，不要重复应用' }) }
+    } catch { setOperation({ status: 'unknown', message: '暂未确认更新结果，当前选择已保留，请查看更新状态' }) }
     finally { setApplying(false) }
   }
   const checkOperation = async () => {
     if (!operation?.id && !saveRequestId.current) return
     try {
       const writer = operation?.id ? await getProblemTestSetWriter(problemId, operation.id) : await getProblemTestSetWriterByRequest(problemId, saveRequestId.current)
-      if (!writer) { toast.error('尚未找到原更新记录，请稍后再核对'); return }
+      if (!writer) { toast.error('暂未找到更新记录，请稍后再试'); return }
       if (writer.status === 'SUCCEEDED') { await recordApplied(submittedSelection.current); setOperation({ status: 'applied', id: writer.id, message: '测试数据更新已生效' }) }
       else if (['FAILED', 'CANCELLED'].includes(writer.status)) setOperation({ status: 'rejected', id: writer.id, message: '更新未生效，选择已保留，请核对数据后重试' })
-      else setOperation(current => current && { ...current, message: '仍在等待安全更新，尚未生效' })
-    } catch { toast.error('暂时无法核对原更新任务') }
+      else setOperation(current => current && { ...current, message: '仍在等待更新完成' })
+    } catch { toast.error('暂时无法查看更新状态') }
   }
 
   const reloadData = async () => {
@@ -485,7 +485,7 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
         </TableRoot> : <p className={styles.sampleEmpty}>暂无完整评测数据</p>}
       </div>
     </div>
-    <ConfirmDialog isOpen={confirmReload} onClose={() => setConfirmReload(false)} onConfirm={() => { setConfirmReload(false); void reloadData() }} title="放弃尚未应用的选择？" message="重新读取会使用当前数据安排，未应用的选择将被放弃。" confirmText="重新读取" danger />
+    <ConfirmDialog isOpen={confirmReload} onClose={() => setConfirmReload(false)} onConfirm={() => { setConfirmReload(false); void reloadData() }} title="放弃未保存的调整？" message="重新读取将恢复为当前数据安排，未保存的调整将会丢失。" confirmText="重新读取" danger />
     <ConfirmDialog isOpen={confirmOpen} onClose={() => setConfirmOpen(false)} onConfirm={apply} loading={applying} title="应用测试点安排？" message={`将 ${selected.length} 组测试点用于${slot.current === 'EVOLVING' ? '训练增强' : '正式'}评测数据。历史结果不会重判；数据正在使用时将排队等待。`} confirmText="确认应用" />
   </section>
 }

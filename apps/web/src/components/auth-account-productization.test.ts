@@ -8,7 +8,7 @@ describe('account and authentication productization', () => {
     const source = read('../features/auth/ui/ProfileEditor.tsx')
     expect(source).toContain('用户名')
     expect(source).toContain('readOnly')
-    expect(source).toContain('校园真实姓名由各学校身份资料独立管理')
+    expect(source).toContain('校园姓名请在对应学校资料中修改')
     expect(source).not.toContain("handleChange('name'")
   })
 

@@ -352,7 +352,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
     try {
       setLoading(true)
       const data = await getProblemJudgeSettings(problemId)
-      if (expectedFingerprint && configFingerprintRef.current !== expectedFingerprint) { setModeOutcome({ status: 'applied', message: '赛制已更新，但读取期间有新增修改；输入保留，请核对后重新读取' }); return }
+      if (expectedFingerprint && configFingerprintRef.current !== expectedFingerprint) { setModeOutcome({ status: 'applied', message: '赛制已更新，当前修改已保留，请核对后刷新配置。' }); return }
       if (data) {
         const { config, problemType: pt, timeLimit: tl, memoryLimit: ml } = data
         baseRef.current = { updatedAt: data.updatedAt, fencingToken: data.expectedFencingToken }
@@ -561,7 +561,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
       }
       const outcome: JudgeSaveOutcome = result.data.mutation
       if (outcome.status === 'applied') {
-        if (result.data.mutation.operationId && result.data.mutation.expectedFencingToken !== (base.fencingToken ?? 0) + 1) { toast.error('本次配置已生效，但数据随后又有变化；当前输入保留，请重新核对配置'); return outcome }
+        if (result.data.mutation.operationId && result.data.mutation.expectedFencingToken !== (base.fencingToken ?? 0) + 1) { toast.error('配置已保存，但数据随后有变化，请刷新核对'); return outcome }
         initialConfigRef.current = submittedFingerprint
         baseRef.current = { updatedAt: result.data.updatedAt, fencingToken: result.data.mutation.expectedFencingToken }
         setConfigRevision(value => value + 1)
@@ -594,7 +594,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
         ? await getProblemTestSetWriter(problemId, pendingConfig.operationId)
         : await getProblemTestSetWriterByRequest(problemId, pendingConfig.requestId)
       if (!writer) {
-        setConfigNotice('暂未找到原任务，请稍后再查看。')
+        setConfigNotice('暂未找到更新记录，请稍后再试。')
         return
       }
       if (writer.status === 'FAILED' || writer.status === 'CANCELLED') {
@@ -609,7 +609,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
       const latest = await getProblemJudgeSettings(problemId)
       setPendingConfig(null)
       if (latest.expectedFencingToken !== pendingConfig.expectedFence) {
-        setConfigNotice('评测配置已生效，但数据随后又有变化。当前输入已保留，请重新核对配置。')
+        setConfigNotice('评测配置已保存，但数据随后有变化，请刷新核对。')
         return
       }
       // 核对时只更新已提交的基线，保留排队期间继续编辑的内容。
@@ -620,7 +620,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
         ? '评测配置已生效。' : '评测配置已生效，后续修改尚未保存。')
       onApplied?.(latest.updatedAt)
     } catch {
-      setConfigNotice('暂时无法核对原任务，修改已保留，请稍后再查看。')
+      setConfigNotice('暂时无法查看更新状态，修改已保留，请稍后再试。')
     } finally {
       configLock.current = false
       setCheckingConfig(false)
@@ -631,9 +631,9 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
     const original = modeRequest.current
     if (!original) return
     setLoadedJudgeMode(original.target)
-    if (configFingerprintRef.current !== original.fingerprint) { setModeOutcome({ status: 'applied', message: '赛制更新已生效，但本地有新增修改；输入保留，请核对后重新读取配置' }); return }
+    if (configFingerprintRef.current !== original.fingerprint) { setModeOutcome({ status: 'applied', message: '赛制已更新，当前修改已保留，请核对后刷新配置' }); return }
     const latest = await getProblemJudgeSettings(problemId)
-    if (latest.expectedFencingToken !== original.fence + 1) { setModeOutcome({ status: 'applied', message: '本次赛制更新已生效，但数据随后又有变化，请核对后重新读取' }); return }
+    if (latest.expectedFencingToken !== original.fence + 1) { setModeOutcome({ status: 'applied', message: '赛制已更新，但数据随后有变化，请刷新核对' }); return }
     setModeOutcome({ status: 'applied', message: '评测赛制已更新，反例设置需重新确认' })
     await fetchJudgeConfig(original.fingerprint)
   }
@@ -653,19 +653,19 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
         setPendingJudgeMode(null); toast.success('首次评测方式已选择，应用配置后生效'); return
       }
       if (initialConfigRef.current && initialConfigRef.current !== JSON.stringify(configForYaml)) { toast.error('请先应用或明确放弃当前配置修改，再切换已生效赛制'); return }
-      if (baseRef.current?.fencingToken !== targetSlot.fencingToken) { setModeOutcome({ status: 'rejected', message: '配置已被其他页面更新，当前输入保留；请核对后重新读取' }); return }
+      if (baseRef.current?.fencingToken !== targetSlot.fencingToken) { setModeOutcome({ status: 'rejected', message: '配置已被他人修改，当前修改已保留，请刷新核对' }); return }
       modeRequest.current = { id: createClientUUID(), target: targetMode, fence: targetSlot.fencingToken, fingerprint: configFingerprintRef.current }
       writing = true
       const result = await transitionProblemJudgeMode(problemId, { requestId: modeRequest.current.id, targetMode, slot: 'STABLE', expectedFencingToken: baseRef.current.fencingToken! })
       setPendingJudgeMode(null)
       if (!result.ok) {
-        setModeOutcome({ status: result.error.kind === 'http' && result.error.status >= 400 && result.error.status < 500 ? 'rejected' : 'unknown', message: result.error.kind === 'http' && result.error.status >= 400 && result.error.status < 500 ? publicErrorMessage(result.error, '赛制未更新，输入仍保留') : '赛制更新结果待确认，请读取原任务，不要重复切换' }); return
+        setModeOutcome({ status: result.error.kind === 'http' && result.error.status >= 400 && result.error.status < 500 ? 'rejected' : 'unknown', message: result.error.kind === 'http' && result.error.status >= 400 && result.error.status < 500 ? publicErrorMessage(result.error, '赛制未更新，当前修改已保留') : '暂未确认赛制更新结果，请查看更新状态' }); return
       }
       if (result.data.status === 'SUCCEEDED') await finishModeTransition()
-      else setModeOutcome({ status: ['FAILED', 'CANCELLED'].includes(result.data.status) ? 'rejected' : 'queued', message: ['FAILED', 'CANCELLED'].includes(result.data.status) ? '赛制更新未生效，当前输入保留' : '赛制更新仍在等待，当前赛制未改变' })
+      else setModeOutcome({ status: ['FAILED', 'CANCELLED'].includes(result.data.status) ? 'rejected' : 'queued', message: ['FAILED', 'CANCELLED'].includes(result.data.status) ? '赛制更新未生效，当前修改已保留' : '赛制更新仍在等待，当前赛制未改变' })
     } catch {
       setPendingJudgeMode(null)
-      setModeOutcome({ status: writing ? 'unknown' : 'rejected', message: writing ? '赛制更新结果待确认，请读取原任务；输入仍保留' : '原数据读取失败，本次未发起赛制更新' })
+      setModeOutcome({ status: writing ? 'unknown' : 'rejected', message: writing ? '暂未确认赛制更新结果，当前修改已保留，请查看更新状态' : '数据读取失败，未发起赛制切换' })
     } finally { modeLock.current = false; setTransitioningMode(false) }
   }
   const checkModeTransition = async () => {
@@ -674,10 +674,10 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
     modeLock.current = true; setTransitioningMode(true)
     try {
       const writer = await getProblemTestSetWriterByRequest(problemId, original.id)
-      if (!writer) { setModeOutcome({ status: 'unknown', message: '原赛制更新暂未找到，请稍后再次读取；不会重新切换' }); return }
+      if (!writer) { setModeOutcome({ status: 'unknown', message: '暂未找到赛制更新记录，请稍后再试' }); return }
       if (writer.status === 'SUCCEEDED') await finishModeTransition()
-      else setModeOutcome({ status: ['FAILED', 'CANCELLED'].includes(writer.status) ? 'rejected' : 'queued', message: ['FAILED', 'CANCELLED'].includes(writer.status) ? '原赛制更新未生效，输入仍保留' : '原更新仍在等待，当前赛制未改变' })
-    } catch { setModeOutcome({ status: 'unknown', message: '原更新暂时无法读取，结果仍待确认；不会重新切换' }) }
+      else setModeOutcome({ status: ['FAILED', 'CANCELLED'].includes(writer.status) ? 'rejected' : 'queued', message: ['FAILED', 'CANCELLED'].includes(writer.status) ? '赛制更新未生效，当前修改已保留' : '赛制仍在更新中，请稍后再试' })
+    } catch { setModeOutcome({ status: 'unknown', message: '暂无法获取更新状态，请稍后再试' }) }
     finally { modeLock.current = false; setTransitioningMode(false) }
   }
 
@@ -720,7 +720,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
       operationId = created.data.operationId
       const uploaded = await uploadProblemDataImport(problemId, created.data.operationId, files, kind)
       if (!uploaded.success) {
-        setUploadAttempt({ operationId: created.data.operationId, files, kind, status: uploaded.status >= 500 ? 'unknown' : 'rejected', message: uploaded.status >= 500 ? '上传结果待确认；请查看导入状态，不要重复上传。' : (uploaded.message || '本批文件未上传，待上传文件已保留。') })
+        setUploadAttempt({ operationId: created.data.operationId, files, kind, status: uploaded.status >= 500 ? 'unknown' : 'rejected', message: uploaded.status >= 500 ? '暂未确认上传结果，请查看导入状态。' : (uploaded.message || '本批文件未上传，待上传文件已保留。') })
         return
       }
       const result = await commitProblemDataImport(problemId, created.data.operationId, dataStatus?.local.statusRevision)
@@ -731,10 +731,10 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
         await fetchDataStatus()
       } else {
         const rejected = result.error.status >= 400 && result.error.status < 500
-        setUploadAttempt({ operationId: created.data.operationId, files, kind, status: rejected ? 'rejected' : 'unknown', message: result.error.userMessage || (rejected ? '数据检查未通过，原正式数据未改变。' : '导入结果待确认，请先查看操作状态。') })
+        setUploadAttempt({ operationId: created.data.operationId, files, kind, status: rejected ? 'rejected' : 'unknown', message: result.error.userMessage || (rejected ? '数据检查未通过，原正式数据未改变。' : '暂未确认导入结果，请查看导入状态。') })
       }
     } catch {
-      setUploadAttempt({ operationId, files, kind, status: 'unknown', message: '上传结果尚未确认，文件已保留；请先查看导入状态，不要重复上传。' })
+      setUploadAttempt({ operationId, files, kind, status: 'unknown', message: '暂未确认上传结果，待上传文件已保留，请查看导入状态。' })
     } finally { uploadLock.current = false; setUploading(false) }
   }
   const sha256File = async (file: File) => {
@@ -788,7 +788,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
         } else if (data.outcome === 'failed') {
           setUploadAttempt({ ...original, status: 'rejected', message: data.message || '数据检查未通过，原正式数据未改变。' })
         } else {
-          setUploadAttempt({ ...original, status: 'unknown', message: `${data.message || '导入仍在处理'}；当前正式数据未改变，请稍后再次查看状态。` })
+          setUploadAttempt({ ...original, status: 'unknown', message: `${data.message || '导入仍在处理中'}，请稍后查看状态。` })
         }
         return
       }
@@ -796,16 +796,16 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
       setTestdataFiles(current.files); setTestdataPairs(current.pairs); setTestdataLoaded(true); setTestdataLoadError(false)
       if (original.status !== 'unknown') return
       if (original.files.some(file => /\.zip$/i.test(file.name)) || !globalThis.crypto?.subtle) {
-        setUploadAttempt({ ...original, message: '服务器文件已读取，但当前上传不能逐项核对；仍保留待确认，不会重发。' })
+        setUploadAttempt({ ...original, message: '暂无法逐项核对本次上传，请稍后重试。' })
         return
       }
       const checks = await Promise.all(original.files.map(async file => {
         const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()))).map(value => value.toString(16).padStart(2, '0')).join('')
         return current.files.some(item => item.sha256 === hash && item.size === file.size)
       }))
-      if (checks.every(Boolean)) { setUploadAttempt(null); toast.success('服务器现有文件与本批逐项一致；未再次上传，也不代表已经应用为评测数据') }
-      else setUploadAttempt({ ...original, message: '尚未找到与本批全部一致的服务器文件，继续保留待确认；不会自动重试。' })
-    } catch { setUploadAttempt({ ...original, message: '服务器文件读取失败，待上传文件仍保留；没有再次上传。' }) }
+      if (checks.every(Boolean)) { setUploadAttempt(null); toast.success('服务器已有全部对应文件，尚未启用为评测数据') }
+      else setUploadAttempt({ ...original, message: '未找到全部对应文件，请稍后重试或重新上传。' })
+    } catch { setUploadAttempt({ ...original, message: '文件状态读取失败，待上传文件已保留，请重试。' }) }
     finally { uploadLock.current = false; setUploading(false) }
   }
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>, kind: 'official' | 'sample' = 'official') => {
@@ -906,7 +906,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
       </div>
 
       }
-      {activeTab === 'basic' && modeOutcome && <div role="status"><p>{modeOutcome.message}</p>{['queued', 'unknown'].includes(modeOutcome.status) && <Button variant="outline" loading={transitioningMode} onClick={checkModeTransition}>读取原赛制更新</Button>}</div>}
+      {activeTab === 'basic' && modeOutcome && <div role="status"><p>{modeOutcome.message}</p>{['queued', 'unknown'].includes(modeOutcome.status) && <Button variant="outline" loading={transitioningMode} onClick={checkModeTransition}>查看更新状态</Button>}</div>}
       {judgeMode === 'oi' && problemId && (activeTab === 'data' || graphVisited) && (
         <div data-management-focus="groups" hidden={activeTab !== 'data'}><ProblemTestGraphPanel problemId={problemId} onDirtyChange={setTestGraphDirty} /></div>
       )}
@@ -1143,7 +1143,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
             <p role="status">{uploadAttempt.message}</p>
             <ul>{uploadAttempt.files.map((file, index) => <li key={index}>{file.name}{uploadAttempt.status === 'rejected' && <Button variant="ghost" disabled={uploading} onClick={() => setUploadAttempt(current => current && { ...current, files: current.files.filter((_, position) => position !== index) })}>移除</Button>}</li>)}</ul>
             <Button variant="outline" disabled={uploading} onClick={readUploadResult}>{uploadAttempt.operationId ? '查看导入状态' : '读取服务器文件'}</Button>
-            {uploadAttempt.status === 'rejected' && <Button variant="primary" disabled={uploading || !uploadAttempt.files.length} onClick={() => performUpload(uploadAttempt.files, uploadAttempt.kind)}>重试保留的文件（将生成新编号）</Button>}
+            {uploadAttempt.status === 'rejected' && <Button variant="primary" disabled={uploading || !uploadAttempt.files.length} onClick={() => performUpload(uploadAttempt.files, uploadAttempt.kind)}>重新上传</Button>}
             {uploadAttempt.status !== 'unknown' && <Button variant="ghost" disabled={uploading} onClick={() => setUploadAttempt(null)}>取消本批上传</Button>}
           </section>}
           <JudgeTestdataPanel

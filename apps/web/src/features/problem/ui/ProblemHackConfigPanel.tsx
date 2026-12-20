@@ -127,8 +127,8 @@ export function ProblemHackConfigPanel({ problemId, judgeMode, problemType, acti
         if (!pendingSnapshot) return
         if (current.revision !== pendingSnapshot.revision + 1 || fingerprint(current) !== fingerprint(pendingSnapshot)) {
           setMessage(current.revision === pendingSnapshot.revision
-            ? '尚未读到本次保存。草稿已保留，可稍后核对或载入最新设置。'
-            : '服务器上的设置已更新，无法确认本次保存。草稿已保留，请核对后再载入最新设置。')
+            ? '尚未读到本次保存。未保存的修改已保留，可稍后查看或载入最新设置。'
+            : '服务器上的设置已更新，无法确认本次保存。未保存的修改已保留，请核对后再载入最新设置。')
           return
         }
       }
@@ -141,7 +141,7 @@ export function ProblemHackConfigPanel({ problemId, judgeMode, problemType, acti
       setChanging(null)
       onSaved?.()
     } catch {
-      setMessage('读取失败，草稿已保留，请重试。')
+      setMessage('读取失败，未保存的修改已保留，请重试。')
     } finally {
       saveLock.current = false
       setSaving(false)
@@ -264,15 +264,15 @@ export function ProblemHackConfigPanel({ problemId, judgeMode, problemType, acti
             核对保存结果
           </Button>
           <Button type="button" variant="ghost" disabled={saving || loading} onClick={reloadSettings}>
-            放弃草稿并载入最新设置
+            放弃未保存的修改并载入最新设置
           </Button>
         </div>
       )}
       <ConfirmDialog
         isOpen={confirmReload}
-        title="放弃本次草稿？"
-        message="将用服务器上的最新设置替换当前草稿。已保存的设置不会被撤销。"
-        confirmText="放弃草稿并载入"
+        title="放弃未保存的修改？"
+        message="将用服务器上的最新设置替换未保存的修改。已保存的设置不会被撤销。"
+        confirmText="放弃修改并载入"
         danger
         loading={saving}
         onClose={() => setConfirmReload(false)}

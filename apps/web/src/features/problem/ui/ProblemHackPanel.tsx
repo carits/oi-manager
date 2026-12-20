@@ -180,7 +180,7 @@ export function ProblemHackPanel({
     } else {
       originalSubmission.current = { kind, id }
       setUnknownSubmission(true)
-      setSubmissionMessage('提交结果尚未确认，输入已保留。请点击「读取原提交结果」，避免重复提交。')
+      setSubmissionMessage('暂未确认是否提交成功，输入内容已保留，请点击「查看提交状态」。')
     }
   }
 
@@ -193,10 +193,10 @@ export function ProblemHackPanel({
       await getMyContributionTask(original.kind === 'hack' ? 'hack' : 'generation', original.id)
       setUnknownSubmission(false)
       originalSubmission.current = null
-      setSubmissionMessage('已找到原提交任务，请在下方「我的贡献记录」查看处理状态。')
+      setSubmissionMessage('已找到提交记录，请在下方「我的贡献记录」查看处理进度。')
       setTaskRefreshKey(value => value + 1)
     } catch {
-      setSubmissionMessage('暂未查到原提交任务；可能网络请求尚未到达服务器，输入已保留。')
+      setSubmissionMessage('暂未查到提交记录，输入内容已保留，请稍后再试。')
     } finally {
       setSubmitting(false)
       submitLock.current = false
@@ -247,7 +247,7 @@ export function ProblemHackPanel({
     } catch {
       originalSubmission.current = { kind: 'contribution', id: requestId }
       setUnknownSubmission(true)
-      setSubmissionMessage('提交结果尚未确认，输入已保留。请点击「读取原提交结果」核对。')
+      setSubmissionMessage('暂未确认是否提交成功，输入内容已保留，请点击「查看提交状态」。')
     } finally {
       setSubmitting(false)
       submitLock.current = false
@@ -290,7 +290,7 @@ export function ProblemHackPanel({
     } catch {
       originalSubmission.current = { kind: 'hack', id: requestId }
       setUnknownSubmission(true)
-      setSubmissionMessage('提交结果尚未确认，输入已保留。请点击「读取原提交结果」核对。')
+      setSubmissionMessage('暂未确认是否提交成功，输入内容已保留，请点击「查看提交状态」。')
     } finally {
       setSubmitting(false)
       submitLock.current = false
@@ -379,7 +379,7 @@ export function ProblemHackPanel({
           <span>{submissionMessage}</span>
           {unknownSubmission && (
             <Button type="button" variant="outline" size="sm" loading={submitting} onClick={() => void recoverSubmission()}>
-              读取原提交结果
+              查看提交状态
             </Button>
           )}
         </div>
@@ -492,7 +492,7 @@ export function ProblemHackPanel({
               </div>
               {choice !== 'data' && (
                 <p className={styles.generatorHint}>
-                  生成器在隔离环境中接收随机种子与参数并输出一份完整测试输入；相同参数重复运行输出必须完全一致。
+                  生成器将接收随机种子与参数并输出完整测试输入；相同参数多次运行的结果必须完全一致。
                 </p>
               )}
             </details>

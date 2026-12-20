@@ -245,7 +245,6 @@ export function PlatformAdmissionDialog({
                     <CheckCircle2 size={18} className={styles.iconPassed} aria-hidden="true" />
                     <div>
                       <div className={styles.passedTitle}>系统检查已通过</div>
-                      <div className={styles.passedDesc}>题目配置、测试数据及评测程序符合申请条件。</div>
                     </div>
                   </div>
                 ) : (
@@ -298,7 +297,7 @@ export function PlatformAdmissionDialog({
                     onChange={event => setAuthorizationConfirmed(event.target.checked)}
                   />
                   <span>
-                    我确认本人或所属组织有权提交本题，并已取得题面、测试数据、评测程序及相关附件用于平台收录的必要授权。同意平台独立复制和维护，原题保持不变。
+                    我确认已获得本题全部内容与测试数据的必要授权，同意平台复制并独立维护（原题不受影响）。
                   </span>
                 </label>
               </section>

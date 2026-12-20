@@ -72,7 +72,7 @@ export function candidateLifecyclePresentation(
     return { label: '已正式采用', detail: '已进入正式评测数据', tone: 'success' }
   }
   if (usage === 'retired') {
-    return { label: '曾采用（已更替）', detail: '历史版本曾采用，当前正式数据已更替', tone: 'neutral' }
+    return { label: '曾采用（已更替）', detail: '曾用于正式评测，现已更新', tone: 'neutral' }
   }
   if (normalized === 'PROMOTED') {
     return { label: '等待更新', detail: '已通过评估进入增强集，正在等待正式数据更新', tone: 'pending' }
@@ -138,7 +138,7 @@ export function hackCanonicalPresentation(input: {
     if (input.technicalStatus === 'stale') {
       return { label: '已过期', detail: '题目评测配置发生变化，需重新验证', tone: 'warning' }
     }
-    return { label: '技术检查中', detail: '正在执行双阶段 Hack 验证', tone: 'pending' }
+    return { label: '技术检查中', detail: '正在验证反例有效性', tone: 'pending' }
   }
 
   if (input.usage === 'formal') {
@@ -154,7 +154,7 @@ export function hackCanonicalPresentation(input: {
     return { label: '未被采用', detail: '反例有效，但未达到正式采用要求', tone: 'warning' }
   }
   if (input.canonicalStatus === 'failed') {
-    return { label: '系统异常', detail: '候选入库或评估异常，不算反例无效', tone: 'error' }
+    return { label: '系统异常', detail: '系统处理异常，不算反例无效', tone: 'error' }
   }
   const candidate = candidateLifecyclePresentation(input.candidateStatus, undefined, input.usage)
   return {

@@ -113,7 +113,7 @@ export function PersonalHomePage() {
                         </Link>
                       </li>)}</ul>
                       {tasks.length > 8 && <Button variant="outline" size="sm" aria-expanded={showAllTasks} onClick={() => setShowAllTasks(value => !value)}>{showAllTasks ? '收起任务' : '展开更多任务'}</Button>}
-                      {data.hasMore && <p className={styles.muted}>待办较多，当前显示前 100 项；其余任务请进入对应组织查看。</p>}
+                      {data.hasMore && <p className={styles.muted}>仅显示前 100 项，更多任务请进入对应组织查看。</p>}
                     </>
                   }}
                 </AsyncRegion>

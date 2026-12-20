@@ -159,7 +159,7 @@ export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChang
 
   const failOrWait = (error: ApiError, pending: PendingProgramAction, message: string) => {
     if (rejectedRequest(error)) { setActionMessage(error.userMessage || message); return }
-    setPendingAction(pending); setActionMessage('操作结果尚未确认，当前输入已保留。请读取原操作，不要重复执行。')
+    setPendingAction(pending); setActionMessage('暂未确认操作是否成功，当前内容已保留，请查看操作结果。')
   }
   const saveDraft = async () => {
     if (busy || draftLock.current || pendingAction || !source.trim() || method === 'dsl') return
@@ -172,8 +172,8 @@ export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChang
       if (!result.ok) { failOrWait(result.error, pending, '草稿未保存，当前输入仍保留'); return }
       draftsByKind.current.set(kind, result.data)
       setDraft(result.data); baseline.current = submitted
-      setActionMessage(currentFingerprint.current === submitted ? '评测程序草稿已保存' : '本次草稿已保存，新增修改仍保留')
-    } catch { setPendingAction(pending); setActionMessage('草稿保存结果待确认，请读取原操作；不会重复保存') }
+      setActionMessage(currentFingerprint.current === submitted ? '评测程序草稿已保存' : '已保存当前内容，后续修改尚未保存')
+    } catch { setPendingAction(pending); setActionMessage('暂未确认是否保存成功，请查看操作结果。') }
     finally { draftLock.current = false; setBusy(false) }
   }
 
@@ -184,11 +184,11 @@ export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChang
     try {
       if (pending.action === 'draft') {
         const original = (await listJudgeProgramDrafts(problemId)).find(item => item.kind === pending.kind)
-        if (!original || original.revision !== pending.revision + 1 || programDraftFingerprint(original) !== pending.dataFingerprint) { setActionMessage('尚不能确认本次草稿已保存，当前输入继续保留；请核对原草稿'); return }
+        if (!original || original.revision !== pending.revision + 1 || programDraftFingerprint(original) !== pending.dataFingerprint) { setActionMessage('暂未确认是否保存成功，当前内容已保留，请核对草稿'); return }
         draftsByKind.current.set(pending.kind, original); setDraft(original); baseline.current = pending.fingerprint
       } else if (pending.action === 'spec') {
         const original = (await listValidatorSpecs(problemId)).find(item => item.id === pending.id)
-        if (!original) { setActionMessage('原输入规则尚未找到，请稍后再次读取；不会创建另一份规则'); return }
+        if (!original) { setActionMessage('暂未找到已保存的输入规则，请稍后再试'); return }
         savedSpec.current = { id: original.id, fingerprint: pending.fingerprint }
       } else if (pending.action === 'version' || pending.action === 'materialize') {
         const materializedVersionId = pending.action === 'materialize'
@@ -200,7 +200,7 @@ export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChang
           const metadata = version.runtimeMetadata
           return metadata && typeof metadata === 'object' && 'creationRequestId' in metadata && metadata.creationRequestId === pending.id
         })
-        if (!original) { setActionMessage('原程序版本尚未找到，请稍后再次读取；不会重复创建'); return }
+        if (!original) { setActionMessage('暂未找到对应的程序版本，请稍后再试'); return }
         setProgram(original.program); setVersionId(String(original.version.id))
         versionCodeFingerprint.current = pending.codeFingerprint
         versionFingerprint.current = pending.fingerprint; baseline.current = pending.fingerprint
@@ -208,7 +208,7 @@ export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChang
         setVerification(checks.find(item => item.mode === 'preflight') || checks.find(item => item.mode === 'compile') || null)
       } else if (pending.action === 'verification') {
         const original = (await getJudgeProgramVerification(problemId, pending.programId, pending.versionId, pending.requestId)).find(item => String(item.id) === pending.requestId && item.mode === pending.mode)
-        if (!original) { setActionMessage('原检查任务尚未找到，请稍后再次读取；不会重新排队'); return }
+        if (!original) { setActionMessage('暂未找到对应的检查任务，请稍后再试'); return }
         setVerification(original)
         if (pending.mode === 'preflight') {
           versionFingerprint.current = pending.fingerprint
@@ -216,12 +216,12 @@ export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChang
         }
       } else if (pending.action === 'activation') {
         const original = (await listJudgePrograms(problemId)).find(item => String(item.id) === pending.programId)
-        if (!original || original.currentVersionId !== pending.versionId) { setActionMessage('尚未确认该版本已激活，请继续核对原程序；不会重复执行'); return }
+        if (!original || original.currentVersionId !== pending.versionId) { setActionMessage('暂未确认该版本是否已启用，请刷新后再试'); return }
         setProgram(original)
       }
       initializationKey.current = problemId
-      setPendingAction(null); setActionMessage('原操作结果已确认；当前新增修改仍保留')
-    } catch { setActionMessage('原操作暂时无法读取，结果继续待确认；不会重新提交') }
+      setPendingAction(null); setActionMessage('操作结果已确认，当前修改已保留')
+    } catch { setActionMessage('暂无法获取操作结果，请稍后再试') }
     finally { draftLock.current = false; setBusy(false) }
   }
   useEffect(() => {
@@ -232,13 +232,13 @@ export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChang
         const jobs = await getJudgeProgramVerification(problemId, program.id, versionId, verificationId)
         if (stopped) return
         const original = jobs.find(job => job.id === verificationId)
-        if (!original) { setVerificationReadError('原检查任务暂未找到，请重新读取；不会重新创建'); return }
+        if (!original) { setVerificationReadError('暂未找到检查任务，请刷新重试'); return }
         setVerification(original); setVerificationReadError(''); failures = 0
         if (['queued', 'running'].includes(original.status) && ++polls < 120) timer = setTimeout(refresh, 1500)
         else if (!['queued', 'running'].includes(original.status)) await onChanged().catch(() => { if (!stopped) setVerificationReadError('检查结果已读取，程序列表刷新失败') })
       } catch (error) {
         if (stopped) return
-        setVerificationReadError('原检查状态读取失败，请重新读取；不会重复创建检查任务')
+        setVerificationReadError('检查状态读取失败，请刷新重试')
         if (!(error instanceof ApiError && [401, 403, 404].includes(error.status)) && ++failures <= 3) timer = setTimeout(refresh, failures * 2000)
       }
     }
@@ -342,8 +342,8 @@ export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChang
       }
       setVerification(result.data); setActionMessage('')
     } catch {
-      if (pending) { setPendingAction(pending); setActionMessage('检查任务创建结果待确认，请读取原操作；不会再次排队') }
-      else setActionMessage('原检查状态读取失败，本次没有创建检查任务')
+      if (pending) { setPendingAction(pending); setActionMessage('暂未确认是否创建成功，请查看操作结果') }
+      else setActionMessage('检查状态读取失败，请重试')
     }
   }
   const createVersion = async () => {
@@ -382,7 +382,7 @@ export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChang
       versionFingerprint.current = submitted; baseline.current = submitted
       setProgram(created.program); setVersionId(String(created.version.id)); setVerification(null)
       await queueCheck(created.program, String(created.version.id), 'compile')
-    } catch { setPendingAction(pending); setActionMessage('程序操作结果待确认，当前输入仍保留；请读取原操作') }
+    } catch { setPendingAction(pending); setActionMessage('暂未确认操作是否成功，当前内容已保留，请查看操作结果') }
     finally { draftLock.current = false; setBusy(false) }
   }
   const runCheck = async (checkMode: 'compile' | 'preflight') => {
@@ -401,7 +401,7 @@ export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChang
       setActionMessage('评测程序已激活')
       try { await onChanged() } catch { setActionMessage('评测程序已激活，列表刷新失败；请重新读取'); return }
       onClose()
-    } catch { setPendingAction(pending); setActionMessage('激活结果待确认，请读取原操作；不会重复激活') }
+    } catch { setPendingAction(pending); setActionMessage('暂未确认是否启用成功，请查看操作结果') }
     finally { draftLock.current = false; setBusy(false) }
   }
   const locked = busy || readingFiles > 0 || Boolean(pendingAction)
@@ -409,7 +409,7 @@ export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChang
   const footer = <div className={styles.footer}>
     <Button variant="secondary" disabled={locked || Boolean(confirmChange)} onClick={() => confirmReplacement(dirty, '放弃未保存的修改？', onClose)}>取消编辑</Button>
     {method === 'code' && <Button variant="outline" disabled={editorDisabled || !source.trim()} onClick={saveDraft}>保存草稿</Button>}
-    {pendingAction ? <Button variant="outline" loading={busy} onClick={recoverAction}>读取原操作结果</Button>
+    {pendingAction ? <Button variant="outline" loading={busy} onClick={recoverAction}>查看操作结果</Button>
       : !currentVersion ? <Button variant="primary" loading={busy} disabled={editorDisabled || !languageOptions.includes(language) || !source.trim()} onClick={createVersion}>保存并编译</Button>
         : verification?.status === 'completed' && verification.mode === 'compile'
           ? <Button variant="primary" loading={busy} disabled={editorDisabled || !preflightReady} onClick={() => runCheck('preflight')}>运行规则检查</Button>
@@ -536,7 +536,7 @@ export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChang
       {!!unknownFixtureSubtasks.length && <p className={styles.blocker}>以下子任务不属于当前题目：{unknownFixtureSubtasks.join(', ')}。请修改对应的验证样例。</p>}
     </fieldset>
     {actionMessage && <p role="status">{actionMessage}</p>}
-    {verificationReadError && <p role="alert">{verificationReadError}<Button variant="outline" onClick={() => setVerificationReload(value => value + 1)}>读取原检查状态</Button></p>}
+    {verificationReadError && <p role="alert">{verificationReadError}<Button variant="outline" onClick={() => setVerificationReload(value => value + 1)}>刷新检查状态</Button></p>}
     {currentVersion && verification && <section className={styles.sectionBody} aria-label="检查结果">
       <div role="status" className={verification.status === 'completed' ? styles.success : verification.status === 'failed' ? styles.failure : styles.pending}>
         {verification.status === 'completed' ? <CheckCircle2 size={20} /> : <AlertTriangle size={20} />}

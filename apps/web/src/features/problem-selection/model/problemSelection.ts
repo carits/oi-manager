@@ -38,7 +38,7 @@ export interface SelectionPreviewRow {
 }
 
 const statusMessages: Record<ResolvedProblemSelection['status'], string> = {
-  resolved: '已找到；选入表单后仍需保存',
+  resolved: '已找到，加入后请记得保存',
   not_found: '当前可访问题库中未找到该题',
   invalid_input: '请检查平台和题号',
   not_published: '已找到，但题目尚未发布或已归档',
@@ -92,7 +92,7 @@ export function orderProblemSelectionResults(
       throw new Error('检索响应与当前平台、题号不一致，请重试')
     }
     if (result.problem && (result.problem.platform !== input.platform || result.problem.problemId !== input.problemId)) {
-      throw new Error('检索响应的题目身份不一致，请重试')
+      throw new Error('题目信息校验失败，请重试')
     }
     return result
   })
@@ -123,12 +123,12 @@ export function problemReferenceAddReceipt(
   const rejected = new Map((receipt.rejected || []).map(item => [item.id, item.message]))
   if (accepted.size !== receipt.acceptedIds.length || [...accepted].some(id => !requested.has(id))
     || [...rejected.keys()].some(id => !requested.has(id) || accepted.has(id))) {
-    throw new Error('选入回执与当前题目不一致，输入已保留，请核对列表')
+    throw new Error('加入结果与所选题目不一致，请核对列表后重试')
   }
   return {
     acceptedIds: [...accepted],
     rejected: references.filter(reference => !accepted.has(reference.problem.id)).map(reference => ({
-      id: reference.problem.id, message: rejected.get(reference.problem.id) || '未选入当前表单，请重试',
+      id: reference.problem.id, message: rejected.get(reference.problem.id) || '未能加入，请重试',
     })),
   }
 }

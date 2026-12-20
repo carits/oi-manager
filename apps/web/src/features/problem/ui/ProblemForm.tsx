@@ -143,14 +143,14 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
         const result = await request
         if (cancelled || contextRef.current !== context) return
         if (!result.ok || !result.data.id) {
-          setLoadError(result.ok ? '无法创建题目草稿，请返回题库后重试' : result.error.userMessage)
+          setLoadError(result.ok ? '新建题目失败，请返回题库后重试' : result.error.userMessage)
           setLoading(false)
           return
         }
         router.replace(problemManagementHref(pathPrefix, String(result.data.id), { newDraft: true }))
       } catch (error) {
         if (cancelled || contextRef.current !== context) return
-        setLoadError(requestErrorMessage(error, '创建结果待确认，请先返回题库核对草稿，避免重复创建'))
+        setLoadError(requestErrorMessage(error, '暂未确认是否创建成功，请返回题库查看后再试'))
         setLoading(false)
       } finally {
         window.setTimeout(() => {
@@ -243,7 +243,7 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
       if (contextRef.current !== context) return result
       if (!result.ok) {
         setAutoSaveStatus('failed')
-        setEditorError(result.error.userMessage || '保存失败，草稿已保留')
+        setEditorError(result.error.userMessage || '保存失败，当前修改已保留')
         return result
       }
       editorVersionRef.current = result.data.updatedAt
@@ -309,7 +309,7 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
       setSolutions(p.solutions.map(normalizeContent))
       loadedProblemIdRef.current = problemId || null
     } catch (error) {
-      if (current()) setLoadError(requestErrorMessage(error, '题目加载失败，未开放空白编辑器；请重试'))
+      if (current()) setLoadError(requestErrorMessage(error, '题目加载失败，请重试'))
     } finally {
       if (current()) setLoading(false)
     }
@@ -324,13 +324,13 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
       const latest = await getProblemEditorDetail(problemId)
       if (contextRef.current !== context || contentBasisRef.current !== basis || editorVersionRef.current !== version) return
       if (contentBaseline(latest) !== contentBaseline(basis)) {
-        setEditorError('题目内容已被其他管理员修改，当前草稿已保留，请核对后再保存')
+        setEditorError('题目内容已被他人修改，当前修改已保留，请刷新核对后再保存')
         return
       }
       editorVersionRef.current = latest.updatedAt
       contentBasisRef.current = latest
     } catch (error) {
-      if (contextRef.current === context) setEditorError(requestErrorMessage(error, '评测配置已生效，但题目内容版本尚未核对，草稿已保留'))
+      if (contextRef.current === context) setEditorError(requestErrorMessage(error, '评测配置已保存，请刷新核对题目内容后再提交'))
     }
   }
 
@@ -545,16 +545,16 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
     try {
       setSaving(true)
       const data = buildProblemPayload()
-      if (mode === 'create' || !problemId) throw new Error('草稿尚未创建完成')
+      if (mode === 'create' || !problemId) throw new Error('题目尚未创建完成，请稍后重试')
       if (!bindingsError && ojBindings.some(binding => Boolean(binding.platform) !== Boolean(binding.problemId.trim()))) {
         throw new Error('关联来源必须同时填写平台和题号')
       }
       const savedFingerprint = JSON.stringify(data)
       const result = await persistEditorDraft(data)
       if (contextRef.current !== context) return
-      if (!result.ok) { toast.error(result.error.userMessage || '保存失败，草稿已保留'); return }
+      if (!result.ok) { toast.error(result.error.userMessage || '保存失败，当前修改已保留'); return }
       if (fingerprintRef.current !== savedFingerprint && fingerprintRef.current !== savedFingerprintRef.current) {
-        toast.success('当前版本已保存，后续修改仍在草稿中')
+        toast.success('已保存当前内容，后续修改尚未保存')
         return
       }
       fingerprintProblemIdRef.current = problemId
@@ -564,8 +564,8 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
     } catch (error) {
       if (contextRef.current !== context) return
       setAutoSaveStatus('failed')
-      setEditorError(requestErrorMessage(error, '保存失败，草稿已保留'))
-      toast.error(requestErrorMessage(error, '保存失败，草稿已保留'))
+      setEditorError(requestErrorMessage(error, '保存失败，当前修改已保留'))
+      toast.error(requestErrorMessage(error, '保存失败，当前修改已保留'))
     } finally {
       manualSaveRef.current = false
       if (contextRef.current === context) setSaving(false)

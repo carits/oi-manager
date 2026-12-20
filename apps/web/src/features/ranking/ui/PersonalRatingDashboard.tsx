@@ -51,7 +51,7 @@ export function PersonalRatingDashboard() {
     setAccountsLoading(true)
     setAccountsError(null)
     void getMyRatingAccounts().then(data => { if (activeRequest) setAccountsPayload(data) })
-      .catch(error => { if (activeRequest) setAccountsError(publicErrorMessage(error, 'Rating 账户加载失败')) })
+      .catch(error => { if (activeRequest) setAccountsError(publicErrorMessage(error, 'Rating 记录加载失败')) })
       .finally(() => { if (activeRequest) setAccountsLoading(false) })
     return () => { activeRequest = false }
   }, [reload])
@@ -69,12 +69,12 @@ export function PersonalRatingDashboard() {
   }, [active, user?.userId])
 
   return <Section title="我的 Rating">
-    {accountsLoading ? <SkeletonRegion rows={3} /> : accountsError ? <LoadError message={accountsError} onRetry={() => setReload(value => value + 1)} /> : !accountsPayload ? <Empty text="暂无 Rating 账户" /> : accounts.length === 0 ? <div className={styles.empty}><strong>暂无 Rating 记录</strong><span>完成首场计 Rating 比赛后自动生成（初始 {accountsPayload.baseRating}）。</span></div> : <div className={styles.stack}>
+    {accountsLoading ? <SkeletonRegion rows={3} /> : accountsError ? <LoadError message={accountsError} onRetry={() => setReload(value => value + 1)} /> : !accountsPayload ? <Empty text="暂无 Rating 记录" /> : accounts.length === 0 ? <div className={styles.empty}><strong>暂无 Rating 记录</strong><span>完成首场计 Rating 比赛后自动生成（初始 {accountsPayload.baseRating}）。</span></div> : <div className={styles.stack}>
         <div className={styles.accountGrid}>{accounts.map(account => <Button variant="secondary" key={accountKey(account)} className={accountKey(account) === selected ? styles.accountActive : styles.account} onClick={() => setSelected(accountKey(account))} aria-pressed={accountKey(account) === selected}>
           <span>{accountLabel(account)}</span><strong>{account.rating}</strong><small>峰值 {account.peakRating} · {account.ratedContestCount} 场</small>
         </Button>)}</div>
-        {active && <div className={styles.activeHeader}><span><Select aria-label="选择 Rating 账户" value={selected} onChange={event => setSelected(event.target.value)}>{accounts.map(account => <option key={accountKey(account)} value={accountKey(account)}>{accountLabel(account)}</option>)}</Select></span><StatusBadge variant={active.provisional ? 'warning' : 'success'}>{active.provisional ? '暂定 Rating' : '正式 Rating'}</StatusBadge></div>}
-        {active && (historyLoading ? <SkeletonRegion rows={4} /> : historyError ? <LoadError message={historyError} onRetry={() => setSelected('')} /> : history.length === 0 ? <Empty text="该账户暂无比赛记录" /> : <div className={styles.historyLayout}>
+        {active && <div className={styles.activeHeader}><span><Select aria-label="选择 Rating 赛制" value={selected} onChange={event => setSelected(event.target.value)}>{accounts.map(account => <option key={accountKey(account)} value={accountKey(account)}>{accountLabel(account)}</option>)}</Select></span><StatusBadge variant={active.provisional ? 'warning' : 'success'}>{active.provisional ? '暂定 Rating' : '正式 Rating'}</StatusBadge></div>}
+        {active && (historyLoading ? <SkeletonRegion rows={4} /> : historyError ? <LoadError message={historyError} onRetry={() => setSelected('')} /> : history.length === 0 ? <Empty text="该赛制暂无比赛记录" /> : <div className={styles.historyLayout}>
             <div><div className={styles.metricRow}><span><TrendingUp size={16} />当前 <strong>{active.rating}</strong></span><span><Award size={16} />峰值 <strong>{active.peakRating}</strong></span><span><History size={16} />比赛 <strong>{active.ratedContestCount}</strong></span></div><RatingCurve items={history} /></div>
             <div className={styles.historyList}>{history.map(item => <Link prefetch={false} href={`/personal/contests/${item.contest.id}`} className={styles.historyItem} key={item.id}><span><strong>{item.contest.title}</strong><small>第 {item.rank}/{item.fieldSize} 名 · {new Date(item.contest.endTime).toLocaleDateString('zh-CN')}</small></span><span className={item.appliedDelta >= 0 ? styles.positive : styles.negative}>{item.appliedDelta >= 0 ? '+' : ''}{item.appliedDelta}<small>{item.ratingBefore} → {item.ratingAfter}</small></span></Link>)}</div>
           </div>)}

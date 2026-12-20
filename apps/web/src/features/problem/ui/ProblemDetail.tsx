@@ -503,7 +503,6 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
       <div className={unifiedStyles.u1}>
         <div role="alert">
           <strong>{problemError || '题目不存在或当前账号无权访问'}</strong>
-          <p>如遇网络异常，请点击重新加载重试。</p>
           <Button variant="secondary" onClick={() => void fetchProblem()}>重新加载</Button>
         </div>
       </div>
@@ -710,7 +709,7 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
               </div>
               {(problem.permissions.canSubmit || canModify()) && <details className={unifiedStyles.u25}>
                 <summary>编辑我的思路</summary>
-                <p className={unifiedStyles.u26}>个人思路独立保存，可以单独授权活动使用，不会修改官方题解。</p>
+                <p className={unifiedStyles.u26}>仅自己可见，可按需授权给活动使用。</p>
                 <UserProblemContentPanel problemId={problemId} />
               </details>}
             </>

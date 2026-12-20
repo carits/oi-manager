@@ -692,7 +692,7 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
       />
 
       {showMakeupModal && <FormDialog isOpen onClose={() => setShowMakeupModal(false)}
-        title="创建补题作业" size="md" description={'本场比赛的题目去重后全部设为必做。' + localDateTimeZoneLabel()}
+        title="创建补题作业" size="md" description={'将本场比赛题目导入为必做作业。' + localDateTimeZoneLabel()}
         onSubmit={submitMakeup} loading={makeupLoading} dirty={makeupDirty}
         submitText="创建作业" submitDisabled={Boolean(makeupError)}>
         <div className={unifiedStyles.u9} onChange={() => setMakeupDirty(true)}>

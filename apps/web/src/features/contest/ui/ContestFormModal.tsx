@@ -253,7 +253,7 @@ function ContestFormEditor({ isOpen, onClose, teamId, schoolId, organizationId, 
         setProblemRows(rows)
         readyRef.current = true
       } catch (error) {
-        if (current()) setLoadError(publicErrorMessage(error, '加载失败，未开放空白表单'))
+        if (current()) setLoadError(publicErrorMessage(error, '比赛信息加载失败，请重试'))
       } finally {
         if (current()) setLoading(false)
       }
@@ -418,7 +418,7 @@ function ContestFormEditor({ isOpen, onClose, teamId, schoolId, organizationId, 
         new Set(aliases).size !== aliases.length ? '比赛题目别名不能重复' : '',
         problemRows.some(row => row.contentOptionsLoading) ? '题面选项仍在加载' : '',
         problemRows.some(row => row.contentOptionsError) ? '题面选项加载失败，请在题目行重试' : '',
-        problemRows.some(row => !row.statementOptionKey) ? '存在未指定有效题面版本的题目' : '',
+        problemRows.some(row => !row.statementOptionKey) ? '请为每道题目选择题面' : '',
         format !== 'icpc' && problemRows.some(row => !Number.isFinite(row.points) || row.points < 0) ? '题目分值无效' : '',
       ].filter(Boolean)
     }
@@ -481,7 +481,7 @@ function ContestFormEditor({ isOpen, onClose, teamId, schoolId, organizationId, 
         const freshProblems = await read(() => apiClient.get<ExistingContestProblem[]>(`/api/contests/${contestId}/problems`), '无法核对比赛题目')
         if (infoSnapshot(freshInfo) !== baselineInfoRef.current || contestProblemSnapshot(freshProblems) !== contestProblemSnapshot(baseline)) {
           baselineConflict = true
-          throw new Error('服务器上的比赛已被修改，未开始写入。请保留草稿并核对最新状态')
+          throw new Error('比赛内容已被他人修改，请刷新后重新编辑')
         }
         await write('更新比赛信息', () => apiClient.put(`/api/contests/${contestId}`, {
           title, description, format, problemIdVisible, solutionVisible, includeAdminInRanking,
@@ -547,7 +547,7 @@ function ContestFormEditor({ isOpen, onClose, teamId, schoolId, organizationId, 
       const saved = await read(() => apiClient.get<ExistingContestProblem[]>(`/api/contests/${target}/problems`), '无法回读确认保存结果')
       assertContestProblemMembership(saved, orders)
       if (JSON.stringify(saved.map(row => String(row.id))) !== JSON.stringify(orders.map(order => order.id))) {
-        throw new Error('回读的题目顺序与草稿不一致，整笔保存尚未确认')
+        throw new Error('题目顺序保存状态未确认，请刷新核对')
       }
       complete = true
     } catch (error) {
@@ -555,7 +555,7 @@ function ContestFormEditor({ isOpen, onClose, teamId, schoolId, organizationId, 
         const message = publicErrorMessage(error, '保存失败')
         setRecoveryContestId(targetId)
         setRecoveryBlocked(writeAttempted || baselineConflict)
-        setRecoveryMessage(`${message}。${writeAttempted ? '部分请求可能已经保存；当前草稿和已确认回执已保留。请先核对服务器状态，不要直接重复提交。' : '当前输入已保留。'}`)
+        setRecoveryMessage(`${message}。${writeAttempted ? '部分修改可能已生效，请刷新核对后再继续操作。' : '当前输入已保留。'}`)
         toast.error(message)
       }
     } finally {
@@ -608,10 +608,10 @@ function ContestFormEditor({ isOpen, onClose, teamId, schoolId, organizationId, 
           : <div className={unifiedStyles.formSections}>
             {recoveryMessage && <section className={unifiedStyles.reviewCard} role="alert">
               <h3>保存未完整完成</h3><p>{recoveryMessage}</p>
-              {saveReceipts.length > 0 && <details><summary>已确认完成 {saveReceipts.length} 个步骤，不代表整笔保存成功</summary><ul>{saveReceipts.map((receipt, index) => <li key={index}>{receipt}</li>)}</ul></details>}
-              <Button onClick={exportDraft}>导出当前草稿</Button>
+              {saveReceipts.length > 0 && <details><summary>已完成 {saveReceipts.length} 项保存（整套配置尚未全部确认）</summary><ul>{saveReceipts.map((receipt, index) => <li key={index}>{receipt}</li>)}</ul></details>}
+              <Button onClick={exportDraft}>导出当前内容</Button>
               {recoveryHref && <Button variant="secondary" onClick={() => window.open(recoveryHref, '_blank', 'noopener,noreferrer')}>新窗口核对比赛</Button>}
-              {recoveryBlocked && <p>已停止直接重试，请核对比赛状态后重新打开编辑。</p>}
+              {recoveryBlocked && <p>请先核对当前比赛状态后重新打开编辑。</p>}
             </section>}
 
             <section className={unifiedStyles.formSection}>
@@ -632,7 +632,7 @@ function ContestFormEditor({ isOpen, onClose, teamId, schoolId, organizationId, 
 
             {!isEdit && mode === 'contest' && Boolean(organizationId || teamId) && <section className={unifiedStyles.formSection}>
               <div className={unifiedStyles.formSectionHeading}>
-                <div><h3>参赛学生</h3><p>名单按本次比赛固定；待邀请学生接受后才获得比赛内容权限。</p></div>
+                <div><h3>参赛学生</h3><p>受邀学生接受后可参加比赛。</p></div>
                 <span>{selectedParticipants.length} 人已选择 · 直接加入 {selectedParticipants.filter(item => item.action !== 'INVITE').length} 人 · 邀请 {selectedParticipants.filter(item => item.action === 'INVITE').length} 人</span>
               </div>
               <Input aria-label="搜索参赛学生" value={participantQuery} disabled={saving || participantLoading} onChange={event => setParticipantQuery(event.target.value)} placeholder="搜索姓名或用户名" />
@@ -721,6 +721,6 @@ function ContestFormEditor({ isOpen, onClose, teamId, schoolId, organizationId, 
       title="更换进行中的比赛内容？" message="所有参与者将看到新内容，之前使用的内容仍会保留。"
       confirmText="确认更换" danger />
     <ConfirmDialog isOpen={closeRequested} onClose={() => setCloseRequested(false)} onConfirm={() => { setCloseRequested(false); onClose() }}
-      title="放弃本地未保存的配置？" message={recoveryBlocked ? '已经确认保存的步骤不会回滚。关闭会丢弃本地剩余草稿，请先导出并核对服务器状态。' : '关闭后，本次尚未保存的配置修改将丢失。'} confirmText="放弃本地修改" danger />
+      title="放弃本地未保存的配置？" message={recoveryBlocked ? '已生效的修改会保留，未保存的更改将丢失，建议先导出备份。' : '关闭后，本次尚未保存的配置修改将丢失。'} confirmText="放弃本地修改" danger />
   </>
 }

@@ -55,7 +55,7 @@ describe('contest Rating workspace contract', () => {
     expect(source).not.toContain('下一步')
     expect(source).toContain('`创建${entityName}`')
     expect(source).toContain('contestValidationIssues')
-    expect(source).toContain('当前草稿和已确认回执已保留')
+    expect(source).toContain('部分修改可能已生效，请刷新核对后再继续操作。')
     expect(source).toContain('新窗口核对比赛')
   })
 

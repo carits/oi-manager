@@ -37,7 +37,6 @@ export function ProfileGrowth({ overview }: { overview: PersonalProfileOverview 
       <section className={styles.panel} aria-labelledby="personal-learning-progress-heading">
         <div className={styles.sectionHeading}><h2 id="personal-learning-progress-heading">学习进展</h2></div>
         <dl className={styles.progressMetrics}>{progressItems.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value ?? '—'}</dd></div>)}</dl>
-        {difficulties.length > 0 && <p className={styles.muted}>已记录 {difficulties.reduce((sum, item) => sum + item.problemCount, 0)} 道题的难度信息</p>}
         <h3 className={styles.subheading}>练习过的知识点</h3>
         {overview.practice.knowledgeEvidence.length ? <ul className={styles.knowledgeList}>{overview.practice.knowledgeEvidence.map(item => <li key={item.name}><span>{item.name}</span><strong>已练 {item.problemCount} 题</strong></li>)}</ul> : <p className={styles.muted}>暂无知识点练习记录</p>}
       </section>

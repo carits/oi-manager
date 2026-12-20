@@ -31,7 +31,7 @@ const QUALITY_ISSUES: Record<string, string> = {
   CLASSIFIER_SUBTASK_MISMATCH: '子任务判定与分组安排不一致，请核对分类程序和分组。',
   STANDARD_CHECKER_SELF_TEST_FAILED: '标准答案程序未通过全量自检，请检查答案生成与答案比较规则。',
   CHECKER_NEGATIVE_PROBE_ACCEPTED: '答案检查程序接受了确定错误的输出，需要先修复检查规则。',
-  TEST_SET_SLOT_INTEGRITY_MISMATCH: '评测数据与本次检查依据不一致，请重新捕获并检查。',
+  TEST_SET_SLOT_INTEGRITY_MISMATCH: '评测数据已变化，请重新检查。',
   TESTDATA_OBJECT_HASH_MISMATCH: '测试文件内容不完整，请核对并重新上传对应文件。',
   TESTDATA_OBJECT_MISSING: '检查所需测试文件不可读取，请核对文件是否仍存在。',
   CONFIRMED_CRITICAL_INCIDENT: '本次数据存在已确认的严重质量问题，需要先处理。',
@@ -42,7 +42,7 @@ const QUALITY_ISSUES: Record<string, string> = {
   SOLUTION_PROFILE_EVIDENCE_INCOMPLETE: '部分参考解法尚无本次数据上的最终结果。',
   STABILITY_SAMPLE_LOW: '重复运行样本不足，稳定性结论的可信度受限。',
   CHECKER_ASSET_MISSING: '答案检查程序文件不可读取，请重新配置。',
-  CHECKER_ASSET_HASH_MISMATCH: '答案检查程序与检查依据不一致，请重新捕获。',
+  CHECKER_ASSET_HASH_MISMATCH: '答案检查程序已变化，请重新检查。',
 }
 export function qualityIssueMessage(code: string) {
   return QUALITY_ISSUES[code] || '本项检查尚未通过，请核对评测程序与测试数据。'

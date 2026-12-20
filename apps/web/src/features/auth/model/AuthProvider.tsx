@@ -173,18 +173,18 @@ export function AuthProvider({
     const sourceUserId = user?.userId
     const organizationId = workspace.type === 'organization' ? workspace.organizationId : undefined
     const nextUser = await loadCurrentAccount(organizationId, { suppressOrganizationUnavailableEvent: true })
-    if (generation !== workspaceTransitionGeneration.current) throw new Error('工作区切换已被新的操作取代')
-    if (!sourceUserId || nextUser.userId !== sourceUserId) throw new Error('工作区账号身份已变化，请刷新后重试')
+    if (generation !== workspaceTransitionGeneration.current) throw new Error('工作区正在切换，请以最新页面为准')
+    if (!sourceUserId || nextUser.userId !== sourceUserId) throw new Error('登录状态已变更，请刷新后重试')
     if (workspace.type === 'organization') {
       if (!workspace.organizationId || nextUser.organizationId !== workspace.organizationId || !nextUser.organizationRole) {
         throw new Error('目标组织成员身份已失效，请刷新工作区列表')
       }
     } else if (workspace.type === 'personal' && nextUser.organizationId) {
-      throw new Error('个人空间身份确认失败，请重试')
+      throw new Error('无法进入个人空间，请重试')
     }
     // Remove old workspace snapshots only after target authorization is confirmed.
     await mutateCache(() => true, undefined, { revalidate: false })
-    if (generation !== workspaceTransitionGeneration.current) throw new Error('工作区切换已被新的操作取代')
+    if (generation !== workspaceTransitionGeneration.current) throw new Error('工作区正在切换，请以最新页面为准')
   }, [mutateCache, user?.userId])
   return (
     <AuthContext.Provider value={{

@@ -265,7 +265,7 @@ export function ProblemReleaseWorkbench({
         return
       }
       setSelectedQualityMode(result.data.mode)
-      toast.success(`已提交${result.data.mode === 'advanced' ? '高级' : '基础'}质量检查到评测机执行，页面将自动刷新进度`)
+      toast.success(`已开始${result.data.mode === 'advanced' ? '高级' : '基础'}质量检查，将自动刷新进度`)
       await load(true)
       requestAnimationFrame(() => qualityRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }))
     } catch (cause) {
@@ -323,10 +323,10 @@ export function ProblemReleaseWorkbench({
             <strong className={styles.capabilityValue}>{qualityBadge.text}</strong>
             <span className={styles.capabilityHint}>
               {releaseQuality.running
-                ? '正在独立评测机执行 6 步自动检查…'
+                ? '正在执行质量检查…'
                 : releaseQuality.report
                   ? `${releaseQuality.mode === 'advanced' ? '高级检查' : '基础检查'} · ${releaseQuality.report.passedStages}/${releaseQuality.report.executedStages} 阶段通过`
-                  : '一键在评测机校验数据、标程与检查程序'}
+                  : '校验数据、标程与检查程序'}
             </span>
           </div>
         </div>
@@ -508,7 +508,7 @@ export function ProblemReleaseWorkbench({
               {isPersonal
                 ? '基础配置通过后即可发布题目，并按可见范围对外提供；如需进入平台官方题库，请提交平台收录。'
                 : isPlatform
-                  ? '发布状态决定题目是否正式生效（不自动改变可见范围）。通过上方「发布前质量检查」后即可正式发布。'
+                  ? '通过上方「发布前质量检查」后即可正式发布，不影响当前可见范围。'
                   : '基础配置通过后即可发布用于作业、训练与比赛，并按组织可见范围生效；如需进入平台官方题库，请提交平台收录。'}
             </p>
           </div>
@@ -589,8 +589,8 @@ export function ProblemReleaseWorkbench({
                       : admissionStatus === 'REJECTED'
                         ? `未通过原因：${admission?.reviewNote || '本次收录申请未通过，可修改后重新申请。'}`
                         : isActive
-                          ? '收录申请正在平台审核流程中，审核通过后将独立复制收录至平台题库。'
-                          : '将这道题提交至平台题库审核。审核通过后将作为独立平台题目收录，原题目不受影响。'}
+                          ? '平台审核中，通过后将复制到平台题库。'
+                          : '提交至平台题库审核，通过后将独立收录，原题不受影响。'}
                 </p>
               </div>
               <StatusBadge variant={admissionBadge.variant}>{admissionBadge.label}</StatusBadge>

@@ -165,8 +165,8 @@ function maturityLabel(value: string) {
 function qualityConclusion(snapshot: QualitySnapshot) {
   if (snapshot.isStale) return { title: '需要重新检查', description: '题目或测试数据已变化，当前结论不再适用。', variant: 'warning' as const }
   if (snapshot.criticalIssueCount > 0 || snapshot.overallScore === null) return { title: '暂不建议用于正式比赛', description: '数据存在必须先解决的正确性或稳定性问题。', variant: 'error' as const }
-  if (snapshot.qualityStatus !== 'READY') return { title: '检查尚未通过', description: '请先处理未通过的检查项；质量分不代表正式数据已采用或题目已发布。', variant: 'warning' as const }
-  if (snapshot.overallScore >= 85 && snapshot.confidenceScore >= 70) return { title: '数据质量良好', description: '本次数据检查已通过；正式数据采用与题目发布仍需分别确认。', variant: 'success' as const }
+  if (snapshot.qualityStatus !== 'READY') return { title: '检查尚未通过', description: '请先处理未通过的检查项。', variant: 'warning' as const }
+  if (snapshot.overallScore >= 85 && snapshot.confidenceScore >= 70) return { title: '数据质量良好', description: '本次数据检查已通过。', variant: 'success' as const }
   if (snapshot.overallScore >= 70) return { title: '可用，但建议继续完善', description: '数据已具备基本可用性，仍有覆盖或区分度提升空间。', variant: 'warning' as const }
   return { title: '建议补充数据后再发布', description: '当前版本的覆盖和区分能力不足，请优先处理下方提示。', variant: 'warning' as const }
 }
@@ -211,7 +211,7 @@ export function ProblemQualityPanel({ problemId, active = true }: { problemId: s
   const unknownWrite = (error: ApiError, original: NonNullable<typeof pendingWrite>) => {
     const rejected = error.kind === 'http' && error.status >= 400 && error.status < 500
     if (!rejected) setPendingWrite(original)
-    setWriteMessage(rejected ? error.userMessage || '操作未生效，输入已保留' : '操作结果待确认，输入已保留；请读取现有记录，不要重复写入')
+    setWriteMessage(rejected ? error.userMessage || '操作未生效，输入已保留' : '暂未确认操作结果，输入内容已保留，请刷新查看')
   }
   const [expertOpen, setExpertOpen] = useState(false)
   const [algorithmicValueScore, setAlgorithmicValueScore] = useState('')
@@ -253,7 +253,7 @@ export function ProblemQualityPanel({ problemId, active = true }: { problemId: s
         failures = 0
         if (next.jobs?.some(job => ['QUEUED', 'RUNNING'].includes(job.status))) {
           if (++polls < 120) timer = setTimeout(refresh, 2500)
-          else setWriteMessage('检查仍在处理中，自动刷新已暂停；可以手动读取现有检查，不必重新排队')
+          else setWriteMessage('检查仍在处理中，请稍后手动刷新查看进度')
         }
       } catch (error) {
         if (!stopped && !(error instanceof ApiError && [401, 403, 404].includes(error.status)) && ++failures <= 3) timer = setTimeout(refresh, failures * 3000)
@@ -294,7 +294,7 @@ export function ProblemQualityPanel({ problemId, active = true }: { problemId: s
       if (!result.ok) { unknownWrite(result.error, original); return }
       toast.success('质量评估已加入队列')
       await refreshAfterWrite()
-    } catch { setPendingWrite(original); setWriteMessage('请求结果待确认，请读取现有检查记录；不会再次入队') } finally { writeLock.current = false; setBusy(false) }
+    } catch { setPendingWrite(original); setWriteMessage('暂未确认是否发起评估，请刷新查看现有检查记录') } finally { writeLock.current = false; setBusy(false) }
   }
 
   const runPqs = async () => {
@@ -306,7 +306,7 @@ export function ProblemQualityPanel({ problemId, active = true }: { problemId: s
       if (!result.ok) { unknownWrite(result.error, original); return }
       toast.success('题目质量机器评估已完成')
       await refreshAfterWrite()
-    } catch { setPendingWrite(original); setWriteMessage('内容检查结果待确认，请读取现有记录；没有重新检查') } finally { writeLock.current = false; setBusy(false) }
+    } catch { setPendingWrite(original); setWriteMessage('暂未确认检查结果，请刷新查看现有记录') } finally { writeLock.current = false; setBusy(false) }
   }
 
   const submitExpert = async () => {
@@ -328,7 +328,7 @@ export function ProblemQualityPanel({ problemId, active = true }: { problemId: s
         setAlgorithmicValueScore(''); setEditorialScore(''); setOriginalityScore(''); setComment('')
       } else toast.success('本次评估已保存，提交后新增的输入仍保留')
       await refreshAfterWrite()
-    } catch { setPendingWrite(original); setWriteMessage('审核结果待确认，输入已保留；没有再次审核') } finally { writeLock.current = false; setBusy(false) }
+    } catch { setPendingWrite(original); setWriteMessage('暂未确认审核结果，输入内容已保留，请刷新查看') } finally { writeLock.current = false; setBusy(false) }
   }
 
   const resetProfileForm = () => {
@@ -360,7 +360,7 @@ export function ProblemQualityPanel({ problemId, active = true }: { problemId: s
       if (draftFingerprints.current.profile === submittedFingerprint) { setProfileOpen(false); resetProfileForm() }
       else toast.success('本次档案已保存，提交后新增的输入仍保留')
       await refreshAfterWrite()
-    } catch { setPendingWrite(original); setWriteMessage('档案保存结果待确认，输入已保留；请读取原档案') } finally { writeLock.current = false; setBusy(false) }
+    } catch { setPendingWrite(original); setWriteMessage('暂未确认保存结果，输入内容已保留，请刷新查看') } finally { writeLock.current = false; setBusy(false) }
   }
 
   const setProfileStatus = async (profile: SolutionProfile, status: SolutionProfile['status']) => {
@@ -372,7 +372,7 @@ export function ProblemQualityPanel({ problemId, active = true }: { problemId: s
       if (!result.ok) { unknownWrite(result.error, original); return }
       toast.success(status === 'active' ? '参考解法已启用' : '参考解法已停用')
       await refreshAfterWrite()
-    } catch { setPendingWrite(original); setWriteMessage('档案状态待确认，请读取原档案；没有重复更新') } finally { writeLock.current = false; setBusy(false) }
+    } catch { setPendingWrite(original); setWriteMessage('暂未确认更新结果，请刷新查看当前状态') } finally { writeLock.current = false; setBusy(false) }
   }
 
   const readPendingWrite = async () => {
@@ -388,9 +388,9 @@ export function ProblemQualityPanel({ problemId, active = true }: { problemId: s
         : Boolean(current.problemQuality && !current.problemQuality.isStale && current.problemQuality.evaluatedAt !== original.evaluatedAt)
       if (confirmed) {
         setPendingWrite(null)
-        setWriteMessage('已读取到对应现有记录，当前输入仍保留；采用、发布与奖励需分别确认')
-      } else setWriteMessage('现有记录尚不能确认本次操作，输入继续保留；不会重复写入')
-    } catch { setWriteMessage('读取失败，输入继续保留；没有重复写入') }
+        setWriteMessage('已获取最新记录，当前输入已保留')
+      } else setWriteMessage('暂未找到本次操作记录，输入内容已保留，请稍后再试')
+    } catch { setWriteMessage('读取失败，输入内容已保留，请重试') }
     finally { writeLock.current = false; setBusy(false) }
   }
 
@@ -408,7 +408,7 @@ export function ProblemQualityPanel({ problemId, active = true }: { problemId: s
   const pqs = data.problemQuality
 
   return <div className={styles.panel}>
-    {writeMessage && <p role="status">{writeMessage}{pendingWrite && <Button variant="outline" disabled={busy} onClick={readPendingWrite}>读取现有记录</Button>}</p>}
+    {writeMessage && <p role="status">{writeMessage}{pendingWrite && <Button variant="outline" disabled={busy} onClick={readPendingWrite}>刷新记录</Button>}</p>}
     {loadError && <p role="alert">{loadError}<Button variant="ghost" onClick={() => { void load().catch(() => {}) }}>重新读取</Button></p>}
     <section className={styles.card}>
       <header className={styles.heading}>
@@ -481,7 +481,7 @@ export function ProblemQualityPanel({ problemId, active = true }: { problemId: s
       {data.qualityHistory?.length ? <div className={styles.tableScroll}><TableRoot><TableHead><TableRow><TableHeaderCell>质量评分</TableHeaderCell><TableHeaderCell>状态</TableHeaderCell><TableHeaderCell>依据充足度</TableHeaderCell><TableHeaderCell>成熟度</TableHeaderCell><TableHeaderCell>评估时间</TableHeaderCell></TableRow></TableHead><TableBody>{data.qualityHistory.map(item => { const presentation = qualityStatusPresentation(item.qualityStatus, item.isStale); return <TableRow key={item.id}><TableCell>{displayScore(item.overallScore)}</TableCell><TableCell><StatusBadge variant={presentation.variant}>{presentation.label}</StatusBadge></TableCell><TableCell>{confidenceLabel(item.confidenceLevel)} · {item.confidenceScore}</TableCell><TableCell>{maturityLabel(item.maturityLevel)}</TableCell><TableCell>{new Date(item.createdAt).toLocaleString('zh-CN')}</TableCell></TableRow> })}</TableBody></TableRoot></div> : <div className={styles.empty}>还没有历史质量记录。</div>}
     </section>
 
-    <FormDialog isOpen={expertOpen} onClose={() => setExpertOpen(false)} onSubmit={submitExpert} title="平台专家质量审核" description="仅记录专家评分（满分 30 分），不影响已有机器评估结果。" loading={busy} dirty={expertDirty} submitText="固化专家结论" submitDisabled={Boolean(pendingWrite) || !algorithmicValueScore || !editorialScore || !originalityScore || comment.trim().length < 20}>
+    <FormDialog isOpen={expertOpen} onClose={() => setExpertOpen(false)} onSubmit={submitExpert} title="平台专家质量审核" loading={busy} dirty={expertDirty} submitText="固化专家结论" submitDisabled={Boolean(pendingWrite) || !algorithmicValueScore || !editorialScore || !originalityScore || comment.trim().length < 20}>
       <div className={styles.expertForm}>
         <label>算法价值（0–20）<Input type="number" min={0} max={20} value={algorithmicValueScore} onChange={event => setAlgorithmicValueScore(event.target.value)} /></label>
         <label>题解质量（0–5）<Input type="number" min={0} max={5} value={editorialScore} onChange={event => setEditorialScore(event.target.value)} /></label>

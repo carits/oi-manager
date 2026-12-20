@@ -37,7 +37,7 @@ export function ProblemTransferGrantInbox() {
         onRetry={r.retry}
         emptyText="暂无待审核的导出授权"
         columns={[
-          { key: 'problemId', label: '来源题 ID' },
+          { key: 'problemId', label: '来源题目编号' },
           { key: 'actorUserId', label: '被授权账户' },
           { key: 'grantedBy', label: '申请人' },
           { key: 'mode', label: '授权用途', render: (g) => g.mode === 'MOVE' ? '迁移' : '复制' },
@@ -190,7 +190,6 @@ export function ProblemTransferGrants({ problemId, onClose }: { problemId: numbe
               <details>
                 <summary>{g.rightsBasis === 'original' ? '原创' : '许可材料'}</summary>
                 <p>{g.rightsEvidence}</p>
-                <p>清单摘要 {g.contentDigest}</p>
               </details>
             ),
           },
