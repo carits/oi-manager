@@ -172,11 +172,16 @@
 }
 
 .buttonSecondary:hover:not(:disabled),
-.buttonOutline:hover:not(:disabled),
-.buttonGhost:hover:not(:disabled),
-.buttonText:hover:not(:disabled) {
+.buttonOutline:hover:not(:disabled) {
   background: var(--bg-hover);
   border-color: var(--border-hover);
+}
+
+.buttonGhost:hover:not(:disabled),
+.buttonText:hover:not(:disabled) {
+  color: var(--primary-hover);
+  background: transparent;
+  border-color: transparent;
 }
 
 .buttonOutline {
