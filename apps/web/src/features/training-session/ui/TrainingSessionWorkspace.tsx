@@ -137,8 +137,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const appliedNavigationQuery = useRef<string | null>(null)
   const skipNavigationWrite = useRef(false)
   const { user, sessionKey } = useAuth()
-  const canViewCanonicalProblems = !pathname.startsWith('/org/') || ['platform_admin', 'super_admin'].includes(user?.accountRole || '')
-    || ['teacher', 'school_principal', 'organization_admin'].includes(user?.organizationRole || '')
+  const problemLinkPrefix = pathname.match(/^\/(?:org\/[^/]+|personal)(?=\/|$)/)?.[0] || '/personal'
   const [data, setData] = useState<TrainingWorkspace>()
   const dataRef = useRef<TrainingWorkspace | undefined>(undefined)
   dataRef.current = data
@@ -887,8 +886,8 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         contentRevision={data.session.statusRevision}
         progress={!viewingFutureStage && ranking?.stageId === displayedStage.id && ranking.groupId === displayedGroup.id ? ranking : undefined}
         progressError={viewingFutureStage ? '' : rankingError}
-        problemLinks={Object.fromEntries((canViewCanonicalProblems ? displayedProblems : []).filter(problem => problem.Problem.id).map(problem => [
-          problem.id, `${pathname.match(/^\/(?:org\/[^/]+|personal)(?=\/|$)/)?.[0] || '/personal'}/problems/${encodeURIComponent(problem.Problem.id)}`,
+        problemLinks={Object.fromEntries(displayedProblems.filter(problem => problem.Problem.id && problem.Problem.platform && problem.Problem.problemId).map(problem => [
+          problem.id, `${problemLinkPrefix}/problems/${encodeURIComponent(problem.Problem.id)}`,
         ]))}
         onRetryProgress={() => void refresh(true)}
         onSelect={problemId => {
@@ -905,8 +904,8 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         selectedId={selectedId}
         focusedProblemId={studentActiveFocus?.sessionProblemId}
         difficultyValues={Object.fromEntries(displayedProblems.map(problem => [problem.id, problem.Problem.difficulty]))}
-        problemLinks={Object.fromEntries((canViewCanonicalProblems ? displayedProblems : []).filter(problem => problem.Problem.id).map(problem => [
-          problem.id, `${pathname.match(/^\/(?:org\/[^/]+|personal)(?=\/|$)/)?.[0] || '/personal'}/problems/${encodeURIComponent(problem.Problem.id)}`,
+        problemLinks={Object.fromEntries(displayedProblems.filter(problem => problem.Problem.id && problem.Problem.platform && problem.Problem.problemId).map(problem => [
+          problem.id, `${problemLinkPrefix}/problems/${encodeURIComponent(problem.Problem.id)}`,
         ]))}
         onSelect={problemId => {
           setSelectedId(String(problemId))

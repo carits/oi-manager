@@ -67,8 +67,103 @@ export async function canUseProblemAsync(
   return canUseProblem(user, problem, { hasPlatformGrant })
 }
 
+async function hasActivityProblemReadAccess(
+  user: JwtPayload,
+  problem: ProblemAccessRecord,
+  client: Prisma.TransactionClient = prisma,
+): Promise<boolean> {
+  if (problem.targetPendingTransferId || problem.migratedToProblemId || problem.status !== 'published') return false
+  if (problem.libraryScope === 'platform' && problem.visibility === 'public') return true
+  if (!user.organizationId) return false
+  if (problem.organizationId !== null && problem.organizationId !== user.organizationId) return false
+
+  const now = new Date()
+  const trainingGrant = await client.trainingRoundProblemAssignment.findFirst({
+    where: {
+      active: true,
+      SessionProblem: {
+        problemId: problem.id,
+        Session: { organizationId: user.organizationId },
+      },
+      Round: {
+        lifecycle: { not: 'PENDING' },
+        OR: [
+          { lifecycle: 'ENDED' },
+          { problemIdVisible: true },
+          { problemIdVisible: null, Session: { problemIdVisible: true } },
+        ],
+      },
+      Group: {
+        status: 'active',
+        Members: {
+          some: {
+            status: 'confirmed',
+            Participant: {
+              userId: user.userId,
+              status: 'active',
+              accessRevokedAt: null,
+            },
+          },
+        },
+      },
+    },
+    select: { id: true },
+  })
+  if (trainingGrant) return true
+
+  const contestGrant = await client.contestProblem.findFirst({
+    where: {
+      canonicalProblemId: problem.id,
+      Contest: {
+        organizationId: user.organizationId,
+        status: { not: 'draft' },
+        AND: [
+          {
+            OR: [
+              { startAt: { lte: now } },
+              { startAt: null, contestDate: { lte: now } },
+            ],
+          },
+          {
+            OR: [
+              { problemIdVisible: true },
+              { status: 'ended' },
+              { endAt: { lte: now } },
+            ],
+          },
+          {
+            OR: [
+              { ContestParticipant: { some: { userId: String(user.userId), accessStatus: 'active', accessRevokedAt: null } } },
+              { teamId: null },
+              { Team: { TeamMember: { some: { userId: user.userId, status: 'active' } } } },
+            ],
+          },
+        ],
+      },
+    },
+    select: { id: true },
+  })
+  if (contestGrant) return true
+
+  const assignmentGrant = await client.assignmentProblem.findFirst({
+    where: {
+      problemId: problem.id,
+      removedAt: null,
+      Assignment: {
+        organizationId: user.organizationId,
+        problemIdVisible: true,
+        status: { notIn: ['SCHEDULED', 'CANCELLED'] },
+        Recipients: { some: { userId: user.userId } },
+      },
+    },
+    select: { id: true },
+  })
+  return Boolean(assignmentGrant)
+}
+
 export async function canReadProblem(user: JwtPayload, problem: ProblemAccessRecord) {
   if (await canViewProblemAsync(user, problem)) return true
+  if (await hasActivityProblemReadAccess(user, problem)) return true
   try {
     await resolveProblemContributorAccess(user, String(problem.id))
     return true
@@ -87,6 +182,7 @@ export async function findAccessibleProblem(user: JwtPayload, id: number, action
       ? await canViewProblemAsync(user, problem)
       : canModifyProblem(user, problem)
   if (!allowed && action === 'view') {
+    if (await hasActivityProblemReadAccess(user, problem)) return problem
     try { await resolveProblemContributorAccess(user, String(id)); return problem }
     catch (error) { if (!(error instanceof ProblemContributorAccessError)) throw error }
   }

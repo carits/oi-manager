@@ -93,8 +93,7 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
   const isTeamScopedPath = pathname.includes('/teams/') || pathname.includes('/team/')
   const teamId = teamIdOverride || (isTeamScopedPath ? (params.id as string) : undefined)
   const organizationId = pathname.match(/^\/org\/([^/]+)/)?.[1]
-  const canViewCanonicalProblems = !organizationId || ['platform_admin', 'super_admin'].includes(user?.accountRole || '')
-    || ['teacher', 'school_principal', 'organization_admin'].includes(user?.organizationRole || '')
+  const canViewCanonicalProblems = true
   const platformBasePath = pathname.startsWith('/admin/') ? '/admin' as const : '/platform-admin' as const
   const navigationContext = {
     workspace: pathname.startsWith('/personal/')
