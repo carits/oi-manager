@@ -531,18 +531,6 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       : classroomTab
   const historicalReadOnly = Boolean(data && !viewingCurrentStage)
   const canEditDraft = Boolean(selected && selectedPermission?.canEdit && !historicalReadOnly)
-  const selectedReadOnly = Boolean(selected && !canEditDraft)
-  const selectedReadOnlyLabel = displayedStage?.lifecycle === 'PENDING'
-    ? (data?.manager ? '阶段未开始' : '训练未开始')
-    : historicalReadOnly
-      ? (data?.manager ? '历史阶段只读' : '训练已结束')
-      : displayedStage?.lifecycle === 'PAUSED'
-        ? (data?.manager ? '阶段已暂停' : '训练已暂停')
-        : displayedStage?.lifecycle === 'ENDED'
-          ? (data?.manager ? '阶段已结束' : '训练已结束')
-          : selectedPermission && !selectedPermission.canEdit
-            ? selectedPermission.reason
-            : '当前不可编辑'
   const canSubmit = Boolean(selected && selectedPermission?.canSubmit && viewingCurrentStage && currentStage?.lifecycle === 'RUNNING')
   const sharedFocusAssignments = useMemo(() => {
     if (!currentStage || focusGroups.length < 2) return []
@@ -921,7 +909,6 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
           setSelectedId(String(problemId))
           navigateActivity({ problem: String(problemId) })
         }}
-        readOnlyLabel={selectedReadOnly ? selectedReadOnlyLabel : undefined}
         actions={problem => <>
           <Button
             disabled={!canEditDraft}

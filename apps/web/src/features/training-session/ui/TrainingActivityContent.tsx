@@ -66,7 +66,6 @@ export function TrainingProblemPanel({
   selectedId,
   focusedProblemId,
   onSelect,
-  readOnlyLabel,
   problemLinks,
   difficultyValues,
   actions,
@@ -77,7 +76,6 @@ export function TrainingProblemPanel({
   selectedId: string | number
   focusedProblemId?: string
   onSelect: (id: string | number) => void
-  readOnlyLabel?: string
   problemLinks?: Record<string, string>
   difficultyValues: Record<string, string | null | undefined>
   actions: (problem: ProblemContent) => ReactNode
@@ -139,7 +137,6 @@ export function TrainingProblemPanel({
     }}
     resourceUrl={url => scopedFileUrl(sessionId, selected, url)}
     actions={<>
-      {readOnlyLabel && <p className={styles.muted}>{readOnlyLabel}</p>}
       {actions(selected)}
       <TrainingProblemFiles key={selected.sessionProblemId} sessionId={sessionId} content={selected} />
     </>}
