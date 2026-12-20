@@ -31,14 +31,13 @@ export function AssignmentProblemCatalog({ problems, onOpen, renderStatus, rende
         : problem.Problem.platform === 'carits'
           ? (problem.Problem.id ? `${prefix}/problems/${encodeURIComponent(String(problem.Problem.id))}` : null)
           : getOjProblemUrl(problem.Problem.platform, problem.Problem.problemId)
-      const isExternal = problem.Problem.platform !== 'carits'
       return {
         id: problem.id,
         orderIndex: problem.orderIndex ?? index,
         title: assignmentProblemTitle(problem),
         source: sourceLabel
           ? (sourceHref
-            ? <a href={sourceHref} target={isExternal ? '_blank' : undefined} rel={isExternal ? 'noopener noreferrer' : undefined} onClick={event => event.stopPropagation()}>{sourceLabel}</a>
+            ? <a href={sourceHref} target="_blank" rel="noopener noreferrer" onClick={event => event.stopPropagation()}>{sourceLabel}</a>
             : <span>{sourceLabel}</span>)
           : undefined,
         meta: renderMeta?.(problem, index),

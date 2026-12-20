@@ -10,7 +10,7 @@ export function contestProblemSource(problem: ProblemListEntry | undefined, base
   const href = problem.platform === 'carits'
     ? canViewCanonicalProblems && prefix && problem.problemTableId ? `${prefix}/problems/${encodeURIComponent(problem.problemTableId)}` : null
     : problem.problemUrl || getOjProblemUrl(problem.platform, problem.platformProblemId)
-  return { label: '来源', value, ...(href ? { href, ...(problem.platform === 'carits' ? {} : { external: true }) } : {}) }
+  return { label: '来源', value, ...(href ? { href, external: true } : {}) }
 }
 
 export interface ContestProblemLabelSource {

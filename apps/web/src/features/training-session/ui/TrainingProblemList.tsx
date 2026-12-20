@@ -75,13 +75,12 @@ export function TrainingProblemList({ sessionId, stageId, groupId, stageLifecycl
     const sourceHref = problem.source.platform === 'carits'
       ? problemLinks?.[problem.sessionProblemId] || null
       : getOjProblemUrl(problem.source.platform, problem.source.problemId)
-    const isExternalSource = problem.source.platform !== 'carits'
     return {
       id: problem.id,
       orderIndex: problem.orderIndex,
       title: problem.alias || problem.title,
       source: sourceHref
-        ? <a href={sourceHref} target={isExternalSource ? '_blank' : undefined} rel={isExternalSource ? 'noopener noreferrer' : undefined} onClick={event => event.stopPropagation()}>{sourceLabel}</a>
+        ? <a href={sourceHref} target="_blank" rel="noopener noreferrer" onClick={event => event.stopPropagation()}>{sourceLabel}</a>
         : <span>{sourceLabel}</span>,
       meta: difficulty ? <span>难度 <span style={difficultyColorStyle(difficulty)}>{formatProblemDifficulty(difficulty)}</span></span> : undefined,
       status: statusNode,
