@@ -47,7 +47,14 @@ type StageVisibilityInput = {
   solutionReleasePolicy?: TrainingSolutionReleasePolicy | null
   includeAdminInRanking?: boolean | null
 }
-type StageInput = { name: string; durationSeconds: number; groups: StageGroupInput[]; visibility?: StageVisibilityInput }
+type StageInput = { name: string; durationSeconds: number; scheduledStartAt?: string | null; groups: StageGroupInput[]; visibility?: StageVisibilityInput }
+
+function parseScheduledStartAt(raw?: string | null): Date | null {
+  if (!raw) return null
+  const date = new Date(raw)
+  if (Number.isNaN(date.getTime())) throw new TrainingEngineError(422, 'TRAINING_INVALID_START_TIME', '开始时间格式无效')
+  return date
+}
 
 const problemSelect = {
   id: true,
@@ -614,6 +621,7 @@ async function materializeStage(
       orderIndex,
       requestKey,
       timeLimitSeconds: input.durationSeconds,
+      scheduledStartAt: startImmediately ? null : parseScheduledStartAt(input.scheduledStartAt),
       problemIdVisible: input.visibility?.problemIdVisible ?? null,
       solutionReleasePolicy: input.visibility?.solutionReleasePolicy ?? null,
       includeAdminInRanking: input.visibility?.includeAdminInRanking ?? null,
@@ -1265,6 +1273,7 @@ export async function updateTrainingStage(userId: number, sessionId: number, sta
         ? {
           name: input.name.trim(),
           timeLimitSeconds: input.durationSeconds,
+          scheduledStartAt: input.scheduledStartAt === undefined ? stage.scheduledStartAt : parseScheduledStartAt(input.scheduledStartAt),
           problemIdVisible: input.visibility?.problemIdVisible ?? null,
           solutionReleasePolicy: input.visibility?.solutionReleasePolicy ?? null,
           includeAdminInRanking: input.visibility?.includeAdminInRanking ?? null,
@@ -2439,6 +2448,36 @@ export async function processDueTrainingSessions(now = new Date()) {
       await tx.trainingSession.update({ where: { id: stage.sessionId }, data: { currentRoundId: null, statusRevision: { increment: 1 } } })
       await appendEvent(tx, stage.sessionId, 'STAGE_TIME_REACHED', 'ALL', null, { stageId: stage.id })
       ended++
+    })
+  }
+  const scheduledStages = await prisma.trainingSessionRound.findMany({
+    where: {
+      lifecycle: 'PENDING',
+      scheduledStartAt: { lte: now },
+      Session: { currentRoundId: null },
+    },
+    orderBy: [{ scheduledStartAt: 'asc' }, { orderIndex: 'asc' }],
+    include: {
+      Groups: { where: { status: 'active' }, include: { Members: { where: { status: 'confirmed', participantId: { not: null } } } } },
+      Assignments: { where: { active: true } },
+    },
+  })
+  for (const stage of scheduledStages) {
+    const hasConfirmedMember = stage.Groups.some(group => group.Members.length > 0)
+    const everyGroupHasProblem = stage.Groups.length > 0 && stage.Groups.every(group => stage.Assignments.some(assignment => assignment.groupId === group.id))
+    if (!hasConfirmedMember || !everyGroupHasProblem) continue
+    await prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`training-session:${stage.sessionId}`}, 0)) IS NULL AS locked`
+      const [session, current] = await Promise.all([
+        tx.trainingSession.findUnique({ where: { id: stage.sessionId }, select: { id: true, currentRoundId: true } }),
+        tx.trainingSessionRound.findUnique({ where: { id: stage.id } }),
+      ])
+      if (!session || session.currentRoundId !== null || !current || current.lifecycle !== 'PENDING' || !current.scheduledStartAt || current.scheduledStartAt > now) return
+      await tx.trainingSessionRound.update({ where: { id: stage.id }, data: { lifecycle: 'RUNNING', startedAt: now, runningSince: now, scheduledStartAt: null } })
+      await tx.trainingRoundMember.updateMany({ where: { roundId: stage.id, status: 'confirmed' }, data: { activeFrom: now } })
+      await tx.trainingSession.update({ where: { id: stage.sessionId }, data: { currentRoundId: stage.id, statusRevision: { increment: 1 } } })
+      await grantStageProblemAccess(tx, stage.id)
+      await appendEvent(tx, stage.sessionId, 'STAGE_STARTED', 'ALL', null, { stageId: stage.id, scheduled: true })
     })
   }
   return ended

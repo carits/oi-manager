@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button'
 import { useToast } from '@/components/ui/Toast'
 import { publicErrorMessage } from '@/lib/humanErrors'
 import { createClientUUID } from '@/lib/uuid'
+import { toDateTimeLocalString } from '@/lib/durationClock'
 import {
   createTrainingStage,
   updateTrainingStage,
@@ -162,6 +163,7 @@ export function TrainingStageEditorDialog({ sessionId, workspace, stageId, savin
   const [loadError, setLoadError] = useState('')
   const [stageName, setStageName] = useState(() => initialViewSnapshot?.stageName || '')
   const [durationMinutes, setDurationMinutes] = useState(() => initialViewSnapshot?.durationMinutes ?? 60)
+  const [scheduledStartAt, setScheduledStartAt] = useState('')
   const [stageVisibility, setStageVisibility] = useState<TrainingStageVisibility>(() => initialViewSnapshot?.visibility || { problemIdVisible: null, solutionReleasePolicy: null, includeAdminInRanking: null })
   const [groups, setGroups] = useState<CreateTrainingGroup[]>(() => initialViewSnapshot?.groups || [])
   const [catalog, setCatalog] = useState<TrainingProblemCatalog>(() => initialViewSnapshot?.catalog || {})
@@ -177,7 +179,7 @@ export function TrainingStageEditorDialog({ sessionId, workspace, stageId, savin
   const stageValidationResult = useMemo(() => getTrainingGroupValidation(groups, blockedByGroup, activeStageStructureLocked ? 'start' : 'draft'), [activeStageStructureLocked, blockedByGroup, groups])
   const stageValidation = stageValidationResult.message
   const stageDirty = !stageReadOnly && Boolean(
-    trainingStageDraftFingerprint(stageName, durationMinutes, groups, stageVisibility) !== stageBaseline
+    trainingStageDraftFingerprint(stageName, durationMinutes, groups, stageVisibility, scheduledStartAt) !== stageBaseline
     || Object.values(blockedByGroup).some(Boolean),
   )
 
@@ -216,14 +218,16 @@ export function TrainingStageEditorDialog({ sessionId, workspace, stageId, savin
       }
       const managedTeams = teamResult.status === 'fulfilled' ? teamResult.value : []
       const visibleTeams = data.session.organizationId ? managedTeams : managedTeams.filter(team => team.id === data.session.teamId)
+      const nextScheduledStart = stage?.scheduledStartAt ? toDateTimeLocalString(new Date(stage.scheduledStartAt)) : ''
       setStageName(nextStageName)
       setDurationMinutes(nextDuration)
+      setScheduledStartAt(nextScheduledStart)
       setStageVisibility(nextVisibility)
       setGroups(resolvedGroups)
       setCatalog(nextCatalog)
       setStageTeams(visibleTeams)
       setStageNotice('')
-      setStageBaseline(trainingStageDraftFingerprint(nextStageName, nextDuration, resolvedGroups, nextVisibility))
+      setStageBaseline(trainingStageDraftFingerprint(nextStageName, nextDuration, resolvedGroups, nextVisibility, nextScheduledStart))
       setStagePersistedMemberIds(stage ? memberUserIds : [])
       setReady(true)
     }
@@ -277,7 +281,7 @@ export function TrainingStageEditorDialog({ sessionId, workspace, stageId, savin
     }
     const body = {
       expectedRevision: stageBaseRevision,
-      stage: buildTrainingStagePayload(stageName, durationMinutes, groups, catalog, stageVisibility),
+      stage: buildTrainingStagePayload(stageName, durationMinutes, groups, catalog, stageVisibility, scheduledStartAt),
       startImmediately: editingStageId ? false : startImmediately,
       idempotencyKey: stageRequestKey,
     }
@@ -315,6 +319,7 @@ export function TrainingStageEditorDialog({ sessionId, workspace, stageId, savin
       mode={mode}
       stageName={stageName}
       durationMinutes={durationMinutes}
+      scheduledStartAt={scheduledStartAt}
       visibility={stageVisibility}
       sessionDefaults={sessionDefaults}
       groups={groups}
@@ -340,6 +345,7 @@ export function TrainingStageEditorDialog({ sessionId, workspace, stageId, savin
       onExpandReadOnlyRoster={handleExpandReadOnlyRoster}
       onStageNameChange={setStageName}
       onDurationChange={setDurationMinutes}
+      onScheduledStartAtChange={setScheduledStartAt}
       onVisibilityChange={setStageVisibility}
       onGroupsChange={setGroups}
       onCatalogChange={setCatalog}

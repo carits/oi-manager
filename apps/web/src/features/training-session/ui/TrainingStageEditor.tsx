@@ -86,6 +86,7 @@ type Props = {
   mode?: 'create' | 'edit' | 'view'
   stageName: string
   durationMinutes: number
+  scheduledStartAt?: string
   visibility: TrainingStageVisibility
   sessionDefaults?: TrainingSessionDefaults
   groups: CreateTrainingGroup[]
@@ -105,6 +106,7 @@ type Props = {
   onExpandReadOnlyRoster?: () => void
   onStageNameChange: (value: string) => void
   onDurationChange: (value: number) => void
+  onScheduledStartAtChange?: (value: string) => void
   onVisibilityChange: (value: TrainingStageVisibility) => void
   onGroupsChange: (groups: CreateTrainingGroup[]) => void
   onCatalogChange: (catalog: TrainingProblemCatalog) => void
@@ -113,10 +115,10 @@ type Props = {
 
 export function TrainingStageEditor(props: Props) {
   const {
-    stageName, durationMinutes, visibility, sessionDefaults, groups, catalog, blockedByGroup, candidateScope, teams = [],
+    stageName, durationMinutes, scheduledStartAt = '', visibility, sessionDefaults, groups, catalog, blockedByGroup, candidateScope, teams = [],
     stageTiming, readOnly = false, persisted = false, persistedMemberIds = [], notice, validationMessage, validationGroupKey,
     readOnlyRosterLoading = false, onExpandReadOnlyRoster,
-    onStageNameChange, onDurationChange, onVisibilityChange, onGroupsChange, onCatalogChange, onBlockedChange,
+    onStageNameChange, onDurationChange, onScheduledStartAtChange, onVisibilityChange, onGroupsChange, onCatalogChange, onBlockedChange,
   } = props
   const [durationText, setDurationText] = useState(() => formatDurationClock(durationMinutes))
   useEffect(() => {
@@ -360,13 +362,23 @@ export function TrainingStageEditor(props: Props) {
       setDurationText(formatDurationClock(parsed))
     }
   }
+  const scheduledEndDate = useMemo(() => {
+    if (!scheduledStartAt || !Number.isInteger(durationMinutes) || durationMinutes < 1) return null
+    const startMs = Date.parse(scheduledStartAt)
+    if (Number.isNaN(startMs)) return null
+    return new Date(startMs + durationMinutes * 60_000)
+  }, [durationMinutes, scheduledStartAt])
   const inlineEndMeta = isRunningStage && estimatedEndDate
     ? `（结束时间：${formatDateTimeMinute(estimatedEndDate)}）`
     : isPausedStage && pausedRemainingSeconds !== null
       ? `（剩余时长：${activityDuration(pausedRemainingSeconds)}）`
-      : durationMinutes >= 60 && durationMinutes <= MAX_TRAINING_DURATION_MINUTES
-        ? `（${activityDuration(durationMinutes * 60)}）`
-        : ''
+      : scheduledEndDate
+        ? `（结束时间：${formatDateTimeMinute(scheduledEndDate)}）`
+        : durationMinutes >= 60 && durationMinutes <= MAX_TRAINING_DURATION_MINUTES
+          ? `（${activityDuration(durationMinutes * 60)}）`
+          : ''
+  const effectiveStartDisplay = stageTiming?.startedAt || (scheduledStartAt ? scheduledStartAt : null)
+  const effectiveEndDisplay = isRunningStage ? estimatedEndDate : isEndedStage ? stageTiming?.endedAt : scheduledEndDate
 
   return <><div className={styles.trainingSetupLayout}>
     <div className={styles.trainingSetupMain}>
@@ -379,35 +391,51 @@ export function TrainingStageEditor(props: Props) {
             ? <><div className={styles.readOnlyField}><span>阶段名称</span><strong>{stageName}</strong></div><div className={styles.readOnlyField}><span>时长</span><strong>{activityDuration(durationMinutes * 60)}</strong></div></>
             : <>
               <label className={styles.field}>阶段名称<Input value={stageName} maxLength={200} onChange={event => onStageNameChange(event.target.value)} /></label>
-              <label className={styles.field}>
-                时长
-                <div className={styles.durationInputGroup}>
-                  <Input
-                    aria-label="训练时长"
-                    className={styles.durationClockInput}
-                    value={durationText}
-                    placeholder="如 2:00 或 168:00"
-                    onChange={event => handleDurationTextChange(event.target.value)}
-                    onBlur={handleDurationTextBlur}
-                  />
-                  {inlineEndMeta && <span className={styles.durationInlineMeta}>{inlineEndMeta}</span>}
+              {isRunningStage || isPausedStage ? (
+                <div className={styles.readOnlyField}>
+                  <span>开始时间</span>
+                  <strong>{formatDateTimeMinute(stageTiming?.startedAt)}</strong>
                 </div>
-                {durationHint && <small>{durationHint}</small>}
-              </label>
+              ) : (
+                <label className={styles.field}>
+                  开始时间
+                  <Input
+                    aria-label="开始时间"
+                    type="datetime-local"
+                    value={scheduledStartAt}
+                    onChange={event => onScheduledStartAtChange?.(event.target.value)}
+                  />
+                </label>
+              )}
             </>}
         </div>
-        {(isRunningStage || isPausedStage || (isEndedStage && (stageTiming?.startedAt || stageTiming?.endedAt))) && (
+        {!readOnly && (
+          <label className={styles.field}>
+            时长
+            <div className={styles.durationInputGroup}>
+              <Input
+                aria-label="训练时长"
+                className={styles.durationClockInput}
+                value={durationText}
+                placeholder="如 2:00 或 168:00"
+                onChange={event => handleDurationTextChange(event.target.value)}
+                onBlur={handleDurationTextBlur}
+              />
+              {inlineEndMeta && <span className={styles.durationInlineMeta}>{inlineEndMeta}</span>}
+            </div>
+            {durationHint && <small>{durationHint}</small>}
+          </label>
+        )}
+        {readOnly && isEndedStage && (stageTiming?.startedAt || stageTiming?.endedAt) && (
           <div className={styles.compactGrid}>
             <div className={styles.readOnlyField}>
               <span>开始时间</span>
               <strong>{formatDateTimeMinute(stageTiming?.startedAt)}</strong>
             </div>
-            {isEndedStage && (
-              <div className={styles.readOnlyField}>
-                <span>结束时间</span>
-                <strong>{formatDateTimeMinute(stageTiming?.endedAt)}</strong>
-              </div>
-            )}
+            <div className={styles.readOnlyField}>
+              <span>结束时间</span>
+              <strong>{formatDateTimeMinute(stageTiming?.endedAt)}</strong>
+            </div>
           </div>
         )}
 
@@ -740,10 +768,9 @@ export function TrainingStageEditor(props: Props) {
     <aside className={styles.trainingSetupSummary}>
       <h3>本阶段安排</h3>
       <dl>
-        {stageTiming?.startedAt && <div><dt>开始时间</dt><dd>{formatDateTimeMinute(stageTiming.startedAt, true)}</dd></div>}
-        {isRunningStage && estimatedEndDate && <div><dt>预计结束</dt><dd>{formatDateTimeMinute(estimatedEndDate, true)}</dd></div>}
+        {effectiveStartDisplay && <div><dt>开始时间</dt><dd>{formatDateTimeMinute(effectiveStartDisplay, true)}</dd></div>}
+        {effectiveEndDisplay && <div><dt>{isEndedStage ? '结束时间' : '预计结束'}</dt><dd>{formatDateTimeMinute(effectiveEndDisplay, true)}</dd></div>}
         {isPausedStage && pausedRemainingSeconds !== null && <div><dt>剩余时长</dt><dd>{activityDuration(pausedRemainingSeconds)}</dd></div>}
-        {isEndedStage && stageTiming?.endedAt && <div><dt>结束时间</dt><dd>{formatDateTimeMinute(stageTiming.endedAt, true)}</dd></div>}
         <div><dt>时长</dt><dd>{activityDuration(durationMinutes * 60)}</dd></div>
         <div><dt>学生</dt><dd>{formatStageMemberSummary(summary.confirmedCount, summary.inviteCount, persisted)}</dd></div>
         {groups.length === 1 && activeGroup

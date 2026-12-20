@@ -46,6 +46,7 @@ export const TrainingStageGroupInputSchema = z.object({
 export const TrainingStageInputSchema = z.object({
   name: z.string().trim().min(1).max(200),
   durationSeconds: z.number().int().min(60).max(365 * 24 * 3600),
+  scheduledStartAt: z.string().datetime().nullable().optional(),
   visibility: TrainingStageVisibilitySchema.optional(),
   groups: z.array(TrainingStageGroupInputSchema).min(1).max(50),
 })
@@ -230,6 +231,7 @@ export const TrainingRoundSchema = z.object({
   includeAdminInRanking: z.boolean().nullable().optional(),
   timeLimitSeconds: z.number().int().positive().nullable().optional(),
   activeElapsedSeconds: z.number().int().nonnegative(),
+  scheduledStartAt: NullableDate.optional(),
   startedAt: NullableDate,
   runningSince: NullableDate,
   endedAt: NullableDate,

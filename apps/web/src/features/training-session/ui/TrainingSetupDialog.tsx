@@ -52,6 +52,7 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
   const [description, setDescription] = useState('')
   const [stageName, setStageName] = useState(() => defaultTrainingStageName(1))
   const [durationMinutes, setDurationMinutes] = useState(60)
+  const [scheduledStartAt, setScheduledStartAt] = useState('')
   const [problemIdVisible, setProblemIdVisible] = useState(true)
   const [solutionReleasePolicy, setSolutionReleasePolicy] = useState<'NEVER' | 'AFTER_STAGE' | 'ALWAYS'>('ALWAYS')
   const [includeAdminInRanking, setIncludeAdminInRanking] = useState(false)
@@ -72,9 +73,9 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
 
   const groupValidation = useMemo(() => getTrainingGroupValidation(groups, blockedByGroup, 'draft'), [blockedByGroup, groups])
   const groupError = groupValidation.message
-  const stagePayload = useMemo(() => buildTrainingStagePayload(stageName, durationMinutes, groups, catalog, stageVisibility), [catalog, durationMinutes, groups, stageName, stageVisibility])
+  const stagePayload = useMemo(() => buildTrainingStagePayload(stageName, durationMinutes, groups, catalog, stageVisibility, scheduledStartAt), [catalog, durationMinutes, groups, scheduledStartAt, stageName, stageVisibility])
   const summary = useMemo(() => summarizeTrainingStage(groups), [groups])
-  const currentFingerprint = trainingStageDraftFingerprint(stageName, durationMinutes, groups, stageVisibility)
+  const currentFingerprint = trainingStageDraftFingerprint(stageName, durationMinutes, groups, stageVisibility, scheduledStartAt)
   const dirty = Boolean(title || description || scopeTeamId !== (fixedTeamId || '') || currentFingerprint !== baselineRef.current || Object.values(blockedByGroup).some(Boolean))
 
   useEffect(() => {
@@ -108,6 +109,7 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
     setDescription('')
     setStageName(defaultTrainingStageName(1))
     setDurationMinutes(60)
+    setScheduledStartAt('')
     setProblemIdVisible(true)
     setSolutionReleasePolicy('ALWAYS')
     setIncludeAdminInRanking(false)
@@ -250,6 +252,7 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
         mode="create"
         stageName={stageName}
         durationMinutes={durationMinutes}
+        scheduledStartAt={scheduledStartAt}
         visibility={stageVisibility}
         sessionDefaults={{ problemIdVisible, solutionReleasePolicy, includeAdminInRanking }}
         groups={groups}
@@ -261,6 +264,7 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
         validationGroupKey={attempted ? groupValidation.groupKey : undefined}
         onStageNameChange={setStageName}
         onDurationChange={setDurationMinutes}
+        onScheduledStartAtChange={setScheduledStartAt}
         onVisibilityChange={setStageVisibility}
         onGroupsChange={setGroups}
         onCatalogChange={setCatalog}

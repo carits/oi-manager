@@ -247,10 +247,15 @@ export function buildTrainingStagePayload(
   groups: CreateTrainingGroup[],
   catalog: TrainingProblemCatalog,
   visibility?: TrainingStageVisibility,
+  scheduledStartAt?: string | null,
 ) {
+  const parsedScheduledStart = scheduledStartAt && !Number.isNaN(Date.parse(scheduledStartAt))
+    ? new Date(scheduledStartAt).toISOString()
+    : null
   return {
     name: name.trim(),
     durationSeconds: durationMinutes * 60,
+    ...(scheduledStartAt !== undefined ? { scheduledStartAt: parsedScheduledStart } : {}),
     ...(visibility ? { visibility } : {}),
     groups: groups.map(group => ({
       ...(group.id ? { id: group.id } : {}),
@@ -271,10 +276,12 @@ export function trainingStageDraftFingerprint(
   durationMinutes: number,
   groups: CreateTrainingGroup[],
   visibility?: TrainingStageVisibility,
+  scheduledStartAt?: string | null,
 ) {
   return JSON.stringify({
     name,
     durationMinutes,
+    scheduledStartAt: scheduledStartAt || '',
     visibility: visibility || null,
     groups: groups.map(group => ({
       id: group.id,
