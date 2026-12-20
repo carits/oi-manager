@@ -103,7 +103,7 @@ function rankCell(format: 'oi' | 'ioi' | 'icpc', problem: RankProblem, value?: R
   return {
     problemId: problem.id,
     primary: value?.submitted || score > 0 ? String(score) : '',
-    secondary: value?.submitted || score > 0 ? `/ ${max}` : null,
+    secondary: null,
     tone: score >= max ? 'full' : score > 0 ? 'partial' : value?.submitted ? 'failed' : 'empty',
     description: value?.submitted || score > 0 ? `${score} / ${max} 分` : '未提交',
   }

@@ -69,7 +69,7 @@ function cellPresentation(format: Ranking['format'], cell: Cell): ActivityRankCe
   return {
     problemId: cell.sessionProblemId,
     primary: `${score}`,
-    secondary: '/ 100',
+    secondary: null,
     tertiary: null,
     tone: cell.state === 'FULL'
       ? 'full'
