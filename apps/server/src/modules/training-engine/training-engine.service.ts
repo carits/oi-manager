@@ -1189,7 +1189,10 @@ export async function updateTrainingStage(userId: number, sessionId: number, sta
     if (!stage || stage.lifecycle === 'ENDED') throw new TrainingEngineError(409, 'TRAINING_STAGE_NOT_EDITABLE', '已结束阶段不能修改')
     if (stage.lifecycle !== 'PENDING') await validateStageInput(userId, managed, input, true)
     if (stage.lifecycle !== 'PENDING' && stage.timeLimitSeconds !== input.durationSeconds) {
-      throw new TrainingEngineError(409, 'TRAINING_STAGE_DURATION_LOCKED', '进行中或暂停中的阶段只能通过延时操作增加时长')
+      const elapsed = stage.lifecycle === 'RUNNING' ? runningElapsed(stage, new Date()) : stage.activeElapsedSeconds
+      if (input.durationSeconds <= elapsed) {
+        throw new TrainingEngineError(422, 'TRAINING_STAGE_DURATION_TOO_SHORT', '结束时间必须晚于当前时间')
+      }
     }
     const problems = await upsertSessionProblems(tx, managed, userId, input.groups)
     const previousMembers = await tx.trainingRoundMember.findMany({
@@ -1268,6 +1271,7 @@ export async function updateTrainingStage(userId: number, sessionId: number, sta
         }
         : {
           name: input.name.trim(),
+          timeLimitSeconds: input.durationSeconds,
           problemIdVisible: input.visibility?.problemIdVisible === undefined ? stage.problemIdVisible : input.visibility.problemIdVisible,
           solutionReleasePolicy: input.visibility?.solutionReleasePolicy === undefined ? stage.solutionReleasePolicy : input.visibility.solutionReleasePolicy,
           includeAdminInRanking: input.visibility?.includeAdminInRanking === undefined ? stage.includeAdminInRanking : input.visibility.includeAdminInRanking,

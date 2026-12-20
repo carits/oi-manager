@@ -323,6 +323,13 @@ export function TrainingStageEditorDialog({ sessionId, workspace, stageId, savin
       candidateScope={{ sessionId, organizationId: data.session.organizationId || undefined, fixedTeamId: data.session.teamId || undefined }}
       teams={stageTeams}
       activeStructureLocked={activeStageStructureLocked}
+      stageTiming={stage ? {
+        lifecycle: stage.lifecycle,
+        startedAt: stage.startedAt,
+        runningSince: stage.runningSince,
+        activeElapsedSeconds: stage.activeElapsedSeconds,
+        endedAt: stage.endedAt,
+      } : undefined}
       readOnly={stageReadOnly}
       persisted={Boolean(editingStageId)}
       persistedMemberIds={stagePersistedMemberIds}

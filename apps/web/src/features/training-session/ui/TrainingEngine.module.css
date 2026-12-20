@@ -314,6 +314,12 @@
   gap: var(--space-2);
 }
 
+.durationInputGroup {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 92px;
+  gap: var(--space-2);
+}
+
 .pagination {
   display: flex;
   align-items: center;
