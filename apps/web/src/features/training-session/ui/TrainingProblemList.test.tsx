@@ -58,11 +58,11 @@ describe('TrainingProblemList 统计口径与未开始阶段状态', () => {
     const text = host.textContent || ''
     expect(text).toContain('整数查找')
     expect(text).not.toContain('正在读取状态')
-    expect(text).not.toContain('当前满分')
-    expect(text).not.toContain('当前通过')
+    expect(text).not.toContain('满分')
+    expect(text).not.toContain('通过')
   })
 
-  it('ACM 赛制展示「当前通过」与「本阶段提交」，不展示平均分', async () => {
+  it('ACM 赛制与比赛格式一致：展示「通过」与「统计」（AC / 提交），不展示平均分', async () => {
     await act(async () => {
       root.render(
         <TrainingProblemList
@@ -86,14 +86,15 @@ describe('TrainingProblemList 统计口径与未开始阶段状态', () => {
     })
 
     const text = host.textContent || ''
-    expect(text).toContain('当前通过')
-    expect(text).toContain('55 / 71')
-    expect(text).toContain('本阶段提交')
-    expect(text).toContain('10 人')
+    expect(text).toContain('通过')
+    expect(text).toContain('AC 55 / 71')
+    expect(text).toContain('统计')
+    expect(text).toContain('提交 10 / 71')
     expect(text).not.toContain('平均')
+    expect(text).not.toContain('本阶段提交')
   })
 
-  it('OI 赛制展示「当前满分」与「平均分 / 本阶段提交」', async () => {
+  it('OI 赛制与比赛格式一致：展示「满分」与「统计」（平均分）', async () => {
     await act(async () => {
       root.render(
         <TrainingProblemList
@@ -117,9 +118,10 @@ describe('TrainingProblemList 统计口径与未开始阶段状态', () => {
     })
 
     const text = host.textContent || ''
-    expect(text).toContain('当前满分')
-    expect(text).toContain('65 / 71')
+    expect(text).toContain('满分')
+    expect(text).toContain('满分 65 / 71')
+    expect(text).toContain('统计')
     expect(text).toContain('平均 94.2')
-    expect(text).toContain('本阶段提交 71 人')
+    expect(text).not.toContain('本阶段提交')
   })
 })

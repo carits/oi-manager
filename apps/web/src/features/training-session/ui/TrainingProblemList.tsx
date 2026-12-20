@@ -53,15 +53,14 @@ export function TrainingProblemList({ sessionId, stageId, groupId, stageLifecycl
     const cell = !isPendingStage ? progress?.viewerCells?.find(item => item.sessionProblemId === problem.sessionProblemId) : undefined
     const available = Boolean(!isPendingStage && !progressError && progress && (manager ? aggregate : progress.viewerCells !== null && Boolean(cell)))
     const status = manager && aggregate
-      ? { label: `${aggregate.currentFullCount} / ${progress!.total}`, tone: 'neutral' }
+      ? { label: `${isAcm ? 'AC' : '满分'} ${aggregate.currentFullCount} / ${progress!.total}`, tone: 'neutral' }
       : progress && !isPendingStage ? trainingProblemStatus(progress.format, cell) : { label: '', tone: 'neutral' }
     const managerStats = manager && aggregate
       ? {
           status: <span>{status.label}</span>,
           score: isAcm
-            ? <span>{aggregate.stageSubmittedCount} 人</span>
+            ? <span>提交 {aggregate.stageSubmittedCount} / {progress!.total}</span>
             : <span>平均 {formatActivityAverageScore(aggregate.averageScore)}</span>,
-          summary: isAcm ? undefined : <span>本阶段提交 {aggregate.stageSubmittedCount} 人</span>,
         }
       : null
     const scoreLike = available && status.label.includes('/')
@@ -82,7 +81,6 @@ export function TrainingProblemList({ sessionId, stageId, groupId, stageLifecycl
       meta: difficulty ? <span>难度 <span style={difficultyColorStyle(difficulty)}>{formatProblemDifficulty(difficulty)}</span></span> : undefined,
       status: statusNode,
       score: isPendingStage ? undefined : managerStats?.score || (scoreLike ? <span>{status.label}</span> : undefined),
-      summary: isPendingStage ? undefined : managerStats?.summary,
     }
   })
 
@@ -91,8 +89,8 @@ export function TrainingProblemList({ sessionId, stageId, groupId, stageLifecycl
     <ActivityProblemList
       problems={problems}
       heading="题目列表"
-      statusHeading={manager ? (isAcm ? '当前通过' : '当前满分') : '我的状态'}
-      resultHeading={manager ? (isAcm ? '本阶段提交' : '平均分 / 本阶段提交') : '成绩'}
+      statusHeading={manager ? (isAcm ? '通过' : '满分') : '状态'}
+      resultHeading={manager ? '统计' : '成绩 / 统计'}
       showStatus={!isPendingStage}
       showResult={!isPendingStage && (manager || (!isAcm && !progress?.hidden))}
       emptyText="当前分组尚未添加题目。"
