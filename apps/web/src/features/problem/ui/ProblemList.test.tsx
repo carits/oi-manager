@@ -24,7 +24,7 @@ vi.mock('@/hooks/useResource', () => ({
     }
     if (url?.startsWith('/api/problems?')) {
       navigation.request = url
-      return { state, data: { total: 1, totalPages: 1, data: [{
+      return { state, data: { total: 3, totalPages: 1, data: [{
         id: 79,
         platform: 'carits',
         problemId: '1000',
@@ -36,7 +36,8 @@ vi.mock('@/hooks/useResource', () => ({
         solveStatus: 'accepted',
         algorithmTags: ['二分查找'],
         localEvaluation: { state: 'incomplete', formalCaseCount: 10, sampleCaseCount: 0 },
-      }] } }
+      }, { id: 80, problemId: '1001', title: '数组求和', solveStatus: 'failed' },
+      { id: 81, problemId: '1002', title: '矩阵旋转' }] } }
     }
     return { state }
   },
@@ -57,6 +58,18 @@ it.each([
     expect(page).toContain('href="/profile/user/319?organizationId=42"')
   }
   expect(page).not.toMatch(/本地评测|待完善|正式 10|样例 0/)
+})
+
+it.each(['/personal/problems', '/org/42/problems'])('找题默认只在已通过题名旁标记进度 %s', pathname => {
+  Object.assign(navigation, { pathname, query: '' })
+  const page = renderToStaticMarkup(<ProblemList role={pathname.startsWith('/org/') ? 'teacher' : 'student'} />)
+  expect(page).toContain('显示练习进度')
+  expect(page).toMatch(/<th [^>]*>题号<\/th><th [^>]*>标题<\/th>/)
+  expect(page).toContain('数组求和')
+  expect(page).toContain('矩阵旋转')
+  expect(page).not.toMatch(/做题状态|未通过|未尝试|已尝试/)
+  expect(page.match(/title="已通过"/g)).toHaveLength(1)
+  expect(page).toMatch(/整数查找<\/a><span [^>]*title="已通过"/)
 })
 
 it('默认统一找题，按需读取并显示算法标签', () => {
@@ -83,4 +96,6 @@ it('组织管理视图使用组织查询并保留题目管理入口', () => {
   expect(page).toContain('/org/42/problems/79/manage')
   expect(page).toContain('returnTo=')
   expect(page).not.toContain('随机一题')
+  expect(page).not.toContain('显示练习进度')
+  expect(page).not.toContain('已通过')
 })

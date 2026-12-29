@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { formatProblemDifficulty, ProblemContracts, type EndpointData } from '@oi-manager/contracts'
 import { parseProblemSearchInput } from '@oi-manager/shared'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { Check, ChevronDown, Minus, Pencil, Plus, RotateCcw, Search, Shuffle, SlidersHorizontal, X } from 'lucide-react'
+import { ChevronDown, CircleCheck, Pencil, Plus, RotateCcw, Search, Shuffle, SlidersHorizontal } from 'lucide-react'
 import { useAuth } from '@/features/auth'
 import { UserIdentityLink } from '@/features/user-profile'
 import { useResource } from '@/hooks/useResource'
@@ -91,6 +91,7 @@ export function ProblemList({ role }: ProblemListProps) {
   const [randomBusy, setRandomBusy] = useState(false)
   const [randomMessage, setRandomMessage] = useState('')
   const [moreFiltersOpen, setMoreFiltersOpen] = useState(false)
+  const [showProgress, setShowProgress] = useState(false)
   const advancedFiltersId = useId()
   useEffect(() => setSearchInput(keyword), [keyword])
 
@@ -185,7 +186,18 @@ export function ProblemList({ role }: ProblemListProps) {
   const titleColumn: Column<Problem> = {
     key: 'title', label: '标题', className: styles.titleColumn,
     render: problem => <div className={styles.titleCell}>
-      <Link href={problemHref(problem.id)} className={styles.titleLink}>{problem.title}</Link>
+      <div className={styles.titleLine}>
+        <Link href={problemHref(problem.id)} className={styles.titleLink}>{problem.title}</Link>
+        {!managing && problem.solveStatus === 'accepted' && (
+          <span className={styles.accepted} title="已通过">
+            <CircleCheck size={16} aria-hidden="true" />
+            <span className={showProgress ? undefined : 'sr-only'}>已通过</span>
+          </span>
+        )}
+        {!managing && showProgress && problem.solveStatus === 'failed' && (
+          <span className={styles.attempted}>已尝试</span>
+        )}
+      </div>
       {showTags && Boolean(problem.algorithmTags?.length) && <div className={styles.tagList}>
         {problem.algorithmTags?.map(tag => <StatusBadge key={tag} variant="neutral">{tag}</StatusBadge>)}
       </div>}
@@ -225,14 +237,6 @@ export function ProblemList({ role }: ProblemListProps) {
         : '—',
     }] : []),
   ] : [
-    {
-      key: 'solveStatus', label: '做题状态', width: '7rem', className: styles.solveColumn,
-      render: problem => problem.solveStatus === 'accepted'
-        ? <span className={styles.accepted}><Check size={14} aria-hidden="true" />已通过</span>
-        : problem.solveStatus === 'failed'
-          ? <span className={styles.failed}><X size={14} aria-hidden="true" />未通过</span>
-          : <span className={styles.untried}><Minus size={14} aria-hidden="true" />未尝试</span>,
-    },
     identifierColumn,
     titleColumn,
     difficultyColumn,
@@ -303,15 +307,18 @@ export function ProblemList({ role }: ProblemListProps) {
           <ProblemDifficultyFilters compact query={searchParams.toString()} onChange={navigate} />
         </form>
         <div className={styles.filterOptions}>
-          <Button variant="secondary" size="sm" icon={<SlidersHorizontal size={15} aria-hidden="true" />}
-            aria-expanded={moreFiltersOpen} aria-controls={advancedFiltersId} onClick={() => setMoreFiltersOpen(open => !open)}>
-            {hasAdvancedFilters ? '更多筛选（已应用）' : '更多筛选'}<ChevronDown size={14} aria-hidden="true" className={styles.filterChevron} />
-          </Button>
           <div className={styles.filterActions}>
-            {!managing && <Checkbox label="显示算法标签" checked={showTags}
-              onChange={event => navigate({ algorithmTags: event.target.checked ? 'true' : null })} />}
+            <Button variant="secondary" size="sm" icon={<SlidersHorizontal size={15} aria-hidden="true" />}
+              aria-expanded={moreFiltersOpen} aria-controls={advancedFiltersId} onClick={() => setMoreFiltersOpen(open => !open)}>
+              {hasAdvancedFilters ? '更多筛选（已应用）' : '更多筛选'}<ChevronDown size={14} aria-hidden="true" className={styles.filterChevron} />
+            </Button>
             {hasFilters && <Button variant="text" size="sm" icon={<RotateCcw size={14} />} onClick={resetFilters}>重置筛选</Button>}
           </div>
+          {!managing && <div className={styles.displayOptions}>
+            <Checkbox label="显示练习进度" checked={showProgress} onChange={event => setShowProgress(event.target.checked)} />
+            <Checkbox label="显示算法标签" checked={showTags}
+              onChange={event => navigate({ algorithmTags: event.target.checked ? 'true' : null })} />
+          </div>}
         </div>
         <div id={advancedFiltersId} className={styles.advancedFilters} hidden={!moreFiltersOpen}>
           {moreFiltersOpen && <>
