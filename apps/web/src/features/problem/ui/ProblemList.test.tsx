@@ -9,7 +9,9 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(navigation.query),
   useRouter: () => ({ replace: vi.fn() }),
 }))
-vi.mock('@/features/auth', () => ({ useAuth: () => ({ sessionKey: '题库列表测试' }) }))
+vi.mock('@/features/auth', () => ({ useAuth: () => ({
+  sessionKey: '题库列表测试', user: { userId: 1, organizationId: 42, organizationName: '星河中学' },
+}) }))
 vi.mock('./ProblemTagFilters', () => ({ ProblemTagFilters: () => null, tagFilterKeys: [] }))
 vi.mock('./ProblemTransferCenter', () => ({ ProblemTransferCenter: () => null }))
 vi.mock('@/hooks/useResource', () => ({
@@ -27,6 +29,7 @@ vi.mock('@/hooks/useResource', () => ({
       return { state, data: { total: 3, totalPages: 1, data: [{
         id: 79,
         platform: 'carits',
+        libraryScope: 'organization',
         problemId: '1000',
         title: '整数查找',
         status: 'published',
@@ -74,6 +77,17 @@ it.each(['/personal/problems', '/org/42/problems'])('找题默认在题号前标
   expect(page).not.toContain('circle-check')
 })
 
+it('找题通过学校名称筛选，不在每一行重复显示归属', () => {
+  Object.assign(navigation, { pathname: '/org/42/problems', query: 'ownership=organization' })
+  const page = renderToStaticMarkup(<ProblemList role="teacher" />)
+  expect(navigation.request).toContain('ownership=organization')
+  expect(page).toContain('全部题库')
+  expect(page).toMatch(/<option value="organization"[^>]*>星河中学<\/option>/)
+  expect(page).toContain('title="星河中学"')
+  expect(page).not.toMatch(/归属|本组织|我的题库/)
+  expect(page).toContain('>来源</th>')
+})
+
 it('默认统一找题，按需读取并显示算法标签', () => {
   Object.assign(navigation, { pathname: '/personal/problems', query: 'keyword=P3371&ownership=mine&difficultyMin=D2&difficultyMax=D10' })
   const page = renderToStaticMarkup(<ProblemList role="student" />)
@@ -82,6 +96,8 @@ it('默认统一找题，按需读取并显示算法标签', () => {
   expect(navigation.request).toContain('difficultyMin=D2')
   expect(navigation.request).toContain('difficultyMax=D10')
   expect(page).toContain('我的题目')
+  expect(page).toContain('我的题库')
+  expect(page).not.toContain('星河中学')
   expect(page).toContain('随机一题')
   expect(page).not.toContain('二分查找')
 

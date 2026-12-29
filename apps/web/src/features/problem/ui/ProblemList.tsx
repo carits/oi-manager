@@ -26,7 +26,7 @@ import { ProblemTagFilters, tagFilterKeys } from './ProblemTagFilters'
 import { ProblemTransferCenter } from './ProblemTransferCenter'
 import { listProblems } from '../api/platformProblemAdminApi'
 import { difficultyColorStyle } from '../model/problemDifficultyColors'
-import { libraryTargetForWorkspace, visibleWorkspaceLibraries, type LibraryDirectory } from '../model/problemLibraries'
+import { libraryLabel, libraryTargetForWorkspace, visibleWorkspaceLibraries, type LibraryDirectory } from '../model/problemLibraries'
 import { getPublishStatusPresentation, getVisibilityPresentation, visibilityFilterOptions } from '../model/problemVisibilityPresentation'
 import { problemManagementHref } from '../model/problemManagementRouting'
 import styles from './ProblemList.module.css'
@@ -61,19 +61,14 @@ function practiceMark(status: Problem['solveStatus'], showProgress: boolean) {
   return <Minus size={16} className={styles.placeholder} aria-hidden="true" />
 }
 
-function ownershipLabel(problem: Problem, userId?: number) {
-  if (problem.libraryScope === 'platform') return '平台'
-  if (problem.libraryScope === 'organization') return '本组织'
-  if (problem.libraryScope === 'personal') return problem.ownerId === userId ? '我' : (problem.ownerName || '个人')
-  return '—'
-}
-
 export function ProblemList({ role }: ProblemListProps) {
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const { sessionKey, user } = useAuth()
   const workspace = libraryTargetForWorkspace(pathname)
+  const organizationLibrary = workspace.scope === 'organization' && user?.organizationId === workspace.organizationId
+    ? user.organizationName?.trim() || libraryLabel.organization : libraryLabel.organization
   const pathPrefix = pathname.replace(/\/problems\/?$/, '')
   const directory = useResource<LibraryDirectory>('/api/problem-libraries', { sessionKey, dedupingInterval: 60000 })
   const libraries = visibleWorkspaceLibraries(directory.data?.items || [], workspace)
@@ -197,10 +192,17 @@ export function ProblemList({ role }: ProblemListProps) {
     }
   }
 
+  const libraryHint = (problem: Problem) => {
+    if (managing || !problem.libraryScope) return undefined
+    if (problem.libraryScope === 'organization') return organizationLibrary
+    if (problem.libraryScope === 'platform') return libraryLabel.platform
+    if (user && problem.ownerId === user.userId) return libraryLabel.personal
+    return problem.ownerName ? problem.ownerName + '的个人题库' : '个人题库'
+  }
   const titleColumn: Column<Problem> = {
     key: 'title', label: '标题', className: styles.titleColumn,
     render: problem => <div className={styles.titleCell}>
-      <Link href={problemHref(problem.id)} className={styles.titleLink}>{problem.title}</Link>
+      <Link href={problemHref(problem.id)} title={libraryHint(problem)} className={styles.titleLink}>{problem.title}</Link>
       {showTags && Boolean(problem.algorithmTags?.length) && <div className={styles.tagList}>
         {problem.algorithmTags?.map(tag => <StatusBadge key={tag} variant="neutral">{tag}</StatusBadge>)}
       </div>}
@@ -252,18 +254,6 @@ export function ProblemList({ role }: ProblemListProps) {
     titleColumn,
     difficultyColumn,
     sourceColumn,
-    {
-      key: 'ownerName', label: '归属', width: '9rem',
-      render: problem => {
-        const label = ownershipLabel(problem, user?.userId)
-        const scope = problem.libraryScope === 'personal' && problem.ownerId === user?.userId && workspace.scope === 'personal'
-          ? 'mine' : problem.libraryScope
-        return scope && scope !== 'personal' ? <Button variant="text" size="sm" type="button" className={styles.ownershipAction}
-          onClick={() => navigate({ library: null, ownership: scope, page: null })}>
-          {label}
-        </Button> : <span>{label}</span>
-      },
-    },
   ]
 
   const parsedKeyword = parseProblemSearchInput(keyword)
@@ -301,13 +291,13 @@ export function ProblemList({ role }: ProblemListProps) {
           <FormField label="来源"><Select value={platform} onChange={event => navigate({ platform: event.target.value || null, page: null })}>
             {OJ_PLATFORMS.map(option => <option key={option.value} value={option.value}>{option.value ? option.label : '全部来源'}</option>)}
           </Select></FormField>
-          {!managing && <FormField label="归属"><Select value={ownership}
+          {!managing && <FormField label="题库"><Select value={ownership} title={ownership === 'organization' ? organizationLibrary : undefined}
             onChange={event => navigate({ library: null, ownership: event.target.value || null, page: null })}>
-            <option value="">全部归属</option>
-            <option value="platform">平台</option>
-            {workspace.scope === 'organization' && canManage && <option value="organization">本组织</option>}
-            <option value="personal">个人</option>
-            {workspace.scope === 'personal' && canManage && <option value="mine">我</option>}
+            <option value="">全部题库</option>
+            <option value="platform">{libraryLabel.platform}</option>
+            {workspace.scope === 'organization' && canManage && <option value="organization">{organizationLibrary}</option>}
+            <option value="personal">个人题库</option>
+            {workspace.scope === 'personal' && canManage && <option value="mine">{libraryLabel.personal}</option>}
           </Select></FormField>}
           {managing && <FormField label="状态"><Select value={status} onChange={event => navigate({ status: event.target.value || null, page: null })}>
             <option value="">全部状态</option>

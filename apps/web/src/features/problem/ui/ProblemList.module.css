@@ -49,8 +49,6 @@
 .accepted { color: var(--success); }
 .attempted { color: var(--error); }
 .placeholder { color: var(--text-muted); opacity: 0.65; }
-.results .ownershipAction { padding: 0; min-height: var(--control-height-sm); color: var(--text-secondary); text-align: left; }
-.results .ownershipAction:hover { color: var(--primary); }
 .editLink { display: inline-flex; gap: var(--space-1); align-items: center; color: var(--primary); white-space: nowrap; }
 .secondaryActions { display: flex; justify-content: flex-end; }
 
@@ -100,7 +98,8 @@
   .results td.titleColumn { grid-row: 1; grid-column: 1 / -1; font-size: var(--text-base); }
   .results td:not([data-label]) { justify-content: flex-end; grid-column: 1 / -1; }
   .results td > div:empty { display: none; }
-  .results .ownershipAction { min-height: 0; }
+  .results tbody tr:has(.practiceNumber) { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .results tr:has(.practiceNumber) td[data-label]::before { content: none; }
 }
 
 @container (max-width: 29rem) {
