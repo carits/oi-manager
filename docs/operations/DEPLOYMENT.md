@@ -165,6 +165,8 @@ API_ACTIVE_UPSTREAM_FILE=/data/oi-manager/config/api-active-upstream \
 bash scripts/promote-api.sh
 ```
 
+只修改 API 时使用 `bash scripts/promote-api.sh --api-only`，Worker 和 Executor 继续使用原版本。Router 返回的提交与制品标识必须与候选槽一致才完成切换。
+
 禁止手工修改 Router 指针、直接重启活动槽或跳过候选 readiness。Web 仍使用 `scripts/promote-preview.sh`，不与 API 槽切换混用。
 7. 旧实例收到 drain 信号后向 Judge 发送 1012，等待连接和在途请求退出。
 8. 重启唯一 `oi-manager-worker.service` Scheduler 和 Executor 实例；第二个 Scheduler 必须被 leader lock 拒绝，多个 Executor 通过逐任务 lease 协作。

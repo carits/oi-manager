@@ -17,7 +17,6 @@ import { expireTestSetReaders, processTestSetWriters, reconcilePromotionWriters,
 import { reconcileTestdataExportOperations } from '../modules/testdata/application/testdata-export.service'
 import { reconcilePendingTestdataImportOperations, recoverInterruptedTestdataImportOperations } from '../modules/testdata/application/testdata-import.service'
 import { refreshInvalidatedProblemDataStatusProjections, refreshMissingProblemDataStatusProjections, refreshStaleProblemDataStatusProjections } from '../modules/problem/problem-data-status-projection-refresh.service'
-import { dispatchPendingHomeInventoryRequests } from '../modules/judge/application/judge-data-replica.service'
 
 async function expireCandidateData() {
   const now = new Date(), rejectedBefore = new Date(Date.now() - 24 * 60 * 60_000)
@@ -83,7 +82,6 @@ export function startCronTasks() {
       const exports = await reconcileTestdataExportOperations()
       const recoveredImports = await recoverInterruptedTestdataImportOperations()
       const imports = await reconcilePendingTestdataImportOperations()
-      const homeInventory = await dispatchPendingHomeInventoryRequests()
       const interruptedWriters = await recoverInterruptedTestSetWriters()
       await processTestSetWriters()
       const promotions = await reconcilePromotionWriters()
@@ -95,7 +93,7 @@ export function startCronTasks() {
       const candidates = await prisma.testcaseCandidate.findMany({ where: { OR: [{ status: 'ELIGIBLE', evaluationStage: 'evaluated' }, { status: 'WAITING_REPLACEMENT', evaluationStage: 'waiting_replacement', updatedAt: { lte: new Date(Date.now() - 24 * 60 * 60_000) } }] }, orderBy: [{ marginalValue: 'desc' }, { createdAt: 'asc' }], take: 100, select: { id: true } })
       let promoted = 0
       for (const candidate of candidates) if ((await maybeAutoSelectCandidate(candidate.id).catch(() => ({ promoted: false }))).promoted) promoted++
-      logger.info('candidate_selector_sweep_done', { action: 'candidate_selector', metadata: { scanned: candidates.length, promoted, readers, exports, recoveredImports, imports, homeInventory, interruptedWriters, promotions, writerCandidates, generationWriters, statusProjections, missingStatusProjections, staleStatusProjections } })
+      logger.info('candidate_selector_sweep_done', { action: 'candidate_selector', metadata: { scanned: candidates.length, promoted, readers, exports, recoveredImports, imports, interruptedWriters, promotions, writerCandidates, generationWriters, statusProjections, missingStatusProjections, staleStatusProjections } })
     } catch (error) {
       logger.error('candidate_selector_sweep_failed', error as Error, { action: 'candidate_selector' })
     }

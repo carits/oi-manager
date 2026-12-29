@@ -9,6 +9,7 @@ import { acquireProblemMutationLock } from '../../problem/problem.testset-slot.s
 import { logger } from '../../../lib/logger'
 import { upsertTestdataObjectRecord } from './testdata-domain.service'
 import { reconcileJudgeLocalImportReceipt } from './testdata.service'
+import { inventoryVolumeIdentity } from '../../judge/application/judge-home-execution.service'
 
 type InventoryDatabase = Prisma.TransactionClient
 
@@ -26,6 +27,7 @@ async function markHome(tx: InventoryDatabase, problemId: number, state: Problem
   connectionId?: string
   processBootId?: string
   dataVolumeId?: string
+  fileCount?: number
   objectCount?: number
   totalBytes?: bigint
   manifestHash?: string
@@ -40,6 +42,8 @@ async function markHome(tx: InventoryDatabase, problemId: number, state: Problem
     ...(evidence?.connectionId === undefined ? {} : { verifiedConnectionId: evidence.connectionId }),
     ...(evidence?.processBootId === undefined ? {} : { verifiedProcessBootId: evidence.processBootId }),
     ...(evidence?.dataVolumeId === undefined ? {} : { verifiedDataVolumeId: evidence.dataVolumeId }),
+    ...(state === ProblemJudgeHomeDataStatus.READY && evidence?.fileCount !== undefined ? { dataFileCount: evidence.fileCount } : {}),
+    ...(state === ProblemJudgeHomeDataStatus.READY && evidence?.totalBytes !== undefined ? { dataTotalBytes: evidence.totalBytes } : {}),
     ...(evidence?.objectCount === undefined ? {} : { verifiedObjectCount: evidence.objectCount }),
     ...(evidence?.totalBytes === undefined ? {} : { verifiedTotalBytes: evidence.totalBytes }),
     ...(evidence?.manifestHash === undefined ? {} : { dataManifestHash: evidence.manifestHash }),
@@ -104,7 +108,7 @@ export async function reconcileHomeInventory(judgeId: string, connectionId: stri
       tx.problemJudgeHome.findUnique({ where: { problemId }, select: { problemId: true, judgeId: true, homeEpoch: true, currentInventorySnapshotId: true, inventorySequence: true } }),
     ])
     if (!node?.connected || node.connectionId !== connectionId || node.processBootId !== payload.processBootId) throw new Error('HOME_INVENTORY_SESSION_STALE')
-    const currentVolume = node.expectedDataVolumeId || node.reportedDataVolumeId
+    const currentVolume = inventoryVolumeIdentity(node)
     if (!currentVolume || currentVolume !== payload.dataVolumeId) throw new Error('HOME_INVENTORY_VOLUME_STALE')
     if (!home || home.judgeId !== judgeId || home.homeEpoch !== decimal(payload.homeEpoch)) throw new Error('HOME_INVENTORY_HOME_STALE')
     let existing = await tx.testdataInventorySnapshot.findUnique({ where: { id: payload.snapshotId }, include: { Entries: true } })
@@ -322,7 +326,7 @@ export async function reconcileHomeInventory(judgeId: string, connectionId: stri
     if (verified) {
       await markHome(tx, problemId, ProblemJudgeHomeDataStatus.READY, null, {
         snapshotId: snapshot.id, sequence: decimal(payload.sequence), connectionId, processBootId: payload.processBootId,
-        dataVolumeId: payload.dataVolumeId, objectCount: payload.objectCount, totalBytes: BigInt(payload.totalBytes),
+        dataVolumeId: payload.dataVolumeId, fileCount: payload.fileCount, objectCount: payload.objectCount, totalBytes: BigInt(payload.totalBytes),
         manifestHash: payload.inventoryManifestHash, verifiedAt: new Date(),
       })
       for (const operation of relatedOperations) {

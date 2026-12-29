@@ -27,6 +27,11 @@ export function judgeDataMode(): 'legacy_local' | 'replicated' | 'single_home_lo
   return value as 'legacy_local' | 'replicated' | 'single_home_local'
 }
 
+export function inventoryVolumeIdentity(node: { judgeId: string; expectedDataVolumeId: string | null; reportedDataVolumeId: string | null }) {
+  return node.expectedDataVolumeId || node.reportedDataVolumeId
+    || (judgeDataMode() === 'single_home_local' ? `legacy-local:${node.judgeId}` : null)
+}
+
 /** A home-bound task must pin its exact revision even when the Judge reads local files. */
 export function executionDatasetReference(slot: 'STABLE' | 'EVOLVING', manifestHash: string | null, home?: JudgeHomeTaskReference) {
   if (!home && judgeDataMode() !== 'replicated') return {}
@@ -117,7 +122,9 @@ export function executionHomePredicate(input: {
           AND home."dataManifestHash" IS NOT NULL
           AND home."verifiedConnectionId" = ${session.connectionId}
           AND home."verifiedProcessBootId" = ${session.processBootId}
-          AND home."verifiedDataVolumeId" = COALESCE(node."expectedDataVolumeId", node."reportedDataVolumeId")
+          AND home."verifiedDataVolumeId" = COALESCE(node."expectedDataVolumeId", node."reportedDataVolumeId", ${
+            judgeDataMode() === 'single_home_local' ? `legacy-local:${input.judgeId}` : null
+          }::text)
           AND EXISTS (
             SELECT 1 FROM "TestdataInventorySnapshot" inventory
             WHERE inventory."id" = home."currentInventorySnapshotId"

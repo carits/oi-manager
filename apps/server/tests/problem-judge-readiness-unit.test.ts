@@ -3,9 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   slot: {} as Record<string, any>, fence: 1, gateClosed: false, spec: {} as Record<string, any>,
-  findUnique: vi.fn(), findProblem: vi.fn(), validateSpec: vi.fn(), realpath: vi.fn(), lstat: vi.fn(), stat: vi.fn(), access: vi.fn(),
+  findUnique: vi.fn(), findProblem: vi.fn(), findHome: vi.fn(), validateSpec: vi.fn(), realpath: vi.fn(), lstat: vi.fn(), stat: vi.fn(), access: vi.fn(),
 }))
-vi.mock('../src/prisma', () => ({ prisma: { problem: { findUnique: mocks.findProblem }, problemTestSetSlot: { findUnique: mocks.findUnique } } }))
+vi.mock('../src/prisma', () => ({ prisma: { problem: { findUnique: mocks.findProblem }, problemTestSetSlot: { findUnique: mocks.findUnique }, problemJudgeHome: { findUnique: mocks.findHome } } }))
 vi.mock('../src/modules/problem/problem.testset-slot.service', () => ({
   loadTestSetSlotSpec: async () => mocks.spec,
   testSetSlotAbsolutePath: () => '/tmp/readiness',
@@ -74,5 +74,25 @@ describe('实际本地评测就绪检查（无数据库）', () => {
   it('拒绝指向测试目录外部的符号链接', async () => {
     mocks.realpath.mockImplementation(async (value: string) => value.endsWith('1.in') ? '/etc/passwd' : value)
     expect((await getLocalJudgeReadiness(42)).ready).toBe(false)
+  })
+
+  it('固定本地库存必须匹配当前认证会话和该节点的标识', async () => {
+    vi.stubEnv('JUDGE_DATA_MODE', 'single_home_local')
+    vi.stubEnv('TESTDATA_INVENTORY_READY_GATE', 'enforce')
+    try {
+      const fileSha = testcase().InputObject.sha256
+      const node = { judgeId: 'judge-a', enabled: true, connected: true, draining: false, capabilities: ['single_home_inventory_v1'],
+        connectionId: 'connection-a', processBootId: 'boot-a', expectedDataVolumeId: null, reportedDataVolumeId: null }
+      mocks.findHome.mockResolvedValue({
+        dataState: 'READY', dataManifestHash: 'digest', currentInventorySnapshotId: 'snapshot-a', verifiedObjectCount: 1,
+        verifiedConnectionId: 'connection-a', verifiedProcessBootId: 'boot-a', verifiedDataVolumeId: 'legacy-local:judge-a', JudgeNode: node,
+        CurrentInventory: { id: 'snapshot-a', status: 'VERIFIED', complete: true, inventoryManifestHash: 'digest',
+          connectionId: 'connection-a', processBootId: 'boot-a', dataVolumeId: 'legacy-local:judge-a',
+          Entries: ['1.in', '1.out'].map(filename => ({ filename, sha256: fileSha })) },
+      })
+      expect((await getLocalJudgeReadiness(42)).checks).toContainEqual(expect.objectContaining({ code: 'TESTDATA_HOME_READY', passed: true }))
+      node.connectionId = 'connection-b'
+      expect((await getLocalJudgeReadiness(42)).checks).toContainEqual(expect.objectContaining({ code: 'TESTDATA_HOME_READY', passed: false }))
+    } finally { vi.unstubAllEnvs() }
   })
 })

@@ -9,7 +9,7 @@ const db = vi.hoisted(() => ({
 
 vi.mock('../src/prisma', () => ({ prisma: db }))
 
-import { requestHomeInventory } from '../src/modules/judge/application/judge-data-replica.service'
+import { dispatchPendingHomeInventoryRequests, requestHomeInventory } from '../src/modules/judge/application/judge-data-replica.service'
 
 describe('固定 Home 库存请求 outbox', () => {
   beforeEach(() => {
@@ -30,6 +30,15 @@ describe('固定 Home 库存请求 outbox', () => {
     }))
     expect(db.testdataOperation.create.mock.calls[0][0].data.metadata).toMatchObject({
       judgeId: 'judge-a', homeEpoch: '3', phase: 'queued',
+    })
+  })
+
+  it('只结束过期的核验请求，保留上传等其他操作', async () => {
+    db.testdataOperation.updateMany.mockResolvedValue({ count: 2256 })
+    expect(await dispatchPendingHomeInventoryRequests()).toMatchObject({ expired: 2256, submitted: 0 })
+    expect(db.testdataOperation.updateMany).toHaveBeenCalledWith({
+      where: { kind: 'RECONCILE', source: 'judge-home-inventory', state: 'VERIFYING', updatedAt: { lt: expect.any(Date) } },
+      data: { state: 'FAILED', errorCode: 'HOME_INVENTORY_RESPONSE_TIMEOUT' },
     })
   })
 })

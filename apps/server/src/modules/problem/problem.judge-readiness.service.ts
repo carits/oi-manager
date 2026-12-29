@@ -5,7 +5,7 @@ import yaml from 'js-yaml'
 import { prisma } from '../../prisma'
 import { SINGLE_HOME_INVENTORY_CAPABILITY } from '@carits/oi-manager-judge-protocol'
 import { loadTestSetSlotSpec, testSetSlotAbsolutePath, validateSpec } from './problem.testset-slot.service'
-import { testdataInventoryReadyGate } from '../judge/application/judge-home-execution.service'
+import { inventoryVolumeIdentity, testdataInventoryReadyGate } from '../judge/application/judge-home-execution.service'
 
 /**
  * Converts a failed readiness check into an actionable message for callers
@@ -122,11 +122,11 @@ export async function getSlotJudgeReadiness(problemId: number, slotKind: 'STABLE
     const inventoryCapabilityReady = !testdataInventoryReadyGate()
       || Boolean(home?.JudgeNode.capabilities.includes(SINGLE_HOME_INVENTORY_CAPABILITY))
     if (testdataInventoryReadyGate()) checks.push({ code: 'JUDGE_HOME_CAPABILITY', passed: inventoryCapabilityReady, section: 'judge', focus: 'inventory' })
-    const homeReady = homeBaseReady && (!testdataInventoryReadyGate() || (
+    const homeReady = homeBaseReady && (!testdataInventoryReadyGate() || Boolean(
       inventoryIdentityValid
       && home?.verifiedConnectionId === home?.JudgeNode.connectionId
       && home?.verifiedProcessBootId === home?.JudgeNode.processBootId
-      && home?.verifiedDataVolumeId === (home?.JudgeNode.expectedDataVolumeId || home?.JudgeNode.reportedDataVolumeId)
+      && home && home.verifiedDataVolumeId === inventoryVolumeIdentity(home.JudgeNode)
     ))
     checks.push({ code: 'TESTDATA_HOME_READY', passed: homeReady, section: 'testdata', focus: 'judge-home' })
     if (testdataInventoryReadyGate()) checks.push({ code: 'TESTDATA_INVENTORY_COVERAGE', passed: inventoryIdentityValid && inventoryCoverageValid, section: 'testdata', focus: 'inventory' })

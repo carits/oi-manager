@@ -182,13 +182,14 @@ export async function requestHomeInventory(judgeId: string, problemId: number): 
     }
   }
   try {
+    const changed = await prisma.testdataOperation.updateMany({
+      where: { id: request.id, state: { in: ['REQUESTED', 'VERIFYING'] } },
+      data: { state: 'VERIFYING', errorCode: null, metadata: { requestId: request.requestId, judgeId, homeEpoch: home.homeEpoch.toString(), phase: 'checking', dispatchedConnectionId: connection.connectionId } satisfies Prisma.InputJsonValue },
+    })
+    if (changed.count === 0) return { status: 'submitted', requestId: request.requestId, operationId: request.id, merged: true }
     connection.send({ type: 'home_inventory_request', payload: {
       problemId: String(home.problemId), homeEpoch: String(home.homeEpoch), requestId: request.requestId,
     } })
-    await prisma.testdataOperation.updateMany({
-      where: { id: request.id, state: 'REQUESTED' },
-      data: { state: 'VERIFYING', metadata: { requestId: request.requestId, judgeId, homeEpoch: home.homeEpoch.toString(), phase: 'checking', dispatchedConnectionId: connection.connectionId } satisfies Prisma.InputJsonValue },
-    })
     return { status: 'submitted', requestId: request.requestId, operationId: request.id, merged: request.merged }
   } catch {
     await prisma.testdataOperation.updateMany({
@@ -206,8 +207,13 @@ export async function requestHomeInventory(judgeId: string, problemId: number): 
  * the authenticated Judge report closes the same operation.
  */
 export async function dispatchPendingHomeInventoryRequests(limit = 200) {
+  // 核验只读物理文件。过期表示未收到证据，保留记录且不改题目或上传状态。
+  const expired = await prisma.testdataOperation.updateMany({
+    where: { kind: 'RECONCILE', source: 'judge-home-inventory', state: 'VERIFYING', updatedAt: { lt: new Date(Date.now() - 15 * 60_000) } },
+    data: { state: 'FAILED', errorCode: 'HOME_INVENTORY_RESPONSE_TIMEOUT' },
+  })
   const pending = await prisma.testdataOperation.findMany({
-    where: { kind: 'RECONCILE', state: 'REQUESTED' },
+    where: { kind: 'RECONCILE', source: 'judge-home-inventory', state: 'REQUESTED' },
     orderBy: { updatedAt: 'asc' },
     take: limit,
     select: { id: true, problemId: true, homeEpoch: true, metadata: true },
@@ -227,18 +233,19 @@ export async function dispatchPendingHomeInventoryRequests(limit = 200) {
     const home = await prisma.problemJudgeHome.findUnique({ where: { problemId: operation.problemId }, select: { judgeId: true, homeEpoch: true } })
     if (!home || home.judgeId !== judgeId || home.homeEpoch !== operation.homeEpoch) { skipped++; continue }
     try {
-      connection.send({ type: 'home_inventory_request', payload: { problemId: String(operation.problemId), homeEpoch: String(operation.homeEpoch), requestId } })
       const changed = await prisma.testdataOperation.updateMany({
         where: { id: operation.id, state: 'REQUESTED' },
         data: { state: 'VERIFYING', metadata: { ...metadata, phase: 'checking', dispatchedConnectionId: connection.connectionId } satisfies Prisma.InputJsonValue },
       })
+      if (!changed.count) { skipped++; continue }
+      connection.send({ type: 'home_inventory_request', payload: { problemId: String(operation.problemId), homeEpoch: String(operation.homeEpoch), requestId } })
       submitted += changed.count
     } catch {
-      const changed = await prisma.testdataOperation.updateMany({ where: { id: operation.id, state: 'REQUESTED' }, data: { state: 'UNCERTAIN', errorCode: 'HOME_INVENTORY_SEND_FAILED' } })
+      const changed = await prisma.testdataOperation.updateMany({ where: { id: operation.id, state: 'VERIFYING', metadata: { path: ['dispatchedConnectionId'], equals: connection.connectionId } }, data: { state: 'UNCERTAIN', errorCode: 'HOME_INVENTORY_SEND_FAILED' } })
       failed += changed.count
     }
   }
-  return { scanned: pending.length, submitted, skipped, failed }
+  return { scanned: pending.length, submitted, skipped, failed, expired: expired.count }
 }
 
 export async function disconnectReplicaNode(judgeId: string, connectionId: string) {
