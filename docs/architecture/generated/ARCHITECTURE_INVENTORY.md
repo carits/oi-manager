@@ -18,7 +18,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 | Legacy route adapters | 19 |
 | Module route adapters | 67 |
 | systemd 单元 | 10 |
-| Referenced environment keys | 622 |
+| Referenced environment keys | 621 |
 
 ## HTTP 适配器归属
 
@@ -498,6 +498,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `API_AUDIT_BASE_URL`
 - `API_DRAIN_TIMEOUT_MS`
 - `API_HOST`
+- `API_ONLY`
 - `API_PID`
 - `API_PROMOTION_LOCK`
 - `API_ROUTER_HOST`
@@ -942,7 +943,6 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `REMOTE_ARCHIVE_DB_USER`
 - `REMOVE_CRON`
 - `REPORT_DIR`
-- `REPO_DIR`
 - `REQUESTS`
 - `REQUIRED_NODE_ENV`
 - `REQUIRED_OPERATION_TIMERS`
@@ -1051,7 +1051,6 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `TARGET_COMMIT`
 - `TARGET_FILE`
 - `TARGET_RELEASE`
-- `TARGET_SHA`
 - `TARGET_SPEC`
 - `TARGET_URL`
 - `TEMPLATE`
