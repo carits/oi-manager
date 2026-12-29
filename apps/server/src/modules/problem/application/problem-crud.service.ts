@@ -329,7 +329,7 @@ export async function listProblems(input: {
     prisma.problem.findMany({
       where: filter,
       include: {
-        Owner: { select: { username: true } },
+        Owner: { select: { username: true, avatar: true } },
         DataStatusProjections: {
           where: { slot: 'STABLE', invalidatedAt: null },
           select: { state: true, formalCaseCount: true, sampleCaseCount: true },
@@ -418,6 +418,7 @@ export async function listProblems(input: {
       createdAt: problem.createdAt, updatedAt: problem.updatedAt, ojBindings: problem.ojBindings,
       ownerId: problem.ownerId,
       ownerName: Owner.username,
+      ownerAvatar: Owner.avatar,
       judgeConfigurationPresent: Boolean(problem.judgeConfig?.trim()),
       localEvaluation,
       ...(readinessById.has(problem.id) ? { judgeReadiness: readinessById.get(problem.id) } : {}),

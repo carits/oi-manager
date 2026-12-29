@@ -202,10 +202,12 @@ export function ProblemList({ role }: ProblemListProps) {
   }
   const identifierColumn: Column<Problem> = { key: 'problemId', label: '题号', width: '6rem', className: styles.identifierColumn }
   const ownerColumn: Column<Problem> = {
-    key: 'ownerName', label: '所有者', width: '8rem', className: styles.ownerColumn,
+    key: 'ownerName', label: '所有者', width: '9rem', className: styles.ownerColumn,
     render: problem => {
       const name = problem.ownerName?.trim()
-      return name ? <span className={styles.ownerName} title={name}><UserIdentityLink id={problem.ownerId} name={name} /></span> : '—'
+      return name ? <span className={styles.ownerName} title={name}>
+        <UserIdentityLink id={problem.ownerId} name={name} avatar={problem.ownerAvatar} inlineAvatarSize="xs" />
+      </span> : '—'
     },
   }
   const visibilityColumn: Column<Problem> = {

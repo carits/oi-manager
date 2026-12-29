@@ -4,6 +4,7 @@ import type { CSSProperties } from 'react'
 import type { ProfileUserType } from '@oi-manager/contracts'
 import unifiedStyles from './UserIdentityLink.unified.module.css'
 import Link from 'next/link'
+import { UserAvatar, type UserAvatarSize } from '@/components/user/UserAvatar'
 import { usePathname } from 'next/navigation'
 import { getAssetUrl } from '@/lib/assets'
 import { isPersonalPath } from '@/lib/workspacePath'
@@ -15,6 +16,7 @@ interface UserIdentityLinkProps {
   username?: string | null
   avatar?: string | null
   avatarOnly?: boolean
+  inlineAvatarSize?: UserAvatarSize
   showUsername?: boolean
   openInNewTab?: boolean
   currentSuffix?: string
@@ -58,6 +60,7 @@ export function UserIdentityLink({
   username,
   avatar,
   avatarOnly = false,
+  inlineAvatarSize,
   showUsername = false,
   openInNewTab = false,
   currentSuffix,
@@ -87,7 +90,8 @@ export function UserIdentityLink({
       {!avatar && label.charAt(0).toUpperCase()}
     </span>
   ) : (
-    <span className={[unifiedStyles.identity, className].filter(Boolean).join(' ')} style={style}>
+    <span className={[unifiedStyles.identity, inlineAvatarSize && unifiedStyles.withAvatar, className].filter(Boolean).join(' ')} style={style}>
+      {inlineAvatarSize && <UserAvatar avatar={avatar} name={label} size={inlineAvatarSize} decorative />}
       <span className={unifiedStyles.u1}>{label}{currentSuffix || ''}</span>
       {showUsername && username && username !== label && (
         <span className={unifiedStyles.u2}>({username})</span>

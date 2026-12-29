@@ -859,6 +859,7 @@ export const ProblemAdminListItemSchema = z.object({
   ojBindings: z.string().nullable(),
   ownerId: z.coerce.number().int().positive().optional(),
   ownerName: z.string().optional(),
+  ownerAvatar: z.string().nullable().optional(),
   createdAt: DateTimeWireSchema,
 }).passthrough();
 

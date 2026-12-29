@@ -36,6 +36,7 @@ vi.mock('@/hooks/useResource', () => ({
         status: 'published',
         ownerId: 319,
         ownerName: '测试教师',
+        ownerAvatar: '/api/files/319/public',
         permissions: { canEdit: true },
         solveStatus: 'accepted',
         algorithmTags: ['二分查找'],
@@ -93,7 +94,11 @@ it.each([
   expect(owners).toHaveLength(3)
   expect(owners[0]).toContain('href="' + href + '"')
   expect(owners[0]).toContain('测试教师')
+  expect(owners[0]).toMatch(/<a [^>]*>.*<img [^>]*src="[^"]*\/api\/files\/319\/public"[^>]*>.*测试教师.*<\/a>/)
+  expect(owners[0]).toContain('data-size="xs"')
+  expect(owners[0].match(/<a /g)).toHaveLength(1)
   expect(owners[1]).toContain('用户甲')
+  expect(owners[1]).toContain('aria-hidden="true">用</span>')
   expect(owners[1]).not.toContain('href=')
   expect(owners[2]).toBe('—')
 })
@@ -134,6 +139,7 @@ it('组织管理视图使用组织查询并保留题目管理入口', () => {
   expect(navigation.request).toContain('managed=true')
   expect(page).toContain('/org/42/problems/79/manage')
   expect(page).toContain('>所有者</th>')
+  expect(page).toContain('/api/files/319/public')
   expect(page).not.toContain('>创建人</th>')
   expect(page).toContain('returnTo=')
   expect(page).not.toContain('随机一题')

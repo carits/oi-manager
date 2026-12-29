@@ -43,9 +43,7 @@
 .results td { padding-block: var(--space-2); height: 3rem; }
 .results td.identifierColumn { color: var(--text-secondary); }
 .ownerName { display: block; min-width: 0; max-width: 100%; }
-.ownerName :is(a, span) { max-width: 100%; min-width: 0; vertical-align: middle; }
-.ownerName span > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.results td.ownerColumn a { display: inline-block; color: var(--text-secondary); }
+.results td.ownerColumn a { display: inline-block; max-width: 100%; vertical-align: middle; color: var(--text-secondary); }
 .results td.ownerColumn a:is(:hover, :focus-visible) { color: var(--primary); }
 .titleCell { display: grid; gap: var(--space-1); min-width: 0; overflow-wrap: anywhere; }
 .tagList { display: flex; flex-wrap: wrap; gap: var(--space-1); }

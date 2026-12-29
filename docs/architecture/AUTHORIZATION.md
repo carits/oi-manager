@@ -60,6 +60,7 @@ Session 只持久化 `userId/sessionVersion/accountRole/username/workspaceMode`�
 - `POST /api/auth/switch-workspace` 只切换规范的 `workspaceMode` 并刷新 Cookie；响应不返回 Token。
 - 校园请求必须显式携带 `X-OI-Organization-ID`，服务端按该组织校验当前活动 Membership；账号级请求不隐式选择学校。
 - 个人工作区只输出用户名、头像、公开简介和个人 Rating，不输出实名、学校、职称或后台岗位。
+- 题库的所有者头像和用户名共用同一资料入口。组织空间保留当前组织编号，个人空间使用不带组织参数的用户资料链接，头像展示不增加资料访问权限。
 
 `organizationId` 是 `Organization.id`，用于请求头 `X-OI-Organization-ID` 和成员关系查询；
 `School.id` 仅属于学校资料模型，不参与认证、授权或组织上下文。
