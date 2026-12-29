@@ -77,6 +77,15 @@ function fixedLocalAdmissionAvailable(node: JudgeNode, now: Date) {
     && !!node.lastSeenAt && now.getTime() - node.lastSeenAt.getTime() >= 0
     && now.getTime() - node.lastSeenAt.getTime() <= 60_000
 }
+function fixedLocalResumeAvailable(node: JudgeNode, now: Date) {
+  // 排空后仍允许恢复已分配题目的执行；不重新开放新 Home。
+  return process.env.JUDGE_DATA_MODE === 'single_home_local'
+    && process.env.JUDGE_FIXED_HOME_MODE === 'strict'
+    && node.enabled && node.connected && node.draining
+    && node.capabilities.includes('task_progress_v1')
+    && !!node.lastSeenAt && now.getTime() - node.lastSeenAt.getTime() >= 0
+    && now.getTime() - node.lastSeenAt.getTime() <= 60_000
+}
 function hasNoCapacityMetadata(node: JudgeNode) {
   return node.expectedDataVolumeId === null && node.expectedDataMount === null
     && node.datasetBudgetBytes === null && node.runtimeScratchReserveBytes === null
@@ -189,8 +198,9 @@ export async function manageJudgeNode(input: JudgeNodeManagementCommand, now = n
       } else {
         const resume = input.action === 'RESUME_EXECUTION'
         if (!node.budgetApprovedAt || !node.budgetApprovedBy
-          || !usable({ ...node, enabled: resume ? node.enabled : true, draining: resume ? false : node.draining,
-            reservedBytes, assignedProblemCount: 0 }, now, !resume))
+          || (!(resume && fixedLocalResumeAvailable(node, now))
+            && !usable({ ...node, enabled: resume ? node.enabled : true, draining: resume ? false : node.draining,
+              reservedBytes, assignedProblemCount: 0 }, now, !resume)))
           throw new Error(resume ? 'JUDGE_NODE_EXECUTION_NOT_APPROVED_OR_AVAILABLE' : 'JUDGE_NODE_CAPACITY_NOT_APPROVED_OR_AVAILABLE')
         // 恢复现有题执行不意味着重新开放新 Home；预算收缩不驱逐现有数据和任务。
         updated = await tx.judgeNode.update({ where: { judgeId: node.judgeId },

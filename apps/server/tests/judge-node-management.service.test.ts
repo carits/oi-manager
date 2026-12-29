@@ -245,6 +245,30 @@ describe('固定审计 Judge 节点管理（纯单测/模拟事务，不连接PG
     expect(tx.judgeNode.update.mock.calls.at(-1)![0].data).toEqual({ draining: false })
     expect(audit.at(-1)).toMatchObject({ action: 'JUDGE_NODE_RESUME_EXECUTION' })
   })
+  it('固定本地节点排空后可恢复已有题执行，但不会重新开放新Home', async () => {
+    vi.stubEnv('JUDGE_DATA_MODE', 'single_home_local')
+    vi.stubEnv('JUDGE_FIXED_HOME_MODE', 'strict')
+    node.capabilities = ['task_progress_v1', 'single_home_inventory_v1']
+    node.expectedDataVolumeId = null
+    node.expectedDataMount = null
+    node.datasetBudgetBytes = null
+    node.runtimeScratchReserveBytes = null
+    node.physicalReserveBytes = null
+    node.effectiveJudgeSlots = null
+    await manage(command('DRAIN'))
+    const result = await manage(command('RESUME_EXECUTION'))
+    expect(result.policy).toMatchObject({ draining: false, acceptNewProblems: false, enabled: true })
+    expect(tx.judgeNode.update.mock.calls.at(-1)![0].data).toEqual({ draining: false })
+  })
+  it('固定本地节点心跳过期时不能恢复执行', async () => {
+    vi.stubEnv('JUDGE_DATA_MODE', 'single_home_local')
+    vi.stubEnv('JUDGE_FIXED_HOME_MODE', 'strict')
+    node.capabilities = ['task_progress_v1']
+    node.draining = true
+    node.lastSeenAt = new Date(now.getTime() - 60_001)
+    await expect(manage(command('RESUME_EXECUTION'))).rejects.toThrow('JUDGE_NODE_EXECUTION_NOT_APPROVED_OR_AVAILABLE')
+    expect(node.draining).toBe(true)
+  })
   it.each([
     { reportedConnectionId: 'old-session' }, { reportedDataVolumeId: 'wrong-volume' },
     { budgetApprovedAt: null }, { capacityReportedAt: new Date(now.getTime() - 60_001) },

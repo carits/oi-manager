@@ -1006,7 +1006,15 @@ async function handleRegister(ws: WebSocket, payload: RegisterMessage['payload']
   // Judge remains the physical source of truth; the platform never scans its
   // own API host directory to infer readiness.
   if (capabilities.includes(SINGLE_HOME_INVENTORY_CAPABILITY)) {
-    const homes = await prisma.problemJudgeHome.findMany({ where: { judgeId }, select: { problemId: true, homeEpoch: true } })
+    // 仅恢复此前因能力缺失或断线而阻断的 Home。历史 PENDING Home 可能没有实体数据，
+    // 全量重扫会在每次重连时批量制造缺数据错误；新上传由写入流程单独发起核验。
+    const homes = await prisma.problemJudgeHome.findMany({
+      where: { judgeId, OR: [
+        { dataErrorCode: 'JUDGE_HOME_INVENTORY_CAPABILITY_MISSING' },
+        { dataState: 'STALE' },
+      ] },
+      select: { problemId: true, homeEpoch: true },
+    })
     // Reconnects use the same durable request path as manual refreshes. This
     // keeps inventory evidence tied to a persisted operation and prevents an
     // untracked reconnect report from silently promoting a Home to READY.
