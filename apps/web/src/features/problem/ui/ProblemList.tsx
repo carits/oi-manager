@@ -201,6 +201,13 @@ export function ProblemList({ role }: ProblemListProps) {
     key: 'difficulty', label: '难度', width: '7.5rem', render: problem => difficultyBadge(problem.difficulty),
   }
   const identifierColumn: Column<Problem> = { key: 'problemId', label: '题号', width: '6rem', className: styles.identifierColumn }
+  const ownerColumn: Column<Problem> = {
+    key: 'ownerName', label: '所有者', width: '8rem', className: styles.ownerColumn,
+    render: problem => {
+      const name = problem.ownerName?.trim()
+      return name ? <span className={styles.ownerName} title={name}><UserIdentityLink id={problem.ownerId} name={name} /></span> : '—'
+    },
+  }
   const visibilityColumn: Column<Problem> = {
     key: 'visibility', label: '可见范围', width: '130px',
     render: problem => {
@@ -223,18 +230,13 @@ export function ProblemList({ role }: ProblemListProps) {
       },
     },
     visibilityColumn,
-    ...(workspace.scope === 'organization' ? [{
-      key: 'ownerName', label: '创建人', width: '8rem',
-      render: (problem: Problem) => problem.ownerName && problem.ownerId
-        ? <UserIdentityLink id={problem.ownerId} name={problem.ownerName} />
-        : '—',
-    }] : []),
+    ...(workspace.scope === 'organization' ? [ownerColumn] : []),
   ] : [
-    { ...sourceColumn, label: '来源平台', width: '140px' },
+    { ...sourceColumn, label: '来源平台', width: '12%' },
     {
       ...identifierColumn,
       className: styles.practiceNumber,
-      width: '130px',
+      width: '10%',
       render: problem => <Link className={styles.numberLink} href={problemHref(problem.id)}>{problem.problemId}</Link>,
     },
     {
@@ -246,8 +248,9 @@ export function ProblemList({ role }: ProblemListProps) {
       },
     },
     titleColumn,
+    ownerColumn,
     visibilityColumn,
-    { ...difficultyColumn, width: '144px' },
+    { ...difficultyColumn, width: '13%' },
   ]
 
   const parsedKeyword = parseProblemSearchInput(keyword)
@@ -321,8 +324,8 @@ export function ProblemList({ role }: ProblemListProps) {
               <FormField label="可见范围"><Select value={visibility} onChange={event => navigate({ visibility: event.target.value || null, page: null })}>
                 {visibilityFilterOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
               </Select></FormField>
-              {Boolean(creators.data?.length) && <FormField label="创建人"><Select value={ownerId} onChange={event => navigate({ ownerId: event.target.value || null, page: null })}>
-                <option value="">全部创建人</option>
+              {Boolean(creators.data?.length) && <FormField label="所有者"><Select value={ownerId} onChange={event => navigate({ ownerId: event.target.value || null, page: null })}>
+                <option value="">全部所有者</option>
                 {creators.data?.map(creator => <option key={creator.id} value={creator.id}>{creator.name}</option>)}
               </Select></FormField>}
               {workspace.scope === 'platform' && <FormField label="本地评测状态"><Select value={judgeReadiness}

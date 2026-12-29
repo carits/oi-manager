@@ -42,6 +42,11 @@
 .results :is(th, td) { overflow-wrap: anywhere; }
 .results td { padding-block: var(--space-2); height: 3rem; }
 .results td.identifierColumn { color: var(--text-secondary); }
+.ownerName { display: block; min-width: 0; max-width: 100%; }
+.ownerName :is(a, span) { max-width: 100%; min-width: 0; vertical-align: middle; }
+.ownerName span > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.results td.ownerColumn a { display: inline-block; color: var(--text-secondary); }
+.results td.ownerColumn a:is(:hover, :focus-visible) { color: var(--primary); }
 .titleCell { display: grid; gap: var(--space-1); min-width: 0; overflow-wrap: anywhere; }
 .tagList { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .muted { color: var(--text-secondary); }
@@ -93,9 +98,9 @@
   .results td.titleColumn { grid-row: 1; grid-column: 1 / -1; font-size: var(--text-base); }
   .results td:not([data-label]) { justify-content: flex-end; grid-column: 1 / -1; }
   .results td > div:empty { display: none; }
-  .results tbody tr:has(.practiceNumber) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 4rem; }
+  .results tbody tr:has(.practiceNumber) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 5rem; }
   .results tr:has(.practiceNumber) td.titleColumn { grid-row: 2; }
-  .results td.practiceStatus { justify-content: flex-end; }
+  .results td.practiceStatus, .results tr:has(.practiceNumber) td:last-child { justify-content: flex-end; }
 }
 
 @container (max-width: 29rem) {

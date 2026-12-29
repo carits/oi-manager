@@ -40,7 +40,7 @@ vi.mock('@/hooks/useResource', () => ({
         solveStatus: 'accepted',
         algorithmTags: ['二分查找'],
         localEvaluation: { state: 'incomplete', formalCaseCount: 10, sampleCaseCount: 0 },
-      }, { id: 80, problemId: '1001', title: '数组求和', solveStatus: 'failed', visibility: 'private' },
+      }, { id: 80, problemId: '1001', title: '数组求和', solveStatus: 'failed', visibility: 'private', ownerName: '用户甲' },
       { id: 81, problemId: '1002', title: '矩阵旋转' }] } }
     }
     return { state }
@@ -64,12 +64,12 @@ it.each([
   expect(page).not.toMatch(/本地评测|待完善|正式 10|样例 0/)
 })
 
-it.each(['/personal/problems', '/org/42/problems'])('找题使用六列表格，默认仅显示已通过状态 %s', pathname => {
+it.each(['/personal/problems', '/org/42/problems'])('找题使用七列表格，默认仅显示已通过状态 %s', pathname => {
   Object.assign(navigation, { pathname, query: '' })
   const page = renderToStaticMarkup(<ProblemList role={pathname.startsWith('/org/') ? 'teacher' : 'student'} />)
   expect(page).toContain('显示练习进度')
   expect([...page.matchAll(/<th [^>]*>([^<]+)<\/th>/g)].map(match => match[1]))
-    .toEqual(['来源平台', '题号', '做题状态', '标题', '可见范围', '难度'])
+    .toEqual(['来源平台', '题号', '做题状态', '标题', '所有者', '可见范围', '难度'])
   expect(page).toContain('数组求和')
   expect(page).toContain('矩阵旋转')
   expect(page).not.toMatch(/未通过|未尝试|已尝试/)
@@ -81,6 +81,21 @@ it.each(['/personal/problems', '/org/42/problems'])('找题使用六列表格，
   expect(page).toContain('data-label="可见范围">—</td>')
   expect(page).toMatch(/整数查找<\/a><\/div><\/td>/)
   expect(page).not.toContain('circle-check')
+})
+
+it.each([
+  ['/personal/problems', '/profile/user/319'],
+  ['/org/42/problems', '/profile/user/319?organizationId=42'],
+])('找题显示所有者，缺少账号编号或名称时不生成错误链接 %s', (pathname, href) => {
+  Object.assign(navigation, { pathname, query: '' })
+  const page = renderToStaticMarkup(<ProblemList role={pathname.startsWith('/org/') ? 'teacher' : 'student'} />)
+  const owners = [...page.matchAll(/data-label="所有者">([\s\S]*?)<\/td>/g)].map(match => match[1])
+  expect(owners).toHaveLength(3)
+  expect(owners[0]).toContain('href="' + href + '"')
+  expect(owners[0]).toContain('测试教师')
+  expect(owners[1]).toContain('用户甲')
+  expect(owners[1]).not.toContain('href=')
+  expect(owners[2]).toBe('—')
 })
 
 it('找题通过学校名称筛选，不在每一行重复显示归属', () => {
@@ -118,6 +133,8 @@ it('组织管理视图使用组织查询并保留题目管理入口', () => {
   expect(navigation.request).toContain('library=organization')
   expect(navigation.request).toContain('managed=true')
   expect(page).toContain('/org/42/problems/79/manage')
+  expect(page).toContain('>所有者</th>')
+  expect(page).not.toContain('>创建人</th>')
   expect(page).toContain('returnTo=')
   expect(page).not.toContain('随机一题')
   expect(page).not.toContain('显示练习进度')
