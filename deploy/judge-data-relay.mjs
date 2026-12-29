@@ -3,12 +3,43 @@ import fs from 'node:fs'
 import fsp from 'node:fs/promises'
 import path from 'node:path'
 import crypto from 'node:crypto'
+import { pipeline } from 'node:stream/promises'
 
 const root = process.env.JUDGE_LOCAL_DATA_ROOT || '/data/oi-judge/data'
 const maxBytes = Number(process.env.JUDGE_DATA_RELAY_MAX_BYTES || 1024 * 1024 * 1024)
 const configs = { 13003: process.env.JUDGE_DATA_RELAY_TOKEN_ALIYUN, 13004: process.env.JUDGE_DATA_RELAY_TOKEN_TENCENT }
 function safeFilename(value) { return /^[A-Za-z0-9][A-Za-z0-9._-]{0,255}$/.test(value) && !value.includes('..') }
 function respond(res, status, body) { res.statusCode = status; res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(body)) }
+async function download(res, directory, target) {
+  let file
+  try {
+    const rootPath = await fsp.realpath(root)
+    const directoryPath = await fsp.realpath(directory)
+    if (directoryPath !== path.join(rootPath, path.basename(directory))) return respond(res, 404, { error: 'FILE_NOT_FOUND' })
+    file = await fsp.open(target, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK)
+    const info = await file.stat()
+    if (!info.isFile()) return respond(res, 404, { error: 'FILE_NOT_FOUND' })
+    // 上传以原子改名发布。摘要与正文共用同一文件描述符，覆盖上传不会混读两个版本。
+    const hash = crypto.createHash('sha256')
+    const chunks = file.createReadStream({ start: 0, autoClose: false })
+    for await (const chunk of chunks) {
+      if (res.destroyed) return
+      hash.update(chunk)
+    }
+    if (res.destroyed) return
+    res.setHeader('content-type', 'application/octet-stream')
+    res.setHeader('content-length', String(info.size))
+    res.setHeader('x-content-sha256', hash.digest('hex'))
+    await pipeline(file.createReadStream({ start: 0, autoClose: false }), res)
+  } catch (error) {
+    if (res.destroyed) return
+    if (res.headersSent) { res.destroy(); return }
+    if (['ENOENT', 'ENOTDIR', 'ELOOP'].includes(error?.code)) return respond(res, 404, { error: 'FILE_NOT_FOUND' })
+    return respond(res, 500, { error: 'DOWNLOAD_FAILED' })
+  } finally {
+    await file?.close().catch(() => undefined)
+  }
+}
 function handle(req, res, port) {
   const token = configs[port]
   if (!token || req.headers['x-judge-data-relay-token'] !== token) return respond(res, 401, { error: 'UNAUTHORIZED' })
@@ -17,6 +48,7 @@ function handle(req, res, port) {
   const filename = url.searchParams.get('filename') || ''
   if (!match || !safeFilename(filename)) return respond(res, 400, { error: 'INVALID_PATH' })
   const directory = path.join(root, match[1]), target = path.join(directory, filename)
+  if (req.method === 'GET') return download(res, directory, target)
   if (req.method === 'DELETE') return fsp.rm(target, { force: true }).then(() => respond(res, 200, { deleted: true })).catch(() => respond(res, 500, { error: 'DELETE_FAILED' }))
   if (req.method !== 'POST') return respond(res, 405, { error: 'METHOD_NOT_ALLOWED' })
   const advertised = Number(req.headers['content-length'] || 0)

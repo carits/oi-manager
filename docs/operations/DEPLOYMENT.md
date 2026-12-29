@@ -84,7 +84,7 @@ Judge 本地数据中继的候选安装文件为 `deploy/judge-data-relay.mjs` �
 按节点 Token 校验请求，并先写临时文件再原子改名；启用前须把两个节点 Token 写入受保护的
 `server.env`。发布脚本会用本次发布显式传入的 `RUNTIME_USER`、`RUNTIME_GROUP`、
 `OI_MANAGER_NODE_BIN` 和 `OI_MANAGER_SERVER_ENV` 渲染 unit，避免依赖其他主机的固定账号、Node
-路径或环境文件；安装后核对端口监听、鉴权失败响应、目标目录权限和上传摘要。该文件存在于仓库不表示
+路径或环境文件；安装后核对端口监听、鉴权失败响应、目标目录权限和上传、下载摘要。下载以只读文件描述符流式返回，并从同一个文件计算 SHA-256。该文件存在于仓库不表示
 生产机已经安装或已切换，正式启用仍需走标准候选发布、Judge 重连和数据生成队列验收。
 
 仓库不再提供旧 PM2 ecosystem manifest 或 `start:production` 入口；`architecture:check` 会拒绝重新引入 PM2 生产脚本或 manifest。生产安装、提升和回滚必须使用 `deploy/systemd` 与对应脚本。
