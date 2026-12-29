@@ -139,6 +139,39 @@ export function problemViewWhere(user: JwtPayload): Prisma.ProblemWhereInput {
   return branches.length ? { targetPendingTransferId: null, migratedToProblemId: null, OR: branches } : { id: { in: [] } }
 }
 
+export function problemDiscoveryWhere(user: JwtPayload, ownership?: unknown): { AND: Prisma.ProblemWhereInput[] } {
+  const userOwnsPersonal = !isOrganizationContext(user)
+    ? { personalOwnerUserId: user.userId }
+    : null
+  const canUseOwnPersonal = userOwnsPersonal && personalLibraryWriteEnabled()
+  const publicPersonal: Prisma.ProblemWhereInput = { visibility: 'public' }
+  if (userOwnsPersonal && !canUseOwnPersonal) {
+    publicPersonal.OR = [{ personalOwnerUserId: null }, { personalOwnerUserId: { not: user.userId } }]
+  }
+  const publication: Prisma.ProblemWhereInput = {
+    OR: [
+      { libraryScope: { in: ['platform', 'school'] }, status: 'published' },
+      {
+        libraryScope: 'personal',
+        status: 'active',
+        OR: [
+          publicPersonal,
+          ...(canUseOwnPersonal ? [userOwnsPersonal] : []),
+        ],
+      },
+    ],
+  }
+  const ownershipFilters: Record<string, Prisma.ProblemWhereInput> = {
+    platform: { libraryScope: 'platform' },
+    organization: { libraryScope: 'school' },
+    personal: { libraryScope: 'personal' },
+    mine: userOwnsPersonal ? { libraryScope: 'personal', ...userOwnsPersonal } : { id: { in: [] } },
+  }
+  const selected = typeof ownership === 'string' && Object.prototype.hasOwnProperty.call(ownershipFilters, ownership)
+    ? ownershipFilters[ownership] : undefined
+  return { AND: [problemViewWhere(user), publication, { transferWriteFence: null }, ...(selected ? [selected] : [])] }
+}
+
 export function canUseProblem(user: JwtPayload, problem: ProblemAccessRecord, options?: ProblemAccessOptions): boolean {
   if (problem.targetPendingTransferId || problem.migratedToProblemId || problem.transferWriteFence) return false
   if (problem.libraryScope === 'personal') {

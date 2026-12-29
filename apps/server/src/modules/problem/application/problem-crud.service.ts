@@ -28,6 +28,7 @@ import {
   canReadProblem,
   isPlatformManager,
   problemLibraryKey,
+  problemDiscoveryWhere,
   problemPermissions,
 } from '../problem.access'
 import { isHackableJudgeConfig, parseJudgeConfig, resolveJudgeMode } from '../problem.hack.service'
@@ -61,7 +62,8 @@ export async function getLibraryDirectory(user: JwtPayload) {
 function resolveRequestedLibrary(
   user: JwtPayload,
   query: Record<string, unknown>,
-): 'platform' | 'school' | 'personal' | 'personal_public' {
+): 'platform' | 'school' | 'personal' | 'personal_public' | 'discover' {
+  if (query.library === 'discover') return 'discover'
   if (query.library === 'personal_public') return 'personal_public'
   if (query.library === 'personal') return 'personal'
   if (query.library === 'organization' || query.library === 'school') return 'school'
@@ -72,7 +74,7 @@ function resolveRequestedLibrary(
   return isPersonalContext(user) || isPlatformManager(user.accountRole) ? 'platform' : 'school'
 }
 
-function requireLibraryAccess(user: JwtPayload, library: 'platform' | 'school' | 'personal' | 'personal_public') {
+function requireLibraryAccess(user: JwtPayload, library: ReturnType<typeof resolveRequestedLibrary>) {
   if (library === 'personal' && !isPersonalContext(user)) fail(403, 'PERSONAL_WORKSPACE_REQUIRED', '请在个人工作区访问题库')
   if ((library === 'platform' || library === 'personal_public') && user.organizationId && !isPlatformManager(user.accountRole) && !requestHasOrganizationCapability(user, 'problem.create')) {
     fail(403, 'WORKSPACE_FORBIDDEN', '请在个人工作区浏览公开题库')
@@ -195,7 +197,9 @@ export async function listProblems(input: {
   requireLibraryAccess(input.user, library)
   const platformManager = isPlatformManager(input.user.accountRole)
 
-  const where: Prisma.ProblemWhereInput & { AND?: Prisma.ProblemWhereInput[] } = library === 'personal_public'
+  const where: Prisma.ProblemWhereInput & { AND?: Prisma.ProblemWhereInput[] } = library === 'discover'
+    ? problemDiscoveryWhere(input.user, input.query.ownership)
+    : library === 'personal_public'
     ? { libraryScope: 'personal', status: 'active', visibility: 'public', organizationId: null }
     : library === 'personal'
     ? { libraryScope: 'personal', personalOwnerUserId: input.user.userId, organizationId: null }
@@ -222,7 +226,8 @@ export async function listProblems(input: {
         organizationId: input.user.organizationId,
         ...(requestOrganizationCapabilityScope(input.user, 'problem.manage') === 'all'
           ? {}
-          : { OR: [{ ownerId: input.user.userId }, { visibility: 'public', status: 'published' }] }),
+          : input.query.managed === 'true' ? { ownerId: input.user.userId }
+            : { OR: [{ ownerId: input.user.userId }, { visibility: 'public', status: 'published' }] }),
         status: { not: 'archived' },
       }
 
@@ -247,7 +252,7 @@ export async function listProblems(input: {
   }
   if (typeof ownerId === 'string' && library === 'school') {
     if (!Number.isSafeInteger(Number(ownerId)) || Number(ownerId) <= 0) fail(400, 'INVALID_PROBLEM_OWNER', '题目负责人无效')
-    where.ownerId = Number(ownerId)
+    where.AND = [...(where.AND || []), { ownerId: Number(ownerId) }]
   }
   let sourcePlatform: string | null = null
   if (typeof platform === 'string' && platform) {
@@ -319,6 +324,7 @@ export async function listProblems(input: {
     }
   }
   const { skip, pageSize } = input.pagination
+  const random = library === 'discover' && input.query.random === 'true'
   const readPage = (filter: Prisma.ProblemWhereInput, offset: number, limit: number) =>
     prisma.problem.findMany({
       where: filter,
@@ -349,12 +355,15 @@ export async function listProblems(input: {
       ])
       // 主来源优先。跨越两组的页面只补齐剩余条数，两个查询沿用相同权限范围。
       if (primaryCount || relatedIds.length) {
-        const rows = skip < primaryCount ? await readPage(exactWhere, skip, pageSize) : []
-        if (rows.length < pageSize && relatedIds.length) {
+        const total = primaryCount + relatedIds.length
+        const offset = random ? crypto.randomInt(total) : skip
+        const limit = random ? 1 : pageSize
+        const rows = offset < primaryCount ? await readPage(exactWhere, offset, Math.min(limit, primaryCount - offset)) : []
+        if (rows.length < limit && relatedIds.length) {
           rows.push(...await readPage({ AND: [where, { id: { in: relatedIds } }] },
-            Math.max(0, skip - primaryCount), pageSize - rows.length))
+            Math.max(0, offset - primaryCount), limit - rows.length))
         }
-        return { problems: rows, total: primaryCount + relatedIds.length }
+        return { problems: rows, total }
       }
       where.AND = [...(where.AND || []), {
         OR: [
@@ -363,13 +372,33 @@ export async function listProblems(input: {
         ],
       }]
     }
+    if (random) {
+      const total = await prisma.problem.count({ where })
+      return { problems: total ? await readPage(where, crypto.randomInt(total), 1) : [], total }
+    }
     const [problems, total] = await Promise.all([readPage(where, skip, pageSize), prisma.problem.count({ where })])
     return { problems, total }
   }
   const { problems, total } = await searchPage()
-  const solveStatuses = library !== 'school'
-    ? await loadProblemSolveStatuses(input.user, problems)
-    : new Map<number, ProblemSolveStatus>()
+  const [solveStatuses, tagRows] = await Promise.all([
+    library !== 'school' ? loadProblemSolveStatuses(input.user, problems) : new Map<number, ProblemSolveStatus>(),
+    input.query.algorithmTags === 'true' && problems.length
+      ? prisma.problemTagAssignment.findMany({
+          where: {
+            problemId: { in: problems.map(problem => problem.id) }, scopeKey: 'problem', status: 'APPROVED',
+            Tag: { dimension: { in: ['K', 'T'] }, status: 'ACTIVE', Taxonomy: { status: 'ACTIVE' } },
+          },
+          select: { problemId: true, Tag: { select: { name: true } } },
+          orderBy: [{ Tag: { name: 'asc' } }, { id: 'asc' }],
+        })
+      : [],
+  ])
+  const tagsByProblem = new Map<number, Set<string>>()
+  for (const row of tagRows) {
+    const names = tagsByProblem.get(row.problemId) ?? new Set<string>()
+    names.add(row.Tag.name)
+    tagsByProblem.set(row.problemId, names)
+  }
   const data = problems.map(({ Owner, DataStatusProjections, ...problem }) => {
     const projectedState = DataStatusProjections[0]?.state
     if (projectedState) readinessById.set(problem.id, projectReadinessState(projectedState))
@@ -394,7 +423,11 @@ export async function listProblems(input: {
       ...(readinessById.has(problem.id) ? { judgeReadiness: readinessById.get(problem.id) } : {}),
       ...(solveStatuses.has(problem.id) ? { solveStatus: solveStatuses.get(problem.id) } : {}),
       platforms: problemSourcePlatforms(problem),
-      permissions: problemPermissions(input.user, problem),
+      ...(input.query.algorithmTags === 'true' ? { algorithmTags: [...(tagsByProblem.get(problem.id) ?? [])] } : {}),
+      permissions: problemPermissions(input.user, problem, {
+        hasPlatformGrant: library === 'discover' && !platformManager && Boolean(input.user.organizationId)
+          && problem.libraryScope === 'platform' && problem.visibility === 'private',
+      }),
     }
   })
   return paginatedResponse(

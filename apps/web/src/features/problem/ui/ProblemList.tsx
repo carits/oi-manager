@@ -1,332 +1,350 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { formatProblemDifficulty } from '@oi-manager/contracts'
-import { difficultyColorStyle } from '../model/problemDifficultyColors'
+import Link from 'next/link'
+import { formatProblemDifficulty, ProblemContracts, type EndpointData } from '@oi-manager/contracts'
 import { parseProblemSearchInput } from '@oi-manager/shared'
-import { ProblemDifficultyFilters, difficultyFilterKeys } from './ProblemDifficultyFilters'
-import { ProblemTagFilters, tagFilterKeys } from './ProblemTagFilters'
-import collisionStyles from './ProblemList.collision.module.css'
-import { Input, Select } from '@/components/ui/FormControls'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { Pencil, Plus, RotateCcw, Search } from 'lucide-react'
+import { Pencil, Plus, RotateCcw, Search, Shuffle } from 'lucide-react'
 import { useAuth } from '@/features/auth'
 import { UserIdentityLink } from '@/features/user-profile'
 import { useResource } from '@/hooks/useResource'
-import { libraryLabel, libraryTargetForWorkspace, visibleWorkspaceLibraries, type LibraryDirectory, type LibraryScope } from '../model/problemLibraries'
-import {
-  getPublishStatusPresentation,
-  getVisibilityPresentation,
-  visibilityFilterOptions,
-} from '../model/problemVisibilityPresentation'
-import { ProblemTransferCenter } from './ProblemTransferCenter'
-import { problemManagementHref } from '../model/problemManagementRouting'
+import { publicErrorMessage } from '@/lib/humanErrors'
 import { OJ_PLATFORMS, ojPlatformDisplayName } from '@/lib/oj-platforms'
 import { Button } from '@/components/ui/Button'
+import { Checkbox, Input, Select } from '@/components/ui/FormControls'
 import { PageFrame } from '@/components/ui/PageFrame'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Pagination } from '@/components/ui/Pagination'
 import { StatusBadge } from '@/components/ui/StatusBadge'
-import { Table } from '@/components/ui/Table'
+import { Table, type Column } from '@/components/ui/Table'
 import { Tabs } from '@/components/ui/Tabs'
-import { Toolbar, ToolbarGroup } from '@/components/ui/Toolbar'
+import { ToolbarGroup } from '@/components/ui/Toolbar'
+import { ProblemDifficultyFilters, difficultyFilterKeys } from './ProblemDifficultyFilters'
+import { ProblemTagFilters, tagFilterKeys } from './ProblemTagFilters'
+import { ProblemTransferCenter } from './ProblemTransferCenter'
+import { listProblems } from '../api/platformProblemAdminApi'
+import { difficultyColorStyle } from '../model/problemDifficultyColors'
+import { libraryTargetForWorkspace, visibleWorkspaceLibraries, type LibraryDirectory } from '../model/problemLibraries'
+import { getPublishStatusPresentation, getVisibilityPresentation, visibilityFilterOptions } from '../model/problemVisibilityPresentation'
+import { problemManagementHref } from '../model/problemManagementRouting'
 import styles from './ProblemList.module.css'
 
-interface ProblemPermissions {
-  canEdit: boolean
-  canPublish: boolean
-}
-
-interface Problem {
-  id: string
-  title: string
-  problemId: string
-  platform: string
-  difficulty?: string | null
-  platforms?: string[]
-  status: 'draft' | 'active' | 'published' | 'archived'
-  visibility?: 'public' | 'private'
-  libraryScope?: 'platform' | 'organization' | 'personal'
-  ownerId: string
-  ownerName: string
-  createdAt: string
-  publishedAt?: string | null
-  permissions: ProblemPermissions
-  solveStatus?: 'accepted' | 'failed'
-}
-
-interface ProblemListResponse {
-  data: Problem[]
-  total: number
-  page: number
-  pageSize: number
-  totalPages: number
-}
-
+type ProblemListResponse = EndpointData<typeof ProblemContracts.listAdmin>
+type Problem = ProblemListResponse['data'][number] & { permissions?: { canEdit: boolean } }
+type LibraryView = 'find' | 'manage'
 interface LibraryCreator { id: string; name: string; count: number }
 interface ProblemListProps { role: 'teacher' | 'student' | 'admin' }
-type ProblemBankTab = LibraryScope | 'personal_public'
 
-const statusOptions = [
-  { value: '', label: '全部状态' },
-  { value: 'draft', label: '草稿' },
-  { value: 'published', label: '已发布' },
+const filterKeys = [
+  'keyword', 'platform', 'ownership', 'ownerId', 'status', 'visibility', 'judgeReadiness', 'algorithmTags',
+  'includeDescendants', 'tagProblemListId', 'tagTrainingRoundId', ...tagFilterKeys, ...difficultyFilterKeys,
 ]
 
-const statusBadge = (status: Problem['status'], scope: LibraryScope) => {
-  const info = getPublishStatusPresentation(status, scope)
-  return <StatusBadge variant={info.variant}>{info.text}</StatusBadge>
-}
-
-const visibilityBadge = (problem: Problem, fallbackScope: LibraryScope) => {
-  const info = getVisibilityPresentation(problem.visibility, problem.status, problem.libraryScope || fallbackScope)
-  return <StatusBadge variant={info.variant}>{info.text}</StatusBadge>
-}
-
-const difficultyBadge = (difficulty?: string | null) => {
+function difficultyBadge(difficulty?: string | null) {
   const label = formatProblemDifficulty(difficulty)
   return <StatusBadge variant="neutral" style={difficultyColorStyle(label)}>{label}</StatusBadge>
+}
+
+function ownershipLabel(problem: Problem, userId?: number) {
+  if (problem.libraryScope === 'platform') return '平台'
+  if (problem.libraryScope === 'organization') return '本组织'
+  if (problem.libraryScope === 'personal') return problem.ownerId === userId ? '我' : (problem.ownerName || '个人')
+  return '—'
 }
 
 export function ProblemList({ role }: ProblemListProps) {
   const router = useRouter()
   const pathname = usePathname()
-  const organizationId = pathname.match(/^\/org\/([^/]+)/)?.[1]
   const searchParams = useSearchParams()
-  const { sessionKey } = useAuth()
+  const { sessionKey, user } = useAuth()
   const workspace = libraryTargetForWorkspace(pathname)
-  const directory = useResource<LibraryDirectory>('/api/problem-libraries', {
-    sessionKey,
-    keepPreviousData: true,
-    dedupingInterval: 60000,
-  })
-  const directoryLoaded = Boolean(directory.data)
+  const pathPrefix = pathname.replace(/\/problems\/?$/, '')
+  const directory = useResource<LibraryDirectory>('/api/problem-libraries', { sessionKey, dedupingInterval: 60000 })
   const libraries = visibleWorkspaceLibraries(directory.data?.items || [], workspace)
-  const canBrowsePersonalPublic = directoryLoaded
-    ? libraries.some(item => item.scope === 'platform')
-    : true
-  const tabItems: Array<{ value: ProblemBankTab; label: string }> = [
-    ...libraries.map(item => ({ value: item.scope as ProblemBankTab, label: libraryLabel[item.scope] })),
-    ...(directoryLoaded && canBrowsePersonalPublic ? [{ value: 'personal_public' as const, label: '个人题库' }] : []),
-  ]
-  const requested = searchParams.get('library')
-  const isPersonalPublicTab = requested === 'personal_public' && canBrowsePersonalPublic
-  const fallbackScope: LibraryScope = requested === 'platform' || requested === workspace.scope
-    ? requested
-    : workspace.scope
-  const selected = isPersonalPublicTab ? undefined : (libraries.find(item => item.scope === requested) || libraries[0])
-  const activeTab: ProblemBankTab = isPersonalPublicTab ? 'personal_public' : (selected?.scope || fallbackScope)
-  const library: LibraryScope = isPersonalPublicTab ? 'personal' : (selected?.scope || fallbackScope)
-  const transferView = searchParams.get('view') === 'transfers'
-  const inLibrary = !transferView
-  const isTeacherWorkspace = role === 'teacher'
-  const page = Math.max(1, Number(searchParams.get('page')) || 1)
-  const pageSize = Math.max(10, Number(searchParams.get('pageSize')) || 20)
+  const ownLibrary = libraries.find(item => item.scope === workspace.scope)
+  const canFind = libraries.some(item => item.scope === 'platform')
+  const canManage = Boolean(ownLibrary)
+  const manageLabel = workspace.scope === 'organization' ? '组织题目' : workspace.scope === 'platform' ? '平台题目' : '我的题目'
+
+  const legacyLibrary = searchParams.get('library')
+  const explicitView = searchParams.get('view')
+  const transferView = explicitView === 'transfers'
+  const listView = transferView ? searchParams.get('fromView') : explicitView
+  const requestedView = listView === 'manage' || (listView !== 'find' && ['personal', 'organization', 'school'].includes(legacyLibrary || ''))
+    ? 'manage' : 'find'
+  const view = directory.data && requestedView === 'manage' && !canManage ? 'find'
+    : directory.data && requestedView === 'find' && !canFind && canManage ? 'manage' : requestedView
+  const managing = view === 'manage'
+  const page = Math.max(1, Number.parseInt(searchParams.get('page') || '', 10) || 1)
+  const pageSize = Math.min(100, Math.max(10, Number.parseInt(searchParams.get('pageSize') || '', 10) || 20))
   const keyword = searchParams.get('keyword') || ''
   const platform = searchParams.get('platform') || ''
-  const judgeReadiness = searchParams.get('judgeReadiness') || ''
-  const parsedKeyword = parseProblemSearchInput(keyword)
-  const status = (!isPersonalPublicTab && (library !== 'platform' || role === 'admin')) ? searchParams.get('status') || '' : ''
-  const showVisibilityFilter = !isPersonalPublicTab && (library !== 'platform' || role === 'admin')
-  const visibility = showVisibilityFilter ? searchParams.get('visibility') || '' : ''
-  const ownerId = library === 'organization' ? searchParams.get('ownerId') || '' : ''
+  const ownership = searchParams.get('ownership') || (legacyLibrary === 'personal_public' ? 'personal' : legacyLibrary === 'platform' ? 'platform' : '')
+  const ownerId = managing && workspace.scope === 'organization' ? searchParams.get('ownerId') || '' : ''
+  const judgeReadiness = managing && workspace.scope === 'platform' ? searchParams.get('judgeReadiness') || '' : ''
+  const status = managing ? searchParams.get('status') || '' : ''
+  const visibility = managing ? searchParams.get('visibility') || '' : ''
+  const showTags = !managing && searchParams.get('algorithmTags') === 'true'
   const [searchInput, setSearchInput] = useState(keyword)
-  const pathPrefix = organizationId ? `/org/${organizationId}` : role === 'admin' ? '/platform-admin' : '/personal'
-
+  const [randomBusy, setRandomBusy] = useState(false)
+  const [randomMessage, setRandomMessage] = useState('')
   useEffect(() => setSearchInput(keyword), [keyword])
 
-  const query = new URLSearchParams({ library: activeTab, page: String(page), pageSize: String(pageSize) })
-  if (library === 'organization' && organizationId) query.set('organizationId', organizationId)
-  if (keyword) query.set('keyword', keyword)
-  if (platform) query.set('platform', platform)
-  if (status) query.set('status', status)
-  if (visibility) query.set('visibility', visibility)
-  if (ownerId) query.set('ownerId', ownerId)
-  if (role === 'admin' && activeTab === 'platform' && judgeReadiness) query.set('judgeReadiness', judgeReadiness)
-  for (const key of [...tagFilterKeys, ...difficultyFilterKeys]) {
-    if (searchParams.get(key)) query.set(key, searchParams.get(key)!)
+  const query = new URLSearchParams({ library: managing ? workspace.scope : 'discover', page: String(page), pageSize: String(pageSize) })
+  if (managing && workspace.scope === 'organization') query.set('managed', 'true')
+  for (const [key, value] of Object.entries({ keyword, platform, ownerId, judgeReadiness, status, visibility })) {
+    if (value) query.set(key, value)
   }
-  if (searchParams.get('includeDescendants') === 'false') query.set('includeDescendants', 'false')
-  for (const key of ['tagProblemListId', 'tagTrainingRoundId']) {
-    if (searchParams.get(key)) query.set(key, searchParams.get(key)!)
+  if (!managing && ['platform', 'organization', 'personal', 'mine'].includes(ownership)) query.set('ownership', ownership)
+  if (showTags) query.set('algorithmTags', 'true')
+  for (const key of [...tagFilterKeys, ...difficultyFilterKeys, 'includeDescendants', 'tagProblemListId', 'tagTrainingRoundId']) {
+    const value = searchParams.get(key)
+    if (value) query.set(key, value)
   }
-  const canFetchProblems = inLibrary && (directoryLoaded ? Boolean(selected || isPersonalPublicTab) : !directory.error)
-  const resource = useResource<ProblemListResponse>(canFetchProblems ? `/api/problems?${query}` : null, {
-    keepPreviousData: true,
-    sessionKey,
-    isEmpty: data => data.data.length === 0,
-    dedupingInterval: 15000,
+
+  const canFetchProblems = !transferView && (managing ? canManage : canFind)
+  const resource = useResource<ProblemListResponse>(canFetchProblems ? '/api/problems?' + query : null, {
+    keepPreviousData: false, sessionKey, isEmpty: result => !result.data.length, dedupingInterval: 15000,
   })
   const creators = useResource<LibraryCreator[]>(
-    canFetchProblems && isTeacherWorkspace && activeTab === 'organization' ? '/api/problems/library/creators' : null,
-    { sessionKey, keepPreviousData: true, isEmpty: data => data.length === 0, dedupingInterval: 60000 },
+    canFetchProblems && managing && role === 'teacher' ? '/api/problems/library/creators' : null,
+    { sessionKey, dedupingInterval: 60000 },
   )
-  const problems = resource.data?.data || []
-  const total = resource.data?.total || 0
-  const totalPages = resource.data?.totalPages || 1
 
-  const searchLooksLikeProblemId = Boolean(parsedKeyword && (
-    parsedKeyword.qualified || /^(?=.*\d)[A-Za-z0-9._-]+$/.test(parsedKeyword.problemId)
-  ))
-  const emptyText = keyword ? '未找到匹配题目' : '暂无题目'
-  const emptyDescription = !keyword
-    ? isPersonalPublicTab || library === 'personal'
-      ? '暂无符合条件的个人题目。'
-      : library === 'organization' ? '暂无符合条件的组织题目。' : '当前筛选条件下没有平台题目。'
-    : parsedKeyword?.platform && platform && parsedKeyword.platform !== platform
-      ? `搜索中的来源为“${ojPlatformDisplayName(parsedKeyword.platform)}”，与当前来源筛选不一致。`
-      : searchLooksLikeProblemId
-        ? `未找到题号“${parsedKeyword?.problemId || keyword}”，请检查题号或来源平台。`
-        : `未找到包含“${keyword}”的题号或标题，请检查关键词或筛选条件。`
+  const returnTo = pathname + (searchParams.size ? '?' + searchParams : '')
+  const problemHref = (id: number) => pathPrefix + '/problems/' + id + '?returnTo=' + encodeURIComponent(returnTo)
+  const openProblem = (problem: Problem) => router.push(problemHref(problem.id))
 
-  const navigate = (changes: Record<string, string | null>) => {
-    const next = new URLSearchParams(searchParams.toString())
-    Object.entries(changes).forEach(([key, value]) => value ? next.set(key, value) : next.delete(key))
-    const href = `${pathname}${next.size ? `?${next}` : ''}`
+  const replaceQuery = (next: URLSearchParams) => {
+    const href = pathname + (next.size ? '?' + next : '')
     if (typeof window !== 'undefined') window.history.replaceState(null, '', href)
     else router.replace(href, { scroll: false })
   }
-
-  const switchLibrary = (nextLibrary: ProblemBankTab) => {
-    navigate({
-      library: nextLibrary, view: null,
-      platform: null,
-      status: null,
-      visibility: null,
-      ownerId: null,
-      judgeReadiness: null,
-      page: null,
-    })
+  const navigate = (changes: Record<string, string | null>) => {
+    const next = new URLSearchParams(searchParams.toString())
+    for (const [key, value] of Object.entries(changes)) {
+      if (value) next.set(key, value)
+      else next.delete(key)
+    }
+    setRandomMessage('')
+    replaceQuery(next)
   }
 
+  const switchView = (target: LibraryView) => {
+    if (target === view) return
+    const next = new URLSearchParams(searchParams.toString())
+    for (const key of [...filterKeys, 'page', 'pageSize']) {
+      const value = key === 'ownership' && !managing ? ownership : next.get(key)
+      const saved = next.get(target + '.' + key)
+      if (value) next.set(view + '.' + key, value)
+      else next.delete(view + '.' + key)
+      next.delete(target + '.' + key)
+      if (saved) next.set(key, saved)
+      else next.delete(key)
+    }
+    next.delete('library')
+    next.set('view', target)
+    setSearchInput(next.get('keyword') || '')
+    setRandomMessage('')
+    replaceQuery(next)
+  }
+
+  const search = () => navigate({ keyword: searchInput.trim() || null, page: null })
+  const hasFilters = Boolean(ownership || filterKeys.some(key => key !== 'algorithmTags' && searchParams.has(key)))
   const resetFilters = () => {
     setSearchInput('')
-    navigate({ keyword: null, platform: null, status: null, visibility: null, ownerId: null, judgeReadiness: null, page: null, includeDescendants: null, ...Object.fromEntries([...tagFilterKeys, ...difficultyFilterKeys].map(key => [key, null])) })
+    const changes = Object.fromEntries(filterKeys.filter(key => key !== 'algorithmTags').map(key => [key, null]))
+    navigate({ ...changes, library: null, view, page: null })
+  }
+  const pickRandom = async () => {
+    setRandomBusy(true)
+    setRandomMessage('')
+    const randomQuery = new URLSearchParams(query)
+    randomQuery.set('page', '1')
+    randomQuery.set('pageSize', '1')
+    randomQuery.set('random', 'true')
+    randomQuery.delete('algorithmTags')
+    try {
+      const result = await listProblems(ProblemContracts.listAdmin.query.parse(Object.fromEntries(randomQuery)))
+      if (window.location.pathname + window.location.search !== returnTo) return
+      if (result.data[0]) openProblem(result.data[0])
+      else setRandomMessage('当前筛选条件下没有可选题目。')
+    } catch (error) {
+      if (window.location.pathname + window.location.search === returnTo) {
+        setRandomMessage(publicErrorMessage(error, '随机选题失败，请重试。'))
+      }
+    } finally {
+      setRandomBusy(false)
+    }
   }
 
-  return (
-    <PageFrame>
-      <PageHeader
-        title={transferView ? '复制与迁移记录' : isPersonalPublicTab ? '个人题库' : libraryLabel[library]}
-        actions={<ToolbarGroup>
-          {!inLibrary
-            ? <Button variant="secondary" onClick={() => navigate({ view: null, page: null })}>返回题库</Button>
-            : <>
-              {directory.data?.transfersEnabled && <Button variant="secondary" onClick={() => navigate({ view: 'transfers', page: null })}>复制与迁移记录</Button>}
-              {selected?.canCreate && selected.scope === workspace.scope && <Button icon={<Plus size={17} />} onClick={() => router.push(`${pathPrefix}/problems/new`)}>新建题目</Button>}
-            </>}
-        </ToolbarGroup>}
-      />
-      {transferView ? <ProblemTransferCenter key={sessionKey || 'anonymous'} /> : <>
-      {tabItems.length > 1 && <Tabs label="题库范围" value={activeTab} onChange={switchLibrary}
-        items={tabItems} />}
-      <Toolbar>
-        <ToolbarGroup>
-          {(
-            <Select className={[(styles.search), collisionStyles.u1].filter(Boolean).join(' ')} aria-label="来源平台" value={platform} onChange={event => navigate({ platform: event.target.value || null, page: null })}>
+  const titleColumn: Column<Problem> = {
+    key: 'title', label: '标题',
+    render: problem => <div className={styles.titleCell}>
+      <Link href={problemHref(problem.id)} className={styles.titleLink}>{problem.title}</Link>
+      {showTags && Boolean(problem.algorithmTags?.length) && <div className={styles.tagList}>
+        {problem.algorithmTags?.map(tag => <StatusBadge key={tag} variant="neutral">{tag}</StatusBadge>)}
+      </div>}
+    </div>,
+  }
+  const sourceColumn: Column<Problem> = {
+    key: 'platform', label: '来源', render: problem => ojPlatformDisplayName(problem.platform),
+  }
+  const difficultyColumn: Column<Problem> = {
+    key: 'difficulty', label: '难度', render: problem => difficultyBadge(problem.difficulty),
+  }
+  const identifierColumn: Column<Problem> = { key: 'problemId', label: '题号' }
+  const columns: Column<Problem>[] = managing ? [
+    identifierColumn,
+    titleColumn,
+    difficultyColumn,
+    sourceColumn,
+    {
+      key: 'status', label: workspace.scope === 'personal' ? '使用状态' : '发布状态',
+      render: problem => {
+        const info = getPublishStatusPresentation(problem.status, workspace.scope)
+        const label = workspace.scope === 'personal' && problem.status === 'active' ? '已启用' : info.text
+        return <StatusBadge variant={info.variant}>{label}</StatusBadge>
+      },
+    },
+    {
+      key: 'visibility', label: '可见范围',
+      render: problem => {
+        const info = getVisibilityPresentation(problem.visibility, problem.status, problem.libraryScope || workspace.scope)
+        return <StatusBadge variant={info.variant}>{info.text}</StatusBadge>
+      },
+    },
+    ...(workspace.scope === 'organization' ? [{
+      key: 'ownerName', label: '创建人',
+      render: (problem: Problem) => problem.ownerName && problem.ownerId
+        ? <UserIdentityLink id={problem.ownerId} name={problem.ownerName} />
+        : '—',
+    }] : []),
+  ] : [
+    {
+      key: 'solveStatus', label: '做题状态',
+      render: problem => problem.solveStatus === 'accepted'
+        ? <StatusBadge variant="success">已通过</StatusBadge>
+        : problem.solveStatus === 'failed'
+          ? <StatusBadge variant="error">未通过</StatusBadge>
+          : <span className={styles.muted}>未尝试</span>,
+    },
+    identifierColumn,
+    titleColumn,
+    difficultyColumn,
+    sourceColumn,
+    {
+      key: 'ownerName', label: '归属',
+      render: problem => {
+        const label = ownershipLabel(problem, user?.userId)
+        const scope = problem.libraryScope === 'personal' && problem.ownerId === user?.userId && workspace.scope === 'personal'
+          ? 'mine' : problem.libraryScope
+        return scope && scope !== 'personal' ? <Button variant="ghost" size="sm" type="button"
+          onClick={() => navigate({ library: null, ownership: scope, page: null })}>
+          {label}
+        </Button> : <span>{label}</span>
+      },
+    },
+  ]
+
+  const parsedKeyword = parseProblemSearchInput(keyword)
+  const emptyDescription = parsedKeyword && parsedKeyword.platform && platform && parsedKeyword.platform !== platform
+    ? '搜索中的来源与当前来源筛选不一致。'
+    : keyword ? '请检查题号、标题或当前筛选条件。' : undefined
+  const total = resource.data?.total ?? 0
+  const tabItems = [
+    ...(canFind ? [{ value: 'find' as const, label: '找题' }] : []),
+    ...(canManage ? [{ value: 'manage' as const, label: manageLabel }] : []),
+  ]
+
+  return <PageFrame>
+    <PageHeader title={transferView ? '复制与迁移记录' : '题库'} actions={<ToolbarGroup>
+      {transferView ? <Button variant="secondary" onClick={() => navigate({ view, fromView: null })}>返回题库</Button> : <>
+        {canFetchProblems && !managing && <Button variant="secondary" icon={<Shuffle size={16} />}
+          disabled={randomBusy || !total} onClick={() => void pickRandom()}>
+          {randomBusy ? '正在选题' : '随机一题'}
+        </Button>}
+        {ownLibrary?.canCreate && <Button icon={<Plus size={17} />}
+          onClick={() => router.push(pathPrefix + '/problems/new?returnTo=' + encodeURIComponent(returnTo))}>新建题目</Button>}
+      </>}
+    </ToolbarGroup>} />
+    {transferView ? <ProblemTransferCenter key={sessionKey || 'anonymous'} /> : <>
+      {tabItems.length > 1 && <Tabs label="题库视图" value={view} onChange={switchView} items={tabItems} />}
+      {randomMessage && <p role="status" className={styles.muted}>{randomMessage}</p>}
+      {canFetchProblems && <section className={styles.filterPanel} aria-label="查找题目">
+        <form className={styles.searchBar} onSubmit={event => { event.preventDefault(); search() }}>
+          <Input value={searchInput} onChange={event => setSearchInput(event.target.value)}
+            placeholder="搜索题号或标题" aria-label="搜索题号或标题" />
+          <Button type="submit" icon={<Search size={16} />}>搜索</Button>
+        </form>
+        <div className={styles.filterRow}>
+          {!managing && <Select aria-label="归属" value={ownership}
+            onChange={event => navigate({ library: null, ownership: event.target.value || null, page: null })}>
+            <option value="">全部归属</option>
+            <option value="platform">平台</option>
+            {workspace.scope === 'organization' && canManage && <option value="organization">本组织</option>}
+            <option value="personal">个人</option>
+            {workspace.scope === 'personal' && canManage && <option value="mine">我</option>}
+          </Select>}
+          {managing && <Select aria-label="状态" value={status} onChange={event => navigate({ status: event.target.value || null, page: null })}>
+            <option value="">全部状态</option>
+            <option value="draft">草稿</option>
+            <option value={workspace.scope === 'personal' ? 'active' : 'published'}>{workspace.scope === 'personal' ? '已启用' : '已发布'}</option>
+            {workspace.scope !== 'organization' && <option value="archived">已归档</option>}
+          </Select>}
+          <ProblemDifficultyFilters query={searchParams.toString()} onChange={navigate} />
+          <ProblemTagFilters query={searchParams.toString()} onChange={navigate} />
+          {!managing && <Checkbox label="显示算法标签" checked={showTags}
+            onChange={event => navigate({ algorithmTags: event.target.checked ? 'true' : null })} />}
+          {hasFilters && <Button variant="ghost" type="button" icon={<RotateCcw size={16} />} onClick={resetFilters}>重置筛选</Button>}
+        </div>
+        <details className={styles.moreFilters} open={platform || visibility || ownerId || judgeReadiness ? true : undefined}>
+          <summary>更多筛选</summary>
+          <div className={styles.moreFields}>
+            <label>来源<Select value={platform} onChange={event => navigate({ platform: event.target.value || null, page: null })}>
               {OJ_PLATFORMS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </Select>
-          )}
-          {!isPersonalPublicTab && (library !== 'platform' || role === 'admin') && (
-            <Select className={[(styles.search), collisionStyles.u2].filter(Boolean).join(' ')} aria-label="发布状态" value={status} onChange={event => navigate({ status: event.target.value || null, page: null })}>
-              {statusOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </Select>
-          )}
-          {showVisibilityFilter && (
-            <Select className={styles.search} aria-label="可见范围" value={visibility} onChange={event => navigate({ visibility: event.target.value || null, page: null })}>
+            </Select></label>
+            {managing && <label>可见范围<Select value={visibility} onChange={event => navigate({ visibility: event.target.value || null, page: null })}>
               {visibilityFilterOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </Select>
-          )}
-          {activeTab === 'organization' && creators.data && creators.data.length > 0 && (
-            <Select className={[(styles.search), collisionStyles.u3].filter(Boolean).join(' ')}  aria-label="创建教师" value={ownerId} onChange={event => navigate({ ownerId: event.target.value || null, page: null })}>
-              <option value="">全部创建教师</option>
-              {creators.data.map(creator => <option key={creator.id} value={creator.id}>{creator.name} ({creator.count})</option>)}
-            </Select>
-          )}
-          {role === 'admin' && activeTab === 'platform' && (
-            <Select className={styles.search} aria-label="本地评测状态" value={judgeReadiness} onChange={event => navigate({ judgeReadiness: event.target.value || null, page: null })}>
+            </Select></label>}
+            {Boolean(creators.data?.length) && <label>创建人<Select value={ownerId} onChange={event => navigate({ ownerId: event.target.value || null, page: null })}>
+              <option value="">全部创建人</option>
+              {creators.data?.map(creator => <option key={creator.id} value={creator.id}>{creator.name}</option>)}
+            </Select></label>}
+            {managing && workspace.scope === 'platform' && <label>本地评测状态<Select value={judgeReadiness}
+              onChange={event => navigate({ judgeReadiness: event.target.value || null, page: null })}>
               <option value="">全部评测状态</option>
               <option value="ready">可评测</option>
               <option value="pending">待处理</option>
               <option value="not_ready">未就绪</option>
-            </Select>
-          )}
-          <Input
-            className={styles.search}
-            value={searchInput}
-            onChange={event => setSearchInput(event.target.value)}
-            onKeyDown={event => { if (event.key === 'Enter') navigate({ keyword: searchInput.trim() || null, page: null }) }}
-            placeholder="题号或标题，如 1037、P1001"
-            aria-label="搜索题目，支持题号或标题，例如 1037、P1001、Codeforces: 123A"
-            title="支持题号或标题，例如 1037、P1001、Codeforces: 123A"
-          />
-        </ToolbarGroup>
-        <ToolbarGroup>
-          {(keyword || platform || status || visibility || ownerId || judgeReadiness || [...tagFilterKeys, ...difficultyFilterKeys].some(key => searchParams.has(key))) && <Button variant="secondary" icon={<RotateCcw size={16} />} onClick={resetFilters}>重置</Button>}
-          <Button icon={<Search size={16} />} onClick={() => navigate({ keyword: searchInput.trim() || null, page: null })}>搜索</Button>
-        </ToolbarGroup>
-      </Toolbar>
-      <ProblemTagFilters query={searchParams.toString()} onChange={navigate} />
-      <ProblemDifficultyFilters query={searchParams.toString()} onChange={navigate} />
-
-      <Table
-        data={problems}
-        loading={resource.state.state === 'pending' && !resource.state.previousData}
-        refreshing={resource.state.state === 'ready' ? resource.state.refreshing : (resource.state.state === 'pending' && Boolean(resource.state.previousData))}
-        error={directory.error?.userMessage || (resource.state.state === 'error' && !resource.state.previousData ? resource.state.error.userMessage : undefined)}
+            </Select></label>}
+          </div>
+        </details>
+      </section>}
+      <Table<Problem>
+        caption={managing ? manageLabel : '可练习的题目'}
+        data={resource.data?.data || []}
+        loading={directory.state.state === 'pending' || resource.state.state === 'pending'}
+        refreshing={resource.state.state === 'ready' && resource.state.refreshing}
+        error={directory.error?.userMessage || (resource.state.state === 'error' ? resource.state.error.userMessage : undefined)}
         onRetry={directory.error ? directory.retry : resource.retry}
-        emptyText={emptyText}
+        emptyText={keyword ? '未找到匹配题目' : '暂无题目'}
         emptyDescription={emptyDescription}
-        rowKey={problem => problem.id}
-        onRowClick={problem => router.push(`${pathPrefix}/problems/${problem.id}?returnTo=${encodeURIComponent(pathname + '?' + searchParams.toString())}`)}
-        actions={activeTab === 'platform' || isPersonalPublicTab ? undefined : problem => problem.permissions.canEdit
-          ? <Button size="sm" variant="secondary" icon={<Pencil size={15} />} onClick={() => router.push(problemManagementHref(pathPrefix, problem.id, { returnTo: pathname + '?' + searchParams.toString() }))}>编辑</Button>
-          : null}
-        columns={[
-          {
-            key: 'platform',
-            label: activeTab === 'organization' ? '来源' : '来源平台',
-            width: '140px',
-            render: (problem: Problem) => activeTab === 'platform'
-              ? ojPlatformDisplayName(problem.platform)
-              : (problem.platforms || [problem.platform]).filter(Boolean).map(value => ojPlatformDisplayName(value)).join(', ') || '-',
-          },
-          { key: 'problemId', label: '题号', width: '130px', render: problem => <span className={styles.titleLink}>{problem.problemId}</span> },
-          ...((activeTab === 'platform' || isPersonalPublicTab) && role !== 'admin' ? [{
-            key: 'solveStatus',
-            label: '做题状态',
-            width: '110px',
-            render: (problem: Problem) => problem.solveStatus === 'accepted'
-              ? <StatusBadge variant="success">已通过</StatusBadge>
-              : problem.solveStatus === 'failed'
-                ? <StatusBadge variant="error">未通过</StatusBadge>
-                : null,
-          }] : []),
-          { key: 'title', label: '标题' },
-          ...(!isPersonalPublicTab && (library !== 'platform' || role === 'admin') ? [
-            { key: 'status', label: '发布状态', width: '110px', render: (problem: Problem) => statusBadge(problem.status, library) },
-          ] : []),
-          ...(!isPersonalPublicTab && (library !== 'platform' || role === 'admin' || role === 'teacher') ? [
-            { key: 'visibility', label: '可见范围', width: '130px', render: (problem: Problem) => visibilityBadge(problem, library) },
-          ] : []),
-          ...(activeTab === 'organization' || isPersonalPublicTab ? [
-            {
-              key: 'ownerName',
-              label: '创建人',
-              width: '140px',
-              render: (problem: Problem) => problem.ownerName
-                ? <UserIdentityLink id={problem.ownerId} name={problem.ownerName} />
-                : '-',
-            },
-          ] : []),
-          ...(activeTab === 'organization' ? [
-            { key: 'publishedAt', label: '发布时间', width: '150px', render: (problem: Problem) => problem.publishedAt ? new Date(problem.publishedAt).toLocaleDateString('zh-CN') : '-' },
-          ] : []),
-          { key: 'difficulty', label: '难度', width: '160px', render: problem => difficultyBadge(problem.difficulty) },
-        ]}
+        onRowClick={openProblem}
+        actions={managing ? problem => problem.permissions?.canEdit
+          ? <Link href={problemManagementHref(pathPrefix, String(problem.id), { returnTo })} className={styles.editLink}>
+              <Pencil size={15} aria-hidden="true" />{problem.status === 'draft' ? '继续编辑' : '编辑'}
+            </Link>
+          : null : undefined}
+        columns={columns}
       />
-      {total > 0 && <Pagination currentPage={page} totalPages={totalPages} total={total} pageSize={pageSize} onPageChange={nextPage => navigate({ page: nextPage <= 1 ? null : String(nextPage) })} onPageSizeChange={nextSize => navigate({ pageSize: String(nextSize), page: null })} />}
-      </>}
-    </PageFrame>
-  )
+      {total > 0 && <Pagination currentPage={page} totalPages={resource.data?.totalPages || 1} total={total}
+        pageSize={pageSize} onPageChange={next => navigate({ page: next <= 1 ? null : String(next) })}
+        onPageSizeChange={next => navigate({ pageSize: String(next), page: null })} />}
+      {directory.data?.transfersEnabled && <div className={styles.secondaryActions}>
+        <Button variant="ghost" onClick={() => navigate({ view: 'transfers', fromView: view })}>复制与迁移记录</Button>
+      </div>}
+    </>}
+  </PageFrame>
 }

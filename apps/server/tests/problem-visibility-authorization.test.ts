@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { JwtPayload } from '@oi-manager/shared'
 import {
   canDiscoverPublicPlatformProblem,
@@ -6,6 +6,7 @@ import {
   canUseProblem,
   canViewProblem,
   problemPermissions,
+  problemDiscoveryWhere,
   problemViewWhere,
   type ProblemAccessRecord,
 } from '../src/modules/problem/problem.authorization'
@@ -90,6 +91,38 @@ const baseProblem = (overrides: Partial<ProblemAccessRecord>): ProblemAccessReco
 })
 
 describe('题目发布状态与可见范围分离权限矩阵', () => {
+  it('统一找题把归属和使用状态叠加在既有可见权限之上', () => {
+    const where = problemDiscoveryWhere(org1Teacher, 'organization')
+    expect(where.AND).toContainEqual(problemViewWhere(org1Teacher))
+    expect(where.AND).toContainEqual({ libraryScope: 'school' })
+    expect(where.AND).toContainEqual({ transferWriteFence: null })
+    expect(where.AND[1]).toMatchObject({ OR: expect.arrayContaining([
+      { libraryScope: { in: ['platform', 'school'] }, status: 'published' },
+    ]) })
+    expect(problemDiscoveryWhere(org1Student, 'platform').AND[0]).toEqual({ id: { in: [] } })
+    expect(problemDiscoveryWhere(org1Teacher, 'mine').AND).toContainEqual({ id: { in: [] } })
+  })
+
+  it('个人私有题仅在允许本人练习的上下文进入找题范围', () => {
+    vi.stubEnv('OI_PERSONAL_LIBRARY_ENABLED', '1')
+    try {
+      const own = { personalOwnerUserId: normalUser.userId }
+      const where = problemDiscoveryWhere(normalUser, 'mine')
+      expect(where.AND).toContainEqual({ libraryScope: 'personal', ...own })
+      expect(where.AND[1]).toMatchObject({ OR: expect.arrayContaining([
+        { libraryScope: 'personal', status: 'active', OR: [{ visibility: 'public' }, own] },
+      ]) })
+      vi.stubEnv('OI_PERSONAL_LIBRARY_ENABLED', '0')
+      expect(problemDiscoveryWhere(normalUser).AND[1]).toMatchObject({ OR: expect.arrayContaining([
+        { libraryScope: 'personal', status: 'active', OR: [{
+          visibility: 'public', OR: [{ personalOwnerUserId: null }, { personalOwnerUserId: { not: normalUser.userId } }],
+        }] },
+      ]) })
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('只有 status=published 且 visibility=public 的平台题进入公开题库', () => {
     expect(canDiscoverPublicPlatformProblem(baseProblem({ status: 'published', visibility: 'public' }))).toBe(true)
     expect(canDiscoverPublicPlatformProblem(baseProblem({ status: 'published', visibility: 'private' }))).toBe(false)

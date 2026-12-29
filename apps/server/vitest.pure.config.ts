@@ -42,6 +42,7 @@ export default defineConfig({
       'tests/contextual-learning-tags.test.ts',
       'tests/problem-tags.test.ts',
       'tests/problem-tag-filter-unit.test.ts',
+      'tests/problem-visibility-authorization.test.ts',
       'tests/problem-ai-recovery-unit.test.ts',
       'tests/contribution-task-unit.test.ts',
       'tests/runtime-identity-unit.test.ts',
