@@ -81,7 +81,9 @@ export function UserIdentityLink({
     '--identity-font-size': `${Math.max(12, Math.round(size * 0.4))}px`,
     ...style,
   } as CSSProperties
-  const content = avatarOnly ? (
+  const content = avatarOnly && inlineAvatarSize ? (
+    <UserAvatar avatar={avatar} name={label} size={inlineAvatarSize} className={className} />
+  ) : avatarOnly ? (
     <span
       className={[unifiedStyles.avatar, className].filter(Boolean).join(' ')}
       style={avatarStyle}

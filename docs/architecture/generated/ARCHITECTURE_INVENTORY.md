@@ -13,7 +13,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 
 | 项目 | 数量 |
 |---|---:|
-| Prisma 模型 | 250 |
+| Prisma 模型 | 252 |
 | Prisma 枚举 | 88 |
 | Legacy route adapters | 19 |
 | Module route adapters | 67 |
@@ -117,6 +117,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 ## Prisma 模型
 
 - `AccountRecoveryCode`
+- `ActivityEvaluationSnapshot`
 - `AiGenerationRequest`
 - `AiTokenLedgerEntry`
 - `AiTokenPool`
@@ -252,6 +253,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `ProblemDataStatusProjection`
 - `ProblemDifficultyEvaluation`
 - `ProblemDifficultyStandard`
+- `ProblemDraftReceipt`
 - `ProblemFeatureDefinition`
 - `ProblemHackAttempt`
 - `ProblemHackConfig`

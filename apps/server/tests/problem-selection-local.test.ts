@@ -25,7 +25,7 @@ type User = Parameters<typeof resolveProblemSelection>[0]
 type Candidate = {
   id: number; platform: string; problemId: string; title: string; difficulty: string | null
   difficultyStatus: string; judgeConfig: string | null
-  libraryScope: string; organizationId: number | null; ownerId: number; status: string; visibility: string
+  personalOwnerUserId?: number; libraryScope: string; organizationId: number | null; ownerId: number; status: string; visibility: string
   TestSetSlots: Array<{ slot: 'STABLE' | 'EVOLVING'; graphHash: string; fencingToken: number; mode: string }>
 }
 const candidate = (overrides: Partial<Candidate> = {}): Candidate => ({
@@ -126,7 +126,7 @@ describe('read-only local primary identity lookup', () => {
   })
 
   it('reports two visible library records instead of preferring a school copy', async () => {
-    records = [candidate(), candidate({ id: 104, libraryScope: 'school', organizationId: 501, visibility: 'private' })]
+    records = [candidate(), candidate({ id: 104, libraryScope: 'school', organizationId: 501, ownerId: teacher.userId, visibility: 'private' })]
     const result = (await lookup('luogu', 'P1001', teacher)).items[0]
     expect(result.status).toBe('identity_conflict')
     expect(result.problem).toBeUndefined()
@@ -179,12 +179,10 @@ describe('read-only local primary identity lookup', () => {
     expect((await lookup('洛谷', 'P1001')).items[0].status).toBe('not_found')
   })
 
-  it('唯一配置完整记录按既有规则被选中，不写回历史空配置记录', async () => {
+  it('同号题不得根据配置完整性自动代选', async () => {
     records = [candidate({ platform: '洛谷' }), candidate({ id: 106, judgeConfig: 'mode: acm' })]
-    expect((await lookup('luogu', 'P1001')).items[0].problem?.id).toBe('106')
-    expect(database.slotFindMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: { problemId: { in: [106] }, slot: { in: ['STABLE', 'EVOLVING'] } },
-    }))
+    expect((await lookup('luogu', 'P1001')).items[0].status).toBe('identity_conflict')
+    expect(database.slotFindMany).not.toHaveBeenCalled()
   })
 
   it('两个配置完整主身份仍返回冲突，不披露题名或任一资源编号', async () => {
@@ -227,5 +225,29 @@ describe('selection contract boundaries', () => {
     expect(ResolvedProblemSelectionSchema.safeParse({ ...base, status: 'resolved', problem }).success).toBe(true)
     expect(ResolvedProblemSelectionSchema.safeParse({ ...base, status: 'not_found', problem }).success).toBe(false)
     expect(ResolvedProblemSelectionSchema.safeParse({ ...base, status: 'identity_conflict', problem }).success).toBe(false)
+  })
+})
+
+describe('学校工作区引用个人题目', () => {
+  afterEach(() => vi.unstubAllEnvs())
+  it('两所学校都能按内部 ID 引用本人私有题，同号题不可替代', async () => {
+    vi.stubEnv('OI_PERSONAL_LIBRARY_ENABLED', '1')
+    records = [candidate(), candidate({ id: 102, libraryScope: 'personal', personalOwnerUserId: teacher.userId, visibility: 'private', status: 'active' })]
+    const select = (user: User, canonicalProblemId: string) => resolveProblemSelection(user, {
+      items: [{ clientKey: 'a', platform: 'luogu', problemId: 'P1001', canonicalProblemId }],
+    })
+    for (const organizationId of [501, 502]) {
+      const actor = { ...teacher, organizationId }
+      expect((await select(actor, '102')).items[0].problem?.id).toBe('102')
+      expect((await lookup('luogu', 'P1001', actor)).items[0].status).toBe('identity_conflict')
+    }
+    for (const user of [manager, { ...teacher, userId: 999 }]) {
+      expect((await select(user, '102')).items[0]).toMatchObject({ status: 'not_found' })
+    }
+    expect((await select(teacher, '103')).items[0].status).toBe('not_found')
+    records[1].visibility = 'public'
+    expect((await select({ ...teacher, userId: 999 }, '102')).items[0].problem?.id).toBe('102')
+    records[1].status = 'archived'
+    expect((await select(teacher, '102')).items[0].problem).toBeUndefined()
   })
 })

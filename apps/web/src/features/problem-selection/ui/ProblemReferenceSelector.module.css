@@ -73,3 +73,5 @@
 .bankResults { display: grid; gap: var(--space-2); max-height: min(52vh, 480px); overflow: auto; padding-right: var(--space-1); }
 @media (max-width: 900px) { .bankFilters { grid-template-columns: repeat(2, minmax(0, 1fr)); } .bankFilters > button { width: 100%; } }
 @media (max-width: 640px) { .bankFilters { grid-template-columns: 1fr; } .bankResults { max-height: 55vh; } }
+
+.bankPagination { display: flex; gap: var(--space-3); align-items: center; justify-content: center; flex-wrap: wrap; }

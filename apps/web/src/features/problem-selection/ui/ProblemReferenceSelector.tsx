@@ -95,11 +95,13 @@ function ReferenceEditor({
   const [bankOpen, setBankOpen] = useState(false)
   const [bankLoading, setBankLoading] = useState(false)
   const [bankError, setBankError] = useState('')
-  const [bankLibrary, setBankLibrary] = useState<'platform' | 'school' | 'personal_public'>('platform')
+  const [bankLibrary, setBankLibrary] = useState<'find' | 'mine'>('find')
+  const [bankPage, setBankPage] = useState(1)
+  const [bankPages, setBankPages] = useState(1)
   const [bankKeyword, setBankKeyword] = useState('')
   const [bankPlatform, setBankPlatform] = useState('')
   const [bankDifficulty, setBankDifficulty] = useState('')
-  const [bankProblems, setBankProblems] = useState<Array<{ id: number; problemId: string; platform: string; title: string; difficulty: string | null }>>([])
+  const [bankProblems, setBankProblems] = useState<Awaited<ReturnType<typeof listProblems>>['data']>([])
   const [bankSelected, setBankSelected] = useState<number[]>([])
   const [addError, setAddError] = useState('')
   const [notice, setNotice] = useState('')
@@ -213,29 +215,27 @@ function ReferenceEditor({
     } finally { setPickerLoading(false) }
   }
 
-  const loadProblemBank = async () => {
+  const loadProblemBank = async (page = 1, library = bankLibrary) => {
     if (disabled || bankLoading) return
     const keyword = bankKeyword.trim()
-    if (!keyword) {
-      setBankProblems([])
-      setBankSelected([])
-      setBankError('请输入题号或标题后搜索。')
-      return
-    }
+    setBankSelected([])
+    setBankProblems([])
+    setBankPages(1)
     setBankLoading(true)
     setBankError('')
     try {
       const response = await listProblems({
-        library: bankLibrary,
-        status: bankLibrary === 'personal_public' ? undefined : 'published',
-        page: 1,
-        pageSize: 50,
-        keyword,
+        library: 'discover',
+        ownership: library === 'mine' ? 'mine' : undefined,
+        page,
+        pageSize: 20,
+        keyword: keyword || undefined,
         platform: bankPlatform || undefined,
         difficulty: (bankDifficulty || undefined) as Parameters<typeof listProblems>[0]['difficulty'],
       })
-      setBankProblems(response.data as Array<{ id: number; problemId: string; platform: string; title: string; difficulty: string | null }>)
-      setBankSelected(current => current.filter(id => response.data.some(problem => problem.id === id)))
+      setBankProblems(response.data)
+      setBankPage(page)
+      setBankPages(response.totalPages || 1)
     } catch (error) {
       setBankProblems([])
       setBankError(publicErrorMessage(error, '题库加载失败，请重试'))
@@ -245,6 +245,7 @@ function ReferenceEditor({
   const openProblemBankPicker = () => {
     if (disabled || adding) return
     setBankOpen(true)
+    void loadProblemBank()
     setBankSelected([])
     setBankError('')
     setBankProblems([])
@@ -253,7 +254,7 @@ function ReferenceEditor({
   const addFromProblemBank = async () => {
     if (!bankSelected.length || bankLoading || adding) return
     const selected = bankProblems.filter(problem => bankSelected.includes(problem.id))
-    const items = selected.map(problem => ({ clientKey: String(problem.id), platform: problem.platform, problemId: problem.problemId }))
+    const items = selected.map(problem => ({ clientKey: String(problem.id), canonicalProblemId: String(problem.id), platform: problem.platform, problemId: problem.problemId }))
     setBankLoading(true)
     setBankError('')
     try {
@@ -279,7 +280,8 @@ function ReferenceEditor({
     if (!pickerSelected.length || pickerLoading || adding) return
     const entries = pickerEntries.filter(entry => pickerSelected.includes(entry.id))
     const items = entries.map((entry, index) => ({
-      clientKey: entry.id,
+      clientKey: String(entry.id),
+      canonicalProblemId: String(entry.problemId),
       platform: entry.Problem?.platform || '',
       problemId: entry.Problem?.problemId || entry.problemId,
     }))
@@ -296,7 +298,7 @@ function ReferenceEditor({
         setPickerError(`有 ${blocked.length} 道题暂不可加入，请按提示处理后重试。`)
         return
       }
-      const references: SelectedProblemReference[] = assessment.rows.filter(row => row.state === 'ready').map(row => ({ problem: row.result.problem!, alias: entries.find(entry => entry.id === row.result.clientKey)?.alias || undefined }))
+      const references: SelectedProblemReference[] = assessment.rows.filter(row => row.state === 'ready').map(row => ({ problem: row.result.problem!, alias: entries.find(entry => String(entry.id) === row.result.clientKey)?.alias || undefined }))
       const receipt = await runBusinessAction('picker', references, latest.current.onAdd)
       if (!receipt || !mounted.current) return
       if (receipt.acceptedIds.length !== references.length) { setPickerError(receipt.rejected?.[0]?.message || '部分题目未能加入，请重试'); return }
@@ -484,14 +486,24 @@ function ReferenceEditor({
     </DetailDialog>
     <DetailDialog isOpen={bankOpen} onClose={() => { if (!bankLoading) setBankOpen(false) }} title="从题库选择" size="lg" footer={<><Button variant="secondary" onClick={() => setBankOpen(false)} disabled={bankLoading}>取消</Button><Button onClick={() => void addFromProblemBank()} loading={bankLoading} disabled={!bankSelected.length}>加入已选题目（{bankSelected.length}）</Button></>}>
       <div className={styles.bankFilters}>
-        <label><span>题库来源</span><Select aria-label="题库来源" value={bankLibrary} onChange={event => { setBankLibrary(event.target.value as 'platform' | 'school' | 'personal_public'); setBankSelected([]) }}><option value="platform">平台题库</option><option value="school">组织题库</option><option value="personal_public">个人题库</option></Select></label>
+        <label><span>选择范围</span><Select aria-label="选择范围" value={bankLibrary} disabled={bankLoading} onChange={event => {
+          const library = event.target.value === 'mine' ? 'mine' : 'find'
+          setBankLibrary(library)
+          void loadProblemBank(1, library)
+        }}><option value="find">找题</option><option value="mine">我的题目</option></Select></label>
         <label><span>关键词或题号</span><Input aria-label="题库关键词" value={bankKeyword} onChange={event => { setBankKeyword(event.target.value); setBankError('') }} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); void loadProblemBank() } }} placeholder="输入题号或标题后搜索" /></label>
         <label><span>平台</span><Select aria-label="题库平台" value={bankPlatform} onChange={event => setBankPlatform(event.target.value)}><option value="">全部平台</option>{OJ_PLATFORMS_NO_ALL.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</Select></label>
         <label><span>难度</span><Select aria-label="题库难度" value={bankDifficulty} onChange={event => setBankDifficulty(event.target.value)}><option value="">全部难度</option>{ProblemDifficultyLevels.map(item => <option key={item.code} value={item.code}>{formatProblemDifficulty(item.code)}</option>)}</Select></label>
-        <Button type="button" variant="secondary" onClick={() => void loadProblemBank()} disabled={bankLoading || !bankKeyword.trim()}>搜索</Button>
+        <Button type="button" variant="secondary" onClick={() => void loadProblemBank()} disabled={bankLoading}>搜索</Button>
       </div>
       {bankError && <p className={styles.error} role="alert">{bankError}</p>}
-      {bankLoading && !bankProblems.length ? <p className={styles.pickerState}>正在加载题库…</p> : bankProblems.length ? <div className={styles.bankResults} aria-label="题库题目">{bankProblems.map(problem => { const checked = bankSelected.includes(problem.id); return <label key={problem.id} className={styles.pickerEntry}><Input type="checkbox" checked={checked} onChange={event => setBankSelected(current => event.target.checked ? [...current, problem.id] : current.filter(id => id !== problem.id))} /><span><strong>{problem.title}</strong><small>{problem.platform} · {problem.problemId}{problem.difficulty ? ` · ${formatProblemDifficulty(problem.difficulty)}` : ''}</small></span></label> })}</div> : <p className={styles.pickerState}>{bankKeyword.trim() ? '没有符合条件的已发布题目。' : '输入题号或标题后搜索。'}</p>}
+      {bankLoading && !bankProblems.length ? <p className={styles.pickerState}>正在加载题库…</p> : bankProblems.length ? <div className={styles.bankResults} aria-label="题库题目">{bankProblems.map(problem => { const checked = bankSelected.includes(problem.id); return <label key={problem.id} className={styles.pickerEntry}><Input type="checkbox" checked={checked} onChange={event => setBankSelected(current => event.target.checked ? [...current, problem.id] : current.filter(id => id !== problem.id))} /><span><strong>{problem.title}</strong><small>{problem.platform} · {problem.problemId} · {problem.libraryScope === 'platform' ? 'Carits' : String(problem.ownerId) === accountId ? '我' : problem.ownerName} · {problem.visibility === 'public' ? '公开' : '私有'}{problem.difficulty ? ` · ${formatProblemDifficulty(problem.difficulty)}` : ''}</small></span></label> })}</div> : <p className={styles.pickerState}>暂无符合条件的可用题目</p>}
+      {bankPages > 1 && <div className={styles.bankPagination}>
+        <Button variant="secondary" disabled={bankLoading || bankPage <= 1 || !!bankSelected.length} onClick={() => void loadProblemBank(bankPage - 1)}>上一页</Button>
+        <span>{bankPage} / {bankPages}</span>
+        <Button variant="secondary" disabled={bankLoading || bankPage >= bankPages || !!bankSelected.length} onClick={() => void loadProblemBank(bankPage + 1)}>下一页</Button>
+        {!!bankSelected.length && <small>请先添加或取消所选题目再翻页</small>}
+      </div>}
     </DetailDialog>
   </section>
 }

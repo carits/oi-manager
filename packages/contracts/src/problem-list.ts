@@ -63,7 +63,7 @@ export const ProblemListAssignmentCreateInputSchema = ProblemListAssignmentSelec
 })
 export const ProblemListAssignmentCreatedSchema = z.object({
   assignmentId: z.number().int().positive(), problemCount: z.number().int().positive(),
-  status: z.literal('DRAFT'), title: z.string(),
+  status: z.literal('OPEN'), title: z.string(),
 })
 
 export const ProblemListContracts = {

@@ -1,3 +1,4 @@
+import { matchesEvaluation, submissionEvaluation } from '../../problem/activity-evaluation-snapshot'
 import crypto from 'node:crypto'
 import yaml from 'js-yaml'
 import { resolveSubmissionIoSnapshot } from '../domain/submission-io'
@@ -25,6 +26,7 @@ export interface CreateQueuedSubmissionOptions {
 }
 
 export interface ClaimedSubmissionLifecycle {
+  activityEvaluation?: Awaited<ReturnType<typeof submissionEvaluation>>
   home?: JudgeHomeTaskReference
   submissionId: number
   problemInternalId: string
@@ -82,6 +84,28 @@ function terminalAttemptState(result: string): JudgeAttemptState {
  * lifecycle in one transaction. Execution state belongs exclusively to
  * JudgeRun/JudgeAttempt.
  */
+async function acquireSubmissionData(tx: Prisma.TransactionClient, submission: Parameters<typeof submissionEvaluation>[1] & {
+  testSetSlot: 'STABLE' | 'EVOLVING' | null; testSetGraphHash: string | null; testSetFencingToken: number | null; judgeConfigHash: string | null
+}) {
+  const snapshot = await submissionEvaluation(tx, submission)
+  const fixed = ['assignment', 'training_engine', 'contest'].includes(submission.submitScope)
+  const binding = snapshot?.digest ? { slot: snapshot, reader: null } : await resolveSubmissionTestSet({
+    problemId: Number(submission.problemInternalId),
+    ownerType: 'JUDGE_RUN',
+    ownerId: crypto.randomUUID(),
+    slot: snapshot?.slot ?? submission.testSetSlot ?? undefined,
+    useEvolving: ['training', 'training_engine'].includes(submission.submitScope),
+    transaction: tx,
+  })
+  if ((snapshot && !matchesEvaluation(snapshot, binding.slot)) || (fixed && (
+    (submission.testSetSlot && submission.testSetSlot !== binding.slot.slot)
+    || (submission.testSetGraphHash && submission.testSetGraphHash !== binding.slot.graphHash)
+    || (submission.testSetFencingToken != null && submission.testSetFencingToken !== binding.slot.fencingToken)
+    || (submission.judgeConfigHash && submission.judgeConfigHash !== binding.slot.judgeConfigHash)
+  ))) throw new Error('活动评测版本与绑定的测试数据不一致')
+  return binding
+}
+
 export async function createQueuedSubmissionWithRun(
   data: Prisma.SubmissionUncheckedCreateInput,
   options: CreateQueuedSubmissionOptions = {},
@@ -107,17 +131,7 @@ export async function createQueuedSubmissionWithRun(
     let submission = await tx.submission.create({
       data: submissionData as Prisma.SubmissionUncheckedCreateInput,
     })
-    const readerOwnerId = crypto.randomUUID()
-    const acquired = submission.problemInternalId
-      ? await resolveSubmissionTestSet({
-          problemId: Number(submission.problemInternalId),
-          ownerType: 'JUDGE_RUN',
-          ownerId: readerOwnerId,
-          slot: submission.testSetSlot || undefined,
-          useEvolving: ['training', 'training_engine'].includes(submission.submitScope),
-          transaction: tx,
-        })
-      : null
+    const acquired = submission.problemInternalId ? await acquireSubmissionData(tx, submission) : null
     if (acquired) {
       submission = await tx.submission.update({
         where: { id: submission.id },
@@ -141,7 +155,7 @@ export async function createQueuedSubmissionWithRun(
         testSetFencingToken: acquired?.slot.fencingToken || submission.testSetFencingToken,
         testSetGraphHash: acquired?.slot.graphHash || submission.testSetGraphHash,
         testSetManifestHash: acquired?.slot.datasetManifestHash || submission.testSetManifestHash,
-        testSetReaderId: acquired?.reader.id || null,
+        testSetReaderId: acquired?.reader?.id || null,
         judgeConfigHash: acquired?.slot.judgeConfigHash || submission.judgeConfigHash,
         judgeConfigSnapshot: acquired?.slot.judgeConfig || submission.judgeConfigSnapshot,
         inputFilename: submission.inputFilename,
@@ -253,6 +267,7 @@ export async function claimNextQueuedSubmission(judgeId: string, session?: Judge
         id: true,
         problemInternalId: true,
         trainingSessionProblemId: true,
+        submitScope: true, trainingRoundId: true, canonicalContestId: true, assignmentProblemId: true,
         testSetSlot: true,
         testSetFencingToken: true,
         testSetGraphHash: true,
@@ -268,6 +283,7 @@ export async function claimNextQueuedSubmission(judgeId: string, session?: Judge
     return {
       home,
       submissionId: submission.id,
+      activityEvaluation: await submissionEvaluation(tx, submission),
       problemInternalId: submission.problemInternalId,
       trainingSessionProblemId: submission.trainingSessionProblemId,
       testSetSlot: submission.CurrentJudgeRun?.testSetSlot || submission.testSetSlot,
@@ -539,15 +555,7 @@ async function queueRejudgeRun(
   const preservedIo = resolveSubmissionIoSnapshot(originalIo, yaml.load(originalRun?.judgeConfigSnapshot || '{}'))
 
   const latest = await tx.judgeRun.aggregate({ where: { submissionId }, _max: { runNumber: true } })
-  const readerOwnerId = crypto.randomUUID()
-  const acquired = await resolveSubmissionTestSet({
-    problemId: Number(submission.problemInternalId),
-    ownerType: 'JUDGE_RUN',
-    ownerId: readerOwnerId,
-    slot: submission.testSetSlot || undefined,
-    useEvolving: ['training', 'training_engine'].includes(submission.submitScope),
-    transaction: tx,
-  })
+  const acquired = await acquireSubmissionData(tx, submission)
   const run = await tx.judgeRun.create({
     data: {
       submissionId,
@@ -558,7 +566,7 @@ async function queueRejudgeRun(
       testSetFencingToken: acquired.slot.fencingToken,
       testSetGraphHash: acquired.slot.graphHash,
       testSetManifestHash: acquired.slot.datasetManifestHash,
-      testSetReaderId: acquired.reader.id,
+      testSetReaderId: acquired.reader?.id ?? null,
       judgeConfigHash: acquired.slot.judgeConfigHash,
       judgeConfigSnapshot: acquired.slot.judgeConfig,
       inputFilename: preservedIo.inputFile,

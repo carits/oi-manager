@@ -97,10 +97,10 @@ describe('题目发布状态与可见范围分离权限矩阵', () => {
     expect(where.AND).toContainEqual({ libraryScope: 'school' })
     expect(where.AND).toContainEqual({ transferWriteFence: null })
     expect(where.AND[1]).toMatchObject({ OR: expect.arrayContaining([
-      { libraryScope: { in: ['platform', 'school'] }, status: 'published' },
+      { libraryScope: 'platform', status: 'published', visibility: 'public' },
     ]) })
     expect(problemDiscoveryWhere(org1Student, 'platform').AND[0]).toEqual({ id: { in: [] } })
-    expect(problemDiscoveryWhere(org1Teacher, 'mine').AND).toContainEqual({ id: { in: [] } })
+    expect(problemDiscoveryWhere(org1Teacher, 'mine').AND).toContainEqual({ libraryScope: 'personal', personalOwnerUserId: org1Teacher.userId })
   })
 
   it('个人私有题仅在允许本人练习的上下文进入找题范围', () => {

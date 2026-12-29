@@ -56,7 +56,7 @@ export function AssignmentEditorPanel({ isOpen, assignment, organizationId, onSa
   })), [problemDraft])
 
   const problemRows = () => problemDraft.map(item => ({
-    id: item.id,
+    id: String(item.id).startsWith('draft-') ? undefined : item.id,
     problemId: item.problemId,
     alias: item.alias || null,
     category: item.category,

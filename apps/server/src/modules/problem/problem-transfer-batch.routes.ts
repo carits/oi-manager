@@ -12,6 +12,10 @@ function endpoint(handler: (req: AuthRequest, res: Response) => Promise<unknown>
   return asyncHandler(async (req: AuthRequest, res: Response) => {
     if (process.env.OI_PROBLEM_TRANSFERS_ENABLED !== '1')
       return res.status(404).json({ success: false, code: 'BATCH_DISABLED', message: '批量转移尚未开放' })
+    // 保留历史查询、取消与撤销。平台收录走独立审核服务。
+    if (req.method === 'POST' && !/\/(cancel|revoke)$/.test(req.route.path)) {
+      return res.status(410).json({ success: false, code: 'TRANSFER_RETIRED', message: '题目转移已停止，请在活动内直接选题' })
+    }
     try {
       await handler(req, res)
     } catch (error) {

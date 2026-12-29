@@ -7,7 +7,10 @@ import { parseProblemSearchInput } from '@oi-manager/shared'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { ChevronDown, Pencil, Plus, RotateCcw, Search, Shuffle, SlidersHorizontal } from 'lucide-react'
 import { useAuth } from '@/features/auth'
-import { UserIdentityLink } from '@/features/user-profile'
+import { UserAvatar } from '@/components/user/UserAvatar'
+import { ConfirmDialog } from '@/components/ui/Dialogs'
+import { archiveProblem } from '../api/problemEditorApi'
+import { ProblemCreateDialog } from './ProblemCreateDialog'
 import { useResource } from '@/hooks/useResource'
 import { publicErrorMessage } from '@/lib/humanErrors'
 import { OJ_PLATFORMS, ojPlatformDisplayName } from '@/lib/oj-platforms'
@@ -52,20 +55,26 @@ export function ProblemList({ role }: ProblemListProps) {
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const { sessionKey, user } = useAuth()
-  const workspace = libraryTargetForWorkspace(pathname)
+  const [archiving, setArchiving] = useState<Problem | null>(null)
+  const [archivingBusy, setArchivingBusy] = useState(false)
+  const [archiveError, setArchiveError] = useState('')
+  const [creating, setCreating] = useState(false)
+  const legacyLibrary = searchParams.get('library')
+  const context = libraryTargetForWorkspace(pathname)
+  const workspace = context.scope === 'organization' && !['organization', 'school'].includes(legacyLibrary || '')
+    ? { scope: 'personal' as const } : context
   const organizationLibrary = workspace.scope === 'organization' && user?.organizationId === workspace.organizationId
     ? user.organizationName?.trim() || libraryLabel.organization : libraryLabel.organization
   const pathPrefix = pathname.replace(/\/problems\/?$/, '')
-  const directory = useResource<LibraryDirectory>('/api/problem-libraries', { sessionKey, dedupingInterval: 60000 })
+  const directory = useResource<LibraryDirectory>('/api/problem-libraries', { sessionKey, dedupingInterval: 0 })
   const libraries = visibleWorkspaceLibraries(directory.data?.items || [], workspace)
   const ownLibrary = libraries.find(item => item.scope === workspace.scope)
   const canFind = libraries.some(item => item.scope === 'platform')
   const canManage = Boolean(ownLibrary)
   const manageLabel = workspace.scope === 'organization' ? '组织题目' : workspace.scope === 'platform' ? '平台题目' : '我的题目'
 
-  const legacyLibrary = searchParams.get('library')
   const explicitView = searchParams.get('view')
-  const transferView = explicitView === 'transfers'
+  const transferView = explicitView === 'transfers' && directory.data?.transfersEnabled === true
   const listView = transferView ? searchParams.get('fromView') : explicitView
   const requestedView = listView === 'manage' || (listView !== 'find' && ['personal', 'organization', 'school'].includes(legacyLibrary || ''))
     ? 'manage' : 'find'
@@ -77,7 +86,7 @@ export function ProblemList({ role }: ProblemListProps) {
   const keyword = searchParams.get('keyword') || ''
   const platform = searchParams.get('platform') || ''
   const ownership = searchParams.get('ownership') || (legacyLibrary === 'personal_public' ? 'personal' : legacyLibrary === 'platform' ? 'platform' : '')
-  const ownerId = managing && workspace.scope === 'organization' ? searchParams.get('ownerId') || '' : ''
+  const ownerId = !managing || workspace.scope === 'organization' ? searchParams.get('ownerId') || '' : ''
   const judgeReadiness = managing && workspace.scope === 'platform' ? searchParams.get('judgeReadiness') || '' : ''
   const status = managing ? searchParams.get('status') || '' : ''
   const visibility = managing ? searchParams.get('visibility') || '' : ''
@@ -95,7 +104,7 @@ export function ProblemList({ role }: ProblemListProps) {
   for (const [key, value] of Object.entries({ keyword, platform, ownerId, judgeReadiness, status, visibility })) {
     if (value) query.set(key, value)
   }
-  if (!managing && ['platform', 'organization', 'personal', 'mine'].includes(ownership)) query.set('ownership', ownership)
+  if (!managing && ['platform', 'personal', 'mine'].includes(ownership)) query.set('ownership', ownership)
   if (showTags) query.set('algorithmTags', 'true')
   for (const key of [...tagFilterKeys, ...difficultyFilterKeys, 'includeDescendants', 'tagProblemListId', 'tagTrainingRoundId']) {
     const value = searchParams.get(key)
@@ -107,7 +116,7 @@ export function ProblemList({ role }: ProblemListProps) {
     keepPreviousData: false, sessionKey, isEmpty: result => !result.data.length, dedupingInterval: 15000,
   })
   const creators = useResource<LibraryCreator[]>(
-    canFetchProblems && managing && role === 'teacher' ? '/api/problems/library/creators' : null,
+    canFetchProblems && managing && workspace.scope === 'organization' && role === 'teacher' ? '/api/problems/library/creators' : null,
     { sessionKey, dedupingInterval: 60000 },
   )
 
@@ -204,10 +213,15 @@ export function ProblemList({ role }: ProblemListProps) {
   const ownerColumn: Column<Problem> = {
     key: 'ownerName', label: '所有者', width: '9rem', className: styles.ownerColumn,
     render: problem => {
-      const name = problem.ownerName?.trim()
-      return name ? <span className={styles.ownerName} title={name}>
-        <UserIdentityLink id={problem.ownerId} name={name} avatar={problem.ownerAvatar} inlineAvatarSize="xs" />
-      </span> : '—'
+      const official = problem.libraryScope === 'platform'
+      const name = official ? 'Carits' : problem.ownerId && problem.ownerId === user?.userId ? '我' : problem.ownerName?.trim()
+      if (!name) return '—'
+      const identity = <><UserAvatar name={name} avatar={official ? '/logo.png' : problem.ownerAvatar} size="xs" decorative />
+        <span>{name}</span></>
+      if (managing || (!official && !problem.ownerId)) return <span className={styles.ownerName}>{identity}</span>
+      return <button type="button" className={styles.ownerName} title={name + '的公开题目'}
+        onClick={() => navigate({ library: null, ownership: official ? 'platform' : 'personal',
+          ownerId: official ? null : String(problem.ownerId), page: null })}>{identity}</button>
     },
   }
   const visibilityColumn: Column<Problem> = {
@@ -256,7 +270,7 @@ export function ProblemList({ role }: ProblemListProps) {
   ]
 
   const parsedKeyword = parseProblemSearchInput(keyword)
-  const hasAdvancedFilters = Boolean(visibility || ownerId || judgeReadiness || tagFilterKeys.some(key => searchParams.has(key)))
+  const hasAdvancedFilters = Boolean(visibility || (managing && ownerId) || judgeReadiness || tagFilterKeys.some(key => searchParams.has(key)))
   const emptyDescription = parsedKeyword && parsedKeyword.platform && platform && parsedKeyword.platform !== platform
     ? '搜索中的来源与当前来源筛选不一致。'
     : keyword ? '请检查题号、标题或当前筛选条件。' : undefined
@@ -266,15 +280,36 @@ export function ProblemList({ role }: ProblemListProps) {
     ...(canManage ? [{ value: 'manage' as const, label: manageLabel }] : []),
   ]
 
+  async function archive() {
+    if (!archiving || archivingBusy) return
+    setArchivingBusy(true)
+    try {
+      const result = await archiveProblem(String(archiving.id))
+      if (!result.ok) { setArchiveError(result.error.userMessage); return }
+      setArchiving(null)
+      await resource.retry()
+    } catch {
+      setArchiveError('归档失败，请刷新题库后重试')
+    } finally { setArchivingBusy(false) }
+  }
+  const usage = managing && workspace.scope === 'personal' && directory.data?.personalUsage
   return <PageFrame className={styles.libraryPage}>
+    {archiving && <ConfirmDialog isOpen title="归档题目" confirmText="归档" danger loading={archivingBusy}
+      onConfirm={archive} onClose={() => setArchiving(null)} message={<>
+        归档《{archiving.title}》后不能再练习或新增教学引用，已有活动和成绩保留。
+        {archiveError && <p role="alert">{archiveError}</p>}
+      </>} />}
+    {creating && ownLibrary?.canCreate && <ProblemCreateDialog key={sessionKey} prefix={pathPrefix}
+      returnTo={returnTo} onClose={() => setCreating(false)} />}
     <PageHeader title={transferView ? '复制与迁移记录' : '题库'} actions={<ToolbarGroup>
       {transferView ? <Button variant="secondary" onClick={() => navigate({ view, fromView: null })}>返回题库</Button> : <>
         {canFetchProblems && !managing && <Button variant="secondary" icon={<Shuffle size={16} />}
           disabled={randomBusy || !total} onClick={() => void pickRandom()}>
           {randomBusy ? '正在选题' : '随机一题'}
         </Button>}
+        {usage && <span className={styles.usage}>{usage.count} / {usage.maxCount} 题 · {Number((usage.usedBytes / 1048576).toFixed(1))} / {usage.maxBytes / 1048576} MiB</span>}
         {ownLibrary?.canCreate && <Button icon={<Plus size={17} />}
-          onClick={() => router.push(pathPrefix + '/problems/new?returnTo=' + encodeURIComponent(returnTo))}>新建题目</Button>}
+          onClick={() => setCreating(true)}>新建题目</Button>}
       </>}
     </ToolbarGroup>} />
     {transferView ? <ProblemTransferCenter key={sessionKey || 'anonymous'} /> : <>
@@ -287,16 +322,16 @@ export function ProblemList({ role }: ProblemListProps) {
               placeholder="输入关键词，如 P1000" /></FormField>
             <Button type="submit" icon={<Search size={16} />}>搜索</Button>
           </div>
-          <FormField label="来源"><Select value={platform} onChange={event => navigate({ platform: event.target.value || null, page: null })}>
+          <FormField label="来源平台"><Select value={platform} onChange={event => navigate({ platform: event.target.value || null, page: null })}>
             {OJ_PLATFORMS.map(option => <option key={option.value} value={option.value}>{option.value ? option.label : '全部来源'}</option>)}
           </Select></FormField>
-          {!managing && <FormField label="题库"><Select value={ownership} title={ownership === 'organization' ? organizationLibrary : undefined}
-            onChange={event => navigate({ library: null, ownership: event.target.value || null, page: null })}>
-            <option value="">全部题库</option>
-            <option value="platform">{libraryLabel.platform}</option>
-            {workspace.scope === 'organization' && canManage && <option value="organization">{organizationLibrary}</option>}
-            <option value="personal">个人题库</option>
-            {workspace.scope === 'personal' && canManage && <option value="mine">{libraryLabel.personal}</option>}
+          {!managing && <FormField label="所有者"><Select value={ownerId ? 'author' : ownership}
+            onChange={event => navigate({ library: null, ownerId: null, ownership: event.target.value || null, page: null })}>
+            <option value="">全部所有者</option>
+            {ownerId && <option value="author">指定用户的公开题目</option>}
+            <option value="platform">Carits</option>
+            <option value="personal">个人</option>
+            {workspace.scope === 'personal' && canManage && <option value="mine">我</option>}
           </Select></FormField>}
           {managing && <FormField label="状态"><Select value={status} onChange={event => navigate({ status: event.target.value || null, page: null })}>
             <option value="">全部状态</option>
@@ -355,10 +390,13 @@ export function ProblemList({ role }: ProblemListProps) {
           emptyDescription={emptyDescription}
           onRowClick={openProblem}
           actions={managing ? problem => problem.permissions?.canEdit
-            ? <Link href={problemManagementHref(pathPrefix, String(problem.id), { returnTo })} className={styles.editLink}>
+            ? <div className={styles.manageLinks}><Link href={problemManagementHref(pathPrefix, String(problem.id), { returnTo })} className={styles.editLink}>
                 <Pencil size={15} aria-hidden="true" />{problem.status === 'draft' ? '继续编辑' : '编辑'}
               </Link>
-            : null : undefined}
+              <Link href={problemManagementHref(pathPrefix, String(problem.id), { returnTo, section: 'publish' })} className={styles.editLink}>检查与发布</Link>
+              {workspace.scope === 'personal' && problem.status !== 'archived' && <button type="button" className={styles.archive}
+                onClick={() => { setArchiveError(''); setArchiving(problem) }}>归档</button>}
+            </div> : null : undefined}
           columns={columns}
         />
         {total > 0 && <Pagination currentPage={page} totalPages={resource.data?.totalPages || 1} total={total}

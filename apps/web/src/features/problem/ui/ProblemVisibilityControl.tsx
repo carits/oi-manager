@@ -5,12 +5,10 @@ import { ShieldCheck, Trash2 } from 'lucide-react'
 import type { ProblemAccessGrantList, ProblemVisibility } from '@oi-manager/contracts'
 import { Button } from '@/components/ui/Button'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
-import { Input, Select } from '@/components/ui/FormControls'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { useToast } from '@/components/ui/Toast'
 import { publicErrorMessage } from '@/lib/humanErrors'
 import {
-  grantProblemAccess,
   listProblemAccessGrants,
   revokeProblemAccess,
   updateProblemVisibility,
@@ -75,8 +73,6 @@ export function ProblemVisibilityControl({
   const [visibilitySaving, setVisibilitySaving] = useState(false)
   const [grantsData, setGrantsData] = useState<ProblemAccessGrantList | null>(null)
   const [grantsLoading, setGrantsLoading] = useState(false)
-  const [selectedOrgId, setSelectedOrgId] = useState('')
-  const [grantNote, setGrantNote] = useState('')
   const [grantBusy, setGrantBusy] = useState(false)
 
   const canSwitchNow = Boolean(canManageVisibility && problemId)
@@ -127,30 +123,6 @@ export function ProblemVisibilityControl({
       toast.error(publicErrorMessage(cause, '可见范围修改失败'))
     } finally {
       setVisibilitySaving(false)
-    }
-  }
-
-  const handleGrantOrg = async () => {
-    const orgId = Number(selectedOrgId)
-    if (!problemId || !Number.isSafeInteger(orgId) || orgId <= 0 || grantBusy) return
-    setGrantBusy(true)
-    try {
-      const result = await grantProblemAccess(problemId, {
-        organizationId: orgId,
-        note: grantNote.trim() || undefined,
-      })
-      if (!result.ok) {
-        toast.error(result.error.userMessage || '添加组织授权失败')
-        return
-      }
-      setSelectedOrgId('')
-      setGrantNote('')
-      toast.success(`已授权「${result.data.organizationName}」使用本题`)
-      await loadGrants()
-    } catch (cause) {
-      toast.error(publicErrorMessage(cause, '添加组织授权失败'))
-    } finally {
-      setGrantBusy(false)
     }
   }
 
@@ -214,13 +186,13 @@ export function ProblemVisibilityControl({
         <p className={styles.detail} role="status">请先通过发布前质量检查，再将题目设为公开。</p>
       )}
 
-      {showGrants && (
+      {showGrants && !!grantsData?.grants.length && (
         <div className={styles.grantsSection}>
           <div className={styles.grantsHeader}>
             <ShieldCheck size={16} aria-hidden="true" />
-            <strong>已授权使用的组织</strong>
+            <strong>历史授权</strong>
             <span className={styles.muted}>
-              仅以下组织内具备建题权限的教师可在平台题库搜索和引用本题；普通用户与未授权组织不可见。
+              可以撤销已有授权。
             </span>
           </div>
           {grantsLoading && !grantsData ? (
@@ -250,39 +222,6 @@ export function ProblemVisibilityControl({
                 </ul>
               ) : (
                 <p className={styles.muted}>暂未授权任何外部组织（当前仅平台管理员可见和使用）。</p>
-              )}
-              {grantsData && grantsData.availableOrganizations.length > 0 && (
-                <div className={styles.grantForm}>
-                  <Select
-                    aria-label="选择要授权的组织"
-                    value={selectedOrgId}
-                    disabled={grantBusy}
-                    onChange={event => setSelectedOrgId(event.target.value)}
-                  >
-                    <option value="">选择组织添加授权…</option>
-                    {grantsData.availableOrganizations.map(org => (
-                      <option key={org.id} value={String(org.id)}>{org.name}</option>
-                    ))}
-                  </Select>
-                  <Input
-                    aria-label="授权备注"
-                    value={grantNote}
-                    disabled={grantBusy}
-                    maxLength={120}
-                    placeholder="备注（可选，例如：联考使用）"
-                    onChange={event => setGrantNote(event.target.value)}
-                  />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    loading={grantBusy}
-                    disabled={grantBusy || !selectedOrgId}
-                    onClick={() => void handleGrantOrg()}
-                  >
-                    添加组织授权
-                  </Button>
-                </div>
               )}
             </>
           )}

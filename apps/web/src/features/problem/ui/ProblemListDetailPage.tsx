@@ -393,7 +393,7 @@ export default function ProblemListDetailPage({ listIdOverride }: ProblemListDet
           title={detail.title}
           description={detail.description || `${detail.Sections.length} 个章节，共 ${totalEntries} 题`}
           breadcrumbs={[{ label: '题单', href: listReturnHref }, { label: detail.title }]}
-          actions={canEdit && !isStudentView ? <><Button variant="secondary" icon={<Edit3 size={16} />} onClick={() => { setEditingTitle(true); setTitleDraft(detail.title) }}>编辑标题</Button>{isAdmin && <Button variant="secondary" icon={<Share2 size={16} />} onClick={() => setShowSharePanel(true)}>权限</Button>}{isAdmin && <Button icon={<Send size={16} />} onClick={() => setShowPublishModal(true)}>创建作业草稿</Button>}</> : undefined}
+          actions={canEdit && !isStudentView ? <><Button variant="secondary" icon={<Edit3 size={16} />} onClick={() => { setEditingTitle(true); setTitleDraft(detail.title) }}>编辑标题</Button>{isAdmin && <Button variant="secondary" icon={<Share2 size={16} />} onClick={() => setShowSharePanel(true)}>权限</Button>}{isAdmin && <Button icon={<Send size={16} />} onClick={() => setShowPublishModal(true)}>创建作业</Button>}</> : undefined}
         />
         {Object.keys(readinessByProblem).length > 0 && (() => {
           const values = Object.values(readinessByProblem)
@@ -558,7 +558,7 @@ export default function ProblemListDetailPage({ listIdOverride }: ProblemListDet
           listId={listId}
           sections={detail.Sections}
           onClose={() => setShowPublishModal(false)}
-          onCreated={assignmentId => { setShowPublishModal(false); toast.success('作业草稿已创建，请确认配置后发布'); router.push(`${pathPrefix}/homeworks/${assignmentId}`) }}
+          onCreated={assignmentId => { setShowPublishModal(false); toast.success('作业已创建，请核对题目并配置学生名单'); router.push(`${pathPrefix}/homeworks/${assignmentId}`) }}
         />
       )}
 

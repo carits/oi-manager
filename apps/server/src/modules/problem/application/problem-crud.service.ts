@@ -18,6 +18,7 @@ import { paginatedResponse } from '../../../lib/pagination'
 import logger from '../../../lib/logger'
 import { generateCaritsProblemId } from '../problem.helpers'
 import {
+  canAccessPersonalLibrary,
   canModifyProblem,
   canReadMigratedStatement,
   canViewProblem,
@@ -54,9 +55,15 @@ function fail(statusCode: number, code: string, message: string, data?: unknown)
 }
 
 export async function getLibraryDirectory(user: JwtPayload) {
-  const existing = !user.organizationId && !personalLibraryWriteEnabled()
-    && await prisma.problem.findFirst({where:{personalOwnerUserId:user.userId,targetPendingTransferId:null},select:{id:true}})
-  return listProblemLibraries(user, Boolean(existing))
+  if (!canAccessPersonalLibrary(user)) return listProblemLibraries(user)
+  const [count, usage] = await Promise.all([
+    prisma.problem.count({ where: { personalOwnerUserId: user.userId } }),
+    prisma.personalLibraryUsage.findUnique({ where: { userId: user.userId } }),
+  ])
+  return {
+    ...listProblemLibraries(user, count > 0),
+    personalUsage: { count, maxCount: 20, usedBytes: Number(usage?.usedBytes ?? 0n) + Number(usage?.reservedBytes ?? 0n), maxBytes: 256 * 1024 * 1024 },
+  }
 }
 
 function resolveRequestedLibrary(
@@ -75,7 +82,7 @@ function resolveRequestedLibrary(
 }
 
 function requireLibraryAccess(user: JwtPayload, library: ReturnType<typeof resolveRequestedLibrary>) {
-  if (library === 'personal' && !isPersonalContext(user)) fail(403, 'PERSONAL_WORKSPACE_REQUIRED', '请在个人工作区访问题库')
+  if (library === 'personal' && !canAccessPersonalLibrary(user)) fail(403, 'PERSONAL_WORKSPACE_REQUIRED', '请在个人工作区访问题库')
   if ((library === 'platform' || library === 'personal_public') && user.organizationId && !isPlatformManager(user.accountRole) && !requestHasOrganizationCapability(user, 'problem.create')) {
     fail(403, 'WORKSPACE_FORBIDDEN', '请在个人工作区浏览公开题库')
   }
@@ -233,7 +240,6 @@ export async function listProblems(input: {
 
   where.targetPendingTransferId = null
   where.migratedToProblemId = null
-  if (library === 'personal' && input.query.status !== 'archived') where.status = { not: 'archived' }
   const { status, keyword, platform, ownerId, visibility: visibilityQuery } = input.query
   const search = parseProblemSearchInput(typeof keyword === 'string' ? keyword : undefined)
   try {
@@ -246,9 +252,13 @@ export async function listProblems(input: {
     where.AND = [...(where.AND || []), { status: normalizedStatus }]
   }
   if (library !== 'personal_public' && typeof visibilityQuery === 'string' && ['public', 'private'].includes(visibilityQuery)) {
-    if (library === 'school' || library === 'personal' || platformManager || input.query.library === 'platform') {
+    if (library === 'discover' || library === 'school' || library === 'personal' || platformManager || input.query.library === 'platform') {
       where.AND = [...(where.AND || []), { visibility: visibilityQuery }]
     }
+  }
+  if (typeof ownerId === 'string' && library === 'discover') {
+    if (!/^[1-9]\d*$/.test(ownerId) || Number(ownerId) > 2147483647) fail(400, 'INVALID_PROBLEM_OWNER', '所有者无效')
+    where.AND = [...(where.AND || []), { libraryScope: 'personal', personalOwnerUserId: Number(ownerId), visibility: 'public' }]
   }
   if (typeof ownerId === 'string' && library === 'school') {
     if (!Number.isSafeInteger(Number(ownerId)) || Number(ownerId) <= 0) fail(400, 'INVALID_PROBLEM_OWNER', '题目负责人无效')
@@ -337,7 +347,7 @@ export async function listProblems(input: {
       },
       // 题库按对用户可见的题号排序，避免导入时间把小题号挤到后面。
       // problemId 是题库题号；id 只作为同题号时的稳定兜底。
-      orderBy: [{ problemId: 'asc' }, { id: 'asc' }],
+      orderBy: library === 'personal' ? [{ updatedAt: 'desc' }, { id: 'desc' }] : [{ problemId: 'asc' }, { id: 'asc' }],
       skip: offset,
       take: limit,
     })
@@ -417,8 +427,8 @@ export async function listProblems(input: {
       difficulty: publicDifficulty(problem), timeLimit: problem.timeLimit, memoryLimit: problem.memoryLimit,
       createdAt: problem.createdAt, updatedAt: problem.updatedAt, ojBindings: problem.ojBindings,
       ownerId: problem.ownerId,
-      ownerName: Owner.username,
-      ownerAvatar: Owner.avatar,
+      ownerName: problem.libraryScope === 'platform' ? 'Carits' : Owner.username,
+      ownerAvatar: problem.libraryScope === 'platform' ? '/logo.png' : Owner.avatar,
       judgeConfigurationPresent: Boolean(problem.judgeConfig?.trim()),
       localEvaluation,
       ...(readinessById.has(problem.id) ? { judgeReadiness: readinessById.get(problem.id) } : {}),
@@ -474,22 +484,17 @@ export async function createProblem(user: JwtPayload, body: any) {
     fail(400, 'DIRECT_DIFFICULTY_MUTATION', (error as Error).message)
   }
   const platformManager = isPlatformManager(user.accountRole)
-  const organizationCreator = Boolean(user.organizationId && requestHasOrganizationCapability(user, 'problem.create'))
-  const target = body?.targetLibrary
-  const requested = target?.scope ?? (organizationCreator ? 'organization' : 'platform')
-  if (!['organization', 'platform', 'personal'].includes(requested)) fail(400, 'INVALID_LIBRARY_SCOPE', '请选择有效题库')
-  const libraryScope = requested === 'organization' ? 'school' : requested
+  const libraryScope = body?.targetLibrary?.scope ?? (platformManager && isPersonalContext(user) ? 'platform' : 'personal')
+  if (!['platform', 'personal'].includes(libraryScope)) fail(400, 'INVALID_LIBRARY_SCOPE', '仅支持个人或平台建题')
   if (libraryScope === 'personal') {
-    if (!isPersonalContext(user) || !personalLibraryWriteEnabled()) fail(403, 'PERSONAL_CREATION_DISABLED', '当前工作区不能创建个人题目')
-    if (body.visibility !== undefined && body.visibility !== 'private') fail(400, 'PERSONAL_PROBLEM_PRIVATE', '个人题目只能保存在私有题库')
-  } else if (libraryScope === 'school') {
-    if (!organizationCreator || (target && target.organizationId !== user.organizationId)) fail(403, 'ORGANIZATION_CREATE_FORBIDDEN', '无权在该组织题库创建题目')
+    if (!canAccessPersonalLibrary(user) || !personalLibraryWriteEnabled()) fail(403, 'PERSONAL_CREATION_DISABLED', '当前工作区不能创建个人题目')
+    if (body.visibility !== undefined && body.visibility !== 'private') fail(400, 'PERSONAL_PROBLEM_PRIVATE', '新题默认为私有')
   } else if (!platformManager || !isPersonalContext(user)) fail(403, 'PLATFORM_CREATE_FORBIDDEN', '无权在当前工作区创建平台题目')
 
   const title = typeof body?.title === 'string' ? body.title.trim() : ''
   if (!title) fail(400, 'PROBLEM_TITLE_REQUIRED', '标题不能为空')
   const status = body?.status ?? 'draft'
-  if (!(libraryScope === 'personal' ? ['draft', 'active'] : ['draft', 'published']).includes(status)) fail(400, 'INVALID_PROBLEM_STATUS', '题目状态无效')
+  if (!(libraryScope === 'personal' ? ['draft'] : ['draft', 'published']).includes(status)) fail(400, 'INVALID_PROBLEM_STATUS', '题目状态无效')
   const statements = body?.statements ?? []
   const solutions = body?.solutions ?? []
   const versions = normalizeVersions(statements, solutions)
@@ -497,7 +502,7 @@ export async function createProblem(user: JwtPayload, body: any) {
   if (libraryScope === 'platform' && status === 'published') {
     fail(409, 'PLATFORM_PUBLISH_REQUIRES_REVIEW', '平台题必须先完成题面、正式数据和评测资格检查后发布')
   }
-  const organizationId = libraryScope === 'school' ? user.organizationId! : null
+  const organizationId = null
   const libraryKey = problemLibraryKey(libraryScope, libraryScope === 'personal' ? user.userId : organizationId)
   const canonicalPlatform = typeof body?.platform === 'string' ? normalizeOjPlatformKey(body.platform) : null
   if (!canonicalPlatform) fail(400, 'INVALID_OJ_PLATFORM', '必须明确选择已注册的主 OJ')
@@ -511,6 +516,23 @@ export async function createProblem(user: JwtPayload, body: any) {
   let problem
   try {
     problem = await prisma.$transaction(async tx => {
+      const requestId = body.draftRequestId
+      const fingerprint = crypto.createHash('sha256').update(JSON.stringify(body)).digest('hex')
+      if (requestId) {
+        // 先串行化同一请求，再扣额度和分配题号。回执与题目一同提交。
+        const key = `draft:${user.userId}:${requestId.toLowerCase()}`
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0)) IS NULL AS locked`
+        const [receipt] = await tx.$queryRaw<Array<{ problemId: number; fingerprint: string }>>`
+          SELECT "problemId", fingerprint FROM "ProblemDraftReceipt"
+          WHERE "actorId" = ${user.userId} AND "requestId" = ${requestId}::uuid`
+        if (receipt) {
+          const prior = await tx.problem.findUnique({ where: { id: receipt.problemId } })
+          if (!prior || prior.libraryKey !== libraryKey || receipt.fingerprint !== fingerprint || !canModifyProblem(user, prior)) {
+            fail(409, 'DRAFT_REQUEST_CONFLICT', '建题请求已使用，请刷新题库')
+          }
+          return prior
+        }
+      }
       if (libraryScope === 'personal') await reservePersonalProblemSlot(tx, user.userId)
       const identity = requestedIdentity ?? normalizePrimaryProblemIdentity('carits', await generateCaritsProblemId(tx))
       const { platform, problemId } = identity
@@ -543,7 +565,7 @@ export async function createProblem(user: JwtPayload, body: any) {
           memoryLimit: normalizeOptionalNumber(body?.memoryLimit, '内存限制') ?? null,
           createdByUserId: user.userId,
           ownerId: user.userId,
-          ownerType: libraryScope === 'personal' ? 'user' : libraryScope === 'school' ? 'teacher' : 'admin',
+          ownerType: libraryScope === 'personal' ? 'user' : 'admin',
           personalOwnerUserId: libraryScope === 'personal' ? user.userId : null,
           libraryScope,
           libraryKey,
@@ -602,6 +624,10 @@ export async function createProblem(user: JwtPayload, body: any) {
             isVisible: Boolean(body.solutionVisible),
           },
         })
+      }
+      if (requestId) {
+        await tx.$executeRaw`INSERT INTO "ProblemDraftReceipt" ("actorId", "requestId", fingerprint, "problemId")
+          VALUES (${user.userId}, ${requestId}::uuid, ${fingerprint}, ${created.id})`
       }
       return created
     })
@@ -1056,62 +1082,9 @@ export async function listProblemAccessGrants(user: JwtPayload, problemId: strin
   }
 }
 
-export async function grantProblemAccess(
-  user: JwtPayload,
-  problemId: string,
-  body: { organizationId: number; note?: string },
-) {
-  const problem = await requirePlatformProblemForGrant(user, problemId)
-  const org = await prisma.organization.findUnique({
-    where: { id: body.organizationId },
-    select: { id: true, name: true, status: true },
-  })
-  if (!org || org.status !== 'active') {
-    fail(404, 'ORGANIZATION_NOT_FOUND', '目标组织不存在或未启用')
-  }
-  const grant = await prisma.$transaction(async tx => {
-    const row = await tx.platformProblemAccessGrant.upsert({
-      where: { problemId_organizationId: { problemId: problem.id, organizationId: org.id } },
-      create: {
-        problemId: problem.id,
-        organizationId: org.id,
-        grantedById: user.userId,
-        note: body.note?.trim() || null,
-      },
-      update: {
-        grantedById: user.userId,
-        note: body.note?.trim() || null,
-      },
-      include: {
-        Organization: { select: { id: true, name: true } },
-        GrantedBy: { select: { id: true, username: true } },
-      },
-    })
-    await tx.platformAuditLog.create({
-      data: {
-        action: 'problem_access_granted',
-        targetType: 'Problem',
-        targetId: String(problem.id),
-        metadata: {
-          actorUserId: user.userId,
-          organizationId: org.id,
-          organizationName: org.name,
-          note: row.note,
-        },
-      },
-    })
-    return row
-  })
-  return {
-    id: grant.id,
-    problemId: grant.problemId,
-    organizationId: grant.organizationId,
-    organizationName: grant.Organization.name,
-    grantedById: grant.grantedById,
-    grantedByUsername: grant.GrantedBy?.username ?? null,
-    note: grant.note,
-    createdAt: grant.createdAt,
-  }
+export async function grantProblemAccess(user: JwtPayload, problemId: string, _body: unknown): Promise<never> {
+  await requirePlatformProblemForGrant(user, problemId)
+  fail(410, 'PROBLEM_GRANTS_RETIRED', '不再新增组织授权')
 }
 
 export async function revokeProblemAccess(user: JwtPayload, problemId: string, organizationIdRaw: string) {

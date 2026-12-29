@@ -24,6 +24,7 @@ export interface AssignmentProblem {
   completionPolicy: 'AC' | 'TARGET_SCORE' | 'ATTEMPT' | 'MANUAL'
   titleSnapshot: string
   statementsSnapshot: AssignmentStatementSnapshot[]
+  attachmentsSnapshot?: Array<{ id: number; fileName: string; fileUrl: string }>
   sourceVisible?: boolean
   Problem: { id: number | string; platform: string; problemId: string; title: string; difficulty?: string | null; timeLimit?: number | null; memoryLimit?: number | null; allowedLanguages?: string | null }
 }

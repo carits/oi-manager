@@ -7,6 +7,11 @@ source_of_truth: apps/server/prisma/schema.prisma, docs/architecture/generated/A
 
 # 数据模型
 
+## 建题回执和教学活动留存
+
+ProblemDraftReceipt 以账号和请求 UUID 为联合主键，同事务记录建题请求摘要和题目 ID。ActivityEvaluationSnapshot 按活动类型、引用 ID 和题目 ID 保存固定评测元数据、语言、内容及文件 ID。作业引用 ID 是作业题行，训练为阶段，比赛为比赛 ID。受管文件删除前检查快照引用。新表均不回填或迁移旧题。
+
+
 ## 跨库题目身份与任务
 
 个人库的库键包含账号 ID。外部题号在库内唯一，活动、评测和历史记录继续使用持久的内部 ID。源题、隔离目标题及转移任务通过数据库外键关联。转移事件的任务 ID 和版本组合唯一。每个操作者的客户端请求 ID 唯一；同一来源同时最多有一笔未结束的 MOVE。

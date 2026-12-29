@@ -18,7 +18,7 @@ vi.mock('@/hooks/useResource', () => ({
   useResource: (url: string | null) => {
     const state = { state: 'ready', refreshing: false }
     if (url === '/api/problem-libraries') {
-      return { state, data: { items: [
+      return { state, data: { personalUsage: { count: 6, maxCount: 20, usedBytes: 90177536, maxBytes: 268435456 }, items: [
         { scope: 'personal', organizationId: null, canCreate: true },
         { scope: 'organization', organizationId: 42, canCreate: true },
         { scope: 'platform', organizationId: null, canCreate: false },
@@ -29,7 +29,7 @@ vi.mock('@/hooks/useResource', () => ({
       return { state, data: { total: 3, totalPages: 1, data: [{
         id: 79,
         platform: 'carits',
-        libraryScope: 'organization',
+        libraryScope: url.includes('library=organization') ? 'organization' : 'personal',
         visibility: 'public',
         problemId: '1000',
         title: '整数查找',
@@ -60,7 +60,7 @@ it.each([
   expect(page).toContain('整数查找')
   expect(page).toContain(keptLabel)
   if (library === 'organization') {
-    expect(page).toContain('href="/profile/user/319?organizationId=42"')
+    expect(page).toContain('测试教师')
   }
   expect(page).not.toMatch(/本地评测|待完善|正式 10|样例 0/)
 })
@@ -84,34 +84,29 @@ it.each(['/personal/problems', '/org/42/problems'])('找题使用七列表格，
   expect(page).not.toContain('circle-check')
 })
 
-it.each([
-  ['/personal/problems', '/profile/user/319'],
-  ['/org/42/problems', '/profile/user/319?organizationId=42'],
-])('找题显示所有者，缺少账号编号或名称时不生成错误链接 %s', (pathname, href) => {
+it.each(['/personal/problems', '/org/42/problems'])('所有者可筛选公开题目，缺少账号时只显示署名 %s', pathname => {
   Object.assign(navigation, { pathname, query: '' })
   const page = renderToStaticMarkup(<ProblemList role={pathname.startsWith('/org/') ? 'teacher' : 'student'} />)
   const owners = [...page.matchAll(/data-label="所有者">([\s\S]*?)<\/td>/g)].map(match => match[1])
   expect(owners).toHaveLength(3)
-  expect(owners[0]).toContain('href="' + href + '"')
+  expect(owners[0]).toContain('title="测试教师的公开题目"')
   expect(owners[0]).toContain('测试教师')
-  expect(owners[0]).toMatch(/<a [^>]*>.*<img [^>]*src="[^"]*\/api\/files\/319\/public"[^>]*>.*测试教师.*<\/a>/)
+  expect(owners[0]).toMatch(/<button [^>]*>.*<img [^>]*src="[^"]*\/api\/files\/319\/public"[^>]*>.*测试教师.*<\/button>/)
   expect(owners[0]).toContain('data-size="xs"')
-  expect(owners[0].match(/<a /g)).toHaveLength(1)
+  expect(owners[0].match(/<button /g)).toHaveLength(1)
   expect(owners[1]).toContain('用户甲')
   expect(owners[1]).toContain('aria-hidden="true">用</span>')
   expect(owners[1]).not.toContain('href=')
   expect(owners[2]).toBe('—')
 })
 
-it('找题通过学校名称筛选，不在每一行重复显示归属', () => {
-  Object.assign(navigation, { pathname: '/org/42/problems', query: 'ownership=organization' })
+it('学校工作区可按个人账号筛选公开题目', () => {
+  Object.assign(navigation, { pathname: '/org/42/problems', query: 'ownership=personal&ownerId=319' })
   const page = renderToStaticMarkup(<ProblemList role="teacher" />)
-  expect(navigation.request).toContain('ownership=organization')
-  expect(page).toContain('全部题库')
-  expect(page).toMatch(/<option value="organization"[^>]*>星河中学<\/option>/)
-  expect(page).toContain('title="星河中学"')
-  expect(page).not.toMatch(/归属|本组织|我的题库/)
-  expect(page).toContain('>来源平台</th>')
+  expect(navigation.request).toContain('ownership=personal')
+  expect(navigation.request).toContain('ownerId=319')
+  expect(page).toContain('指定用户的公开题目')
+  expect(page).not.toMatch(/本组织|组织题目|组织题库/)
 })
 
 it('默认统一找题，按需读取并显示算法标签', () => {
@@ -122,7 +117,7 @@ it('默认统一找题，按需读取并显示算法标签', () => {
   expect(navigation.request).toContain('difficultyMin=D2')
   expect(navigation.request).toContain('difficultyMax=D10')
   expect(page).toContain('我的题目')
-  expect(page).toContain('我的题库')
+  expect(page).toContain('全部所有者')
   expect(page).not.toContain('星河中学')
   expect(page).toContain('随机一题')
   expect(page).not.toContain('二分查找')
@@ -132,14 +127,14 @@ it('默认统一找题，按需读取并显示算法标签', () => {
   expect(navigation.request).toContain('algorithmTags=true')
 })
 
-it('组织管理视图使用组织查询并保留题目管理入口', () => {
+it('学校内管理本人题目，展示个人额度和发布入口', () => {
   Object.assign(navigation, { pathname: '/org/42/problems', query: 'view=manage&keyword=整数' })
   const page = renderToStaticMarkup(<ProblemList role="teacher" />)
-  expect(navigation.request).toContain('library=organization')
-  expect(navigation.request).toContain('managed=true')
+  expect(navigation.request).toContain('library=personal')
+  expect(page).toContain('6 / 20 题 · 86 / 256 MiB')
   expect(page).toContain('/org/42/problems/79/manage')
-  expect(page).toContain('>所有者</th>')
-  expect(page).toContain('/api/files/319/public')
+  expect(page).not.toContain('>所有者</th>')
+  expect(page).toContain('检查与发布')
   expect(page).not.toContain('>创建人</th>')
   expect(page).toContain('returnTo=')
   expect(page).not.toContain('随机一题')

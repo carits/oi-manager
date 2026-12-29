@@ -2,7 +2,7 @@
 
 import { publicErrorMessage } from '@/lib/humanErrors'
 import { libraryTargetForWorkspace, type LibraryScope } from '../model/problemLibraries'
-import { createClientUUID } from '@/lib/uuid'
+import { ProblemCreateDialog } from './ProblemCreateDialog'
 
 import { ArrowLeft } from 'lucide-react'
 import { useAuth } from '@/features/auth'
@@ -31,7 +31,7 @@ import { ProblemSamplePreview } from './ProblemSamplePreview'
 import { ProblemTagPanel } from './ProblemTagPanel'
 import { ProblemReleaseWorkbench } from './ProblemReleaseWorkbench'
 import { getPublishStatusPresentation, getVisibilityPresentation } from '../model/problemVisibilityPresentation'
-import { createProblem, getProblemEditorDetail, updateProblem } from '../api/problemEditorApi'
+import { getProblemEditorDetail, updateProblem } from '../api/problemEditorApi'
 import type { ProblemAttachment, ProblemEditorMutation, ProblemEditorDetail } from '@oi-manager/contracts'
 import {
   deleteProblemAttachment, downloadOjProblemAttachment, downloadProblemAttachment, fetchOjProblem,
@@ -49,7 +49,6 @@ interface ProblemFormProps {
 
 const requestErrorMessage = publicErrorMessage
 
-const problemDraftBootstraps = new Map<string, ReturnType<typeof createProblem>>()
 type EditorDraft = Omit<ProblemEditorMutation, 'expectedUpdatedAt'>
 
 /** Changing account, workspace or target must not reuse another editor's version or draft. */
@@ -62,7 +61,6 @@ export function ProblemForm(props: ProblemFormProps) {
 
 function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
   const { user, sessionKey } = useAuth()
-  const userId = user?.userId
   const editorVersionRef = useRef('')
   const contentBasisRef = useRef<ProblemEditorDetail | null>(null)
   const saveQueueRef = useRef<Promise<unknown>>(Promise.resolve())
@@ -121,46 +119,6 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
       invalidateRequests()
     }
   }, [editorContext, invalidateRequests])
-
-  // Materialize a private draft before uploading assets. Share only the request
-  // for this exact authenticated editor, not a process-wide anonymous draft.
-  useEffect(() => {
-    if (mode !== 'create' || !userId) return
-    let cancelled = false
-    const context = editorContext
-    const draftRequestId = searchParams.get('draftRequestId')
-    if (!draftRequestId) {
-      const params = new URLSearchParams(searchParams.toString())
-      params.set('draftRequestId', createClientUUID())
-      router.replace(`${pathPrefix}/problems/new?${params}`)
-      return
-    }
-    const requestKey = `${context}:${draftRequestId}`
-    const bootstrap = async () => {
-      const request = problemDraftBootstraps.get(requestKey) || createProblem({ targetLibrary: libraryTargetForWorkspace(pathPrefix), platform: 'carits', title: '未命名题目', status: 'draft', statements: [], solutions: [], draftRequestId })
-      problemDraftBootstraps.set(requestKey, request)
-      try {
-        const result = await request
-        if (cancelled || contextRef.current !== context) return
-        if (!result.ok || !result.data.id) {
-          setLoadError(result.ok ? '新建题目失败，请返回题库后重试' : result.error.userMessage)
-          setLoading(false)
-          return
-        }
-        router.replace(problemManagementHref(pathPrefix, String(result.data.id), { newDraft: true }))
-      } catch (error) {
-        if (cancelled || contextRef.current !== context) return
-        setLoadError(requestErrorMessage(error, '暂未确认是否创建成功，请返回题库查看后再试'))
-        setLoading(false)
-      } finally {
-        window.setTimeout(() => {
-          if (problemDraftBootstraps.get(requestKey) === request) problemDraftBootstraps.delete(requestKey)
-        }, 1000)
-      }
-    }
-    void bootstrap()
-    return () => { cancelled = true }
-  }, [mode, pathPrefix, router, editorContext, userId, searchParams])
 
   const location = parseProblemManagementLocation(searchParams, pathPrefix)
   useEffect(() => {
@@ -612,6 +570,9 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
     } catch (error) { if (contextRef.current === context) setEditorError(requestErrorMessage(error, '操作结果待确认，请核对题目状态，未保存输入已保留')) }
     finally { if (contextRef.current === context) setSaving(false) }
   }
+
+  if (mode === 'create') return <ProblemCreateDialog prefix={pathPrefix} returnTo={location.returnTo}
+    onClose={() => router.replace(location.returnTo || pathPrefix + '/problems')} replace />
 
   if (loading || !canonicalEditorReady) {
     return (

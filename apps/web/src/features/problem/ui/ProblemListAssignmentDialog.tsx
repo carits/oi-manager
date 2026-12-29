@@ -90,9 +90,9 @@ export default function ProblemListAssignmentDialog({ listId, sections, onClose,
   }
 
   return (
-    <FormDialog isOpen={true} onClose={onClose} title="从题单创建作业草稿"
+    <FormDialog isOpen={true} onClose={onClose} title="从题单创建作业"
      
-      size="lg" loading={submitting} onSubmit={() => void handleSubmit()} submitText="创建并配置"
+      size="lg" loading={submitting} onSubmit={() => void handleSubmit()} submitText="创建并配置名单"
       submitDisabled={!selectedEntries.length || !selectedTeamId || !startTime || !endTime}
       dirty={Boolean(title || startTime || endTime || Object.keys(entryCategories).length || selectedSections.length !== sections.length)}>
       <fieldset className={unifiedStyles.assignmentSelection} disabled={submitting}>

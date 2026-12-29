@@ -44,6 +44,10 @@ export const ProblemLibraryTargetSchema = z.discriminatedUnion("scope", [
 ]);
 export const ProblemLibraryDirectorySchema = z.object({
   transfersEnabled: z.boolean(),
+  personalUsage: z.object({
+    count: z.number().int().nonnegative(), maxCount: z.number().int().positive(),
+    usedBytes: z.number().int().nonnegative(), maxBytes: z.number().int().positive(),
+  }).optional(),
   items: z.array(z.object({ scope: ProblemLibraryScopeSchema, organizationId: z.number().int().positive().nullable(), canCreate: z.boolean() })),
 });
 

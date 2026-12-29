@@ -1,4 +1,6 @@
-import { randomUUID } from 'node:crypto'
+import path from 'node:path'
+import { promises as fs } from 'node:fs'
+import { createHash, randomUUID } from 'node:crypto'
 import request from 'supertest'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ProblemListAssignmentSelectionSchema } from '@oi-manager/contracts'
@@ -10,7 +12,7 @@ import { selectAssignmentEntries } from '../src/modules/problem-list/application
 
 const ready = vi.hoisted(() => vi.fn())
 // 此组只核验范围、权限与真实事务；物理文件检查由原有 readiness 专项负责。
-vi.mock('../src/modules/problem/problem.judge-readiness.service', () => ({ getLocalJudgeReadiness: ready }))
+vi.mock('../src/modules/problem/problem.judge-readiness.service', () => ({ getSlotJudgeReadiness: ready }))
 const app = createTestApp()
 let school: Awaited<ReturnType<typeof createTestSchoolWithPrincipal>>
 let team: Awaited<ReturnType<typeof createTestTeam>>
@@ -26,9 +28,16 @@ beforeEach(async () => {
   team = await createTestTeam({ organizationId: school.school.id, ownerId: school.principal.userId })
   const problems = []
   for (let index = 0; index < 3; index++) {
-    const problem = await prisma.problem.create({ data: { title: '章节题 ' + index, platform: 'carits', problemId: String(7100 + index), ownerId: school.principal.userId, status: 'published' } })
+    const problem = await prisma.problem.create({ data: { title: '章节题 ' + index, platform: 'carits', problemId: String(7100 + index), ownerId: school.principal.userId, status: 'published', visibility: 'public' } })
     problems.push(problem)
-    await prisma.problemTestSetSlot.create({ data: { problemId: problem.id, slot: 'STABLE', mode: 'acm', source: 'test_fixture', judgeConfig: '{}', judgeConfigHash: 'config-fixture', graphHash: 'graph-fixture', materializedPath: 'isolated-fixture', fencingToken: 3 } })
+    const spec = { mode: 'acm', cases: [] }
+    const graphHash = createHash('sha256').update(JSON.stringify(spec)).digest('hex')
+    const dir = path.join(process.env.TESTDATA_DIR!, String(problem.id), 'isolated-fixture')
+    await fs.mkdir(dir, { recursive: true })
+    await fs.writeFile(path.join(dir, '.slot-manifest.json'), JSON.stringify({
+      problemId: problem.id, slot: 'STABLE', judgeConfigHash: 'config-fixture', graphHash, spec,
+    }))
+    await prisma.problemTestSetSlot.create({ data: { problemId: problem.id, slot: 'STABLE', mode: 'acm', source: 'test_fixture', judgeConfig: '{}', judgeConfigHash: 'config-fixture', graphHash, materializedPath: 'isolated-fixture', fencingToken: 3 } })
   }
   const created = await prisma.problemList.create({ data: { title: '章节作业题单', ownerId: String(school.principal.userId), organizationId: school.school.id, scope: 'campus',
     ProblemListSection: { create: [
@@ -58,12 +67,12 @@ describe('题单章节转作业的范围与分类', () => {
     expect(await prisma.assignment.count()).toBe(0)
     expect(await prisma.problemTestSetSlot.count()).toBe(3)
   })
-  it('创建草稿保留章节顺序、必做选做挑战、别名与备注；原题单不变', async () => {
+  it('创建作业保留章节顺序、必做选做挑战、别名与备注；原题单不变', async () => {
     const entries = sections.flatMap(section => section.ProblemListEntry)
     const response = await post('/api/problem-lists/' + list.id + '/create-assignment').send({ ...body(), sectionIds: [sections[1].id, sections[0].id],
       entryCategories: [{ entryId: entries[1].id, category: 'OPTIONAL' }, { entryId: entries[2].id, category: 'CHALLENGE' }] })
     expect(response.status).toBe(201)
-    expect(response.body.data.status).toBe('DRAFT')
+    expect(response.body.data.status).toBe('OPEN')
     const created = await prisma.assignment.findUniqueOrThrow({ where: { id: response.body.data.assignmentId }, include: { Problems: { orderBy: { orderIndex: 'asc' } } } })
     expect(created.Problems.map(item => item.problemId)).toEqual(entries.map(item => item.problemId))
     expect(created.Problems.map(item => [item.category, item.required, item.orderIndex])).toEqual([['REQUIRED', true, 0], ['OPTIONAL', false, 1], ['CHALLENGE', false, 2]])

@@ -18,7 +18,7 @@ export function ActiveAssignmentProblemEditor({ assignment, onSaved }: { assignm
   useEffect(() => setDraft(assignment.Problems.map(normalizeProblem)), [assignment.id, assignment.statusRevision, assignment.Problems])
 
   const rows = (items: AssignmentProblem[]) => items.map(item => ({
-    id: item.id,
+    id: String(item.id).startsWith('draft-') ? undefined : item.id,
     problemId: item.problemId,
     category: 'REQUIRED',
     required: true,

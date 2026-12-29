@@ -1,3 +1,4 @@
+import { freezeActivityEvaluation, readActivityEvaluation } from '../problem/activity-evaluation-snapshot'
 import { publicDifficulty } from '../problem/problem-difficulty-policy'
 import yaml from 'js-yaml'
 import { legacySubmissionIoSuggestion, normalizeSubmissionIo, type SubmissionIo } from '../judge/domain/submission-io'
@@ -397,6 +398,7 @@ export async function transitionContestLifecycleTx(
         ownerType: 'CONTEST_PROBLEM',
         ownerId: String(item.id),
       })
+      await freezeActivityEvaluation(tx, { activityType: 'contest', referenceId: contest.id, problemId: item.canonicalProblemId }, acquired.slot.fencingToken)
       await tx.contestProblem.update({
         where: { id: item.id },
         data: {
@@ -431,7 +433,9 @@ export async function transitionContestLifecycleTx(
   }
   const visibleSubmissionCount = input.targetStatus === 'finished'
     ? (await tx.submission.updateMany({
-        where: { submitScope: 'contest', canonicalContestId: contest.id, isGlobalVisible: false },
+        where: { submitScope: 'contest', canonicalContestId: contest.id, isGlobalVisible: false,
+          problemInternalId: { notIn: contest.ContestProblem.filter(item => item.CanonicalProblem?.libraryScope === 'personal')
+            .map(item => String(item.canonicalProblemId)) } },
         data: { isGlobalVisible: true },
       })).count
     : 0
@@ -505,6 +509,11 @@ export async function ensureContestRejudgeBarrierTx(
   for (const item of contest.ContestProblem) {
     if (!item.canonicalProblemId || !item.testSetGraphHash || item.testSetFencingToken == null) {
       throw new ContestRejudgeBarrierError('比赛题目缺少已锁定的正式测试数据')
+    }
+    const frozen = await readActivityEvaluation(tx, { activityType: 'contest', referenceId: contest.id, problemId: item.canonicalProblemId })
+    if (frozen?.digest) {
+      if (frozen.graphHash !== item.testSetGraphHash || frozen.fencingToken !== item.testSetFencingToken) throw new ContestRejudgeBarrierError()
+      continue
     }
     let acquired
     try {

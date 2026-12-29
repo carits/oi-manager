@@ -1,3 +1,5 @@
+import { freezeAssignmentProblems, readActivityEvaluation } from '../problem/activity-evaluation-snapshot'
+import { canReferencePersonalProblem } from '../problem/problem.authorization'
 import { isAssignmentRequirementSatisfied } from '@oi-manager/contracts'
 import { publicDifficultyDto } from '../problem/problem-difficulty-policy'
 import crypto from 'node:crypto'
@@ -7,6 +9,7 @@ import {
   hasOrganizationCapability,
   hasTeamCapability,
   organizationCapabilityScope,
+  resolveOrganizationAuthorization,
   resolveOrganizationAuthorizationsForUser,
 } from '../authorization/capabilities'
 import { createQueuedSubmissionWithRun } from '../judge/application/judge-run.service'
@@ -69,6 +72,7 @@ function readAssignmentProblemSnapshot(settings: Prisma.JsonValue | null, fallba
     : []
   return {
     titleSnapshot: typeof record.titleSnapshot === 'string' ? record.titleSnapshot : fallbackTitle,
+    attachmentsSnapshot: Array.isArray(record.attachmentsSnapshot) ? record.attachmentsSnapshot : [],
     statementsSnapshot: statements,
   }
 }
@@ -95,10 +99,11 @@ function serializeAssignment(item: AssignmentShape, recipients: 'all' | 'none' |
       // 管理端始终看到题库来源；学生在“作业结束后显示”模式下，截止或作业提前结束后看到。
       const assignmentEnded = now >= item.dueAt || item.closedAt != null || ['CLOSED', 'REVIEWING', 'RELEASED', 'CANCELLED'].includes(item.status)
       const showSource = recipients === 'all' || item.problemIdVisible || assignmentEnded
-      const publicProblem = publicDifficultyDto(problem.Problem)
+      const captured = readAssignmentProblemSnapshot(settings, problem.Problem.title)
+      const publicProblem = publicDifficultyDto({ ...problem.Problem, title: captured.titleSnapshot })
       return {
         ...problem,
-        ...readAssignmentProblemSnapshot(settings, problem.Problem.title),
+        ...captured,
         sourceVisible: showSource,
         Problem: showSource ? publicProblem : { ...publicProblem, platform: '', problemId: '' },
       }
@@ -169,6 +174,7 @@ async function assignmentDataStatus(userId: number, problemId: number, organizat
   // the assignment service already has.
   const account = await globalAccount(userId)
   if (!account || account.status !== 'active') return null
+  const authorization = await resolveOrganizationAuthorization(userId, organizationId)
   const context = assignmentId
     ? { usage: 'assignment' as const, activityId: assignmentId }
     : 'practice' as const
@@ -177,6 +183,7 @@ async function assignmentDataStatus(userId: number, problemId: number, organizat
     username: account.username,
     accountRole: account.role as JwtPayload['accountRole'],
     organizationId,
+    organizationCapabilities: [...(authorization?.capabilities ?? [])],
   }, problemId, context)
 }
 
@@ -225,7 +232,7 @@ async function ensureAssignmentProblemSnapshots(assignmentId: number) {
   })
   for (const row of rows) {
     const current = readAssignmentProblemSnapshot(row.settings, row.Problem.title)
-    if (current.statementsSnapshot.length) continue
+    if (current.statementsSnapshot.length || (row.settings && typeof row.settings === 'object' && 'statementCapturedAt' in row.settings)) continue
     const statements = row.Problem.ProblemStatement.map(statement => ({ id: String(statement.id), format: statement.format, language: statement.language, content: statement.content, fileUrl: statement.fileUrl }))
     if (!statements.length) continue
     await prisma.assignmentProblem.update({ where: { id: row.id }, data: { settings: assignmentProblemSnapshotSettings(row.settings, row.Problem.title, statements) } })
@@ -341,7 +348,9 @@ async function createPracticeAssignment(userId: number, body: any) {
       problem && problem.libraryScope === 'school' && problem.organizationId === organizationId
       && (problem.status === 'published' || problem.ownerId === userId),
     )
-    if (!problem || (!isAdmin && !platformUsable && !schoolUsable)) {
+    if (!problem || (problem.libraryScope === 'personal'
+      ? !canReferencePersonalProblem(userId, problem)
+      : !isAdmin && !platformUsable && !schoolUsable)) {
       throw new AssignmentError(422, 'ASSIGNMENT_PROBLEM_UNAVAILABLE', `第 ${index + 1} 道题不可用`)
     }
     const stable = problem.TestSetSlots[0]
@@ -378,11 +387,14 @@ async function createPracticeAssignment(userId: number, body: any) {
       publishAt: now, openAt: now, dueAt: deadline || PRACTICE_OPEN_ENDED, closeAt: PRACTICE_OPEN_ENDED, correctionDueAt: null,
       createdByMembershipId: membership.id, statusRevision: 0, eventSeq: 1, publishedAt: now,
     } })
-    if (normalized.length) await tx.assignmentProblem.createMany({ data: normalized.map(row => ({ ...row, assignmentId: created.id })) })
+    if (normalized.length) {
+      await tx.assignmentProblem.createMany({ data: normalized.map(row => ({ ...row, assignmentId: created.id })) })
+      await freezeAssignmentProblems(tx, created.id, userId)
+    }
     if (memberships.length) await tx.assignmentRecipient.createMany({ data: memberships.map(item => ({ assignmentId: created.id, userId: item.userId, membershipId: item.id, source: 'explicit', dueAtEffective: deadline || PRACTICE_OPEN_ENDED, closeAtEffective: PRACTICE_OPEN_ENDED })) })
     await tx.assignmentEvent.create({ data: { assignmentId: created.id, seq: 1, type: 'assignment.published', actorUserId: String(userId), payload: { workflowVersion: 'PRACTICE_V1', requestKey: parsed.requestKey, recipientCount: memberships.length, problemCount: normalized.length } } })
     return tx.assignment.findUniqueOrThrow({ where: { id: created.id }, include: ASSIGNMENT_INCLUDE })
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 10_000, timeout: 60_000 })
   return serializeAssignment(assignment)
 }
 
@@ -603,6 +615,7 @@ type PreparedAssignmentRoster = {
 }
 
 async function prepareAssignmentProblems(userId: number, assignment: AssignmentShape, rows: any[]): Promise<{ problemIds: number[]; normalized: PreparedAssignmentProblem[] }> {
+  const retained = new Map(assignment.Problems.map(item => [item.problemId, item]))
   const problemIds = rows.length === 0 ? [] : validateProblemRows(rows).map(value => Number(value)).filter(Number.isSafeInteger)
   const problems = await prisma.problem.findMany({
     where: { id: { in: problemIds }, status: { not: 'archived' } },
@@ -610,33 +623,50 @@ async function prepareAssignmentProblems(userId: number, assignment: AssignmentS
   })
   const problemMap = new Map(problems.map(problem => [problem.id, problem]))
   for (const problem of problems) {
-    const dataGate = evaluateProblemDataSubmission(await assignmentDataStatus(userId, problem.id, assignment.organizationId, assignment.id))
+    if (retained.has(problem.id)) continue
+    const dataGate = evaluateProblemDataSubmission(await assignmentDataStatus(userId, problem.id, assignment.organizationId))
     if (!dataGate.ok) {
       throw new AssignmentError(422, 'ASSIGNMENT_PROBLEM_NOT_READY', `题目 ${problem.problemId} 暂不可用于发布：${dataGate.message}`, { problemId: problem.id, reasonCode: dataGate.reasonCodes[0] || 'UNKNOWN' })
     }
   }
-  const [account, orgGrants, existingLinked] = await Promise.all([
+  const [account, orgGrants] = await Promise.all([
     globalAccount(userId),
     prisma.platformProblemAccessGrant.findMany({
       where: { organizationId: assignment.organizationId, problemId: { in: problems.map(item => item.id) } },
       select: { problemId: true },
     }),
-    prisma.assignmentProblem.findMany({ where: { assignmentId: assignment.id }, select: { problemId: true } }),
   ])
   const grantedIds = new Set(orgGrants.map(item => item.problemId))
-  const existingLinkedIds = new Set(existingLinked.map(item => item.problemId))
   const isAdmin = account?.role === 'super_admin' || account?.role === 'platform_admin'
   const normalized = rows.map((row: any, index: number): PreparedAssignmentProblem => {
+    const previous = retained.get(Number(row.problemId))
+    const rowId = row.id === `draft-${row.problemId}` ? null : row.id
+    if (rowId && Number(rowId) !== previous?.id) throw new AssignmentError(422, 'ASSIGNMENT_PROBLEM_MISMATCH', '作业题和来源题不匹配')
+    if (previous) {
+      const maxScore = boundedInteger(row.maxScore, 1, 1000, '题目满分', previous.maxScore)
+      return {
+        ...previous, id: previous.id, orderIndex: index,
+        alias: row.alias == null ? previous.alias : String(row.alias).trim() ? boundedText(row.alias, 50, '题目别名') : null,
+        category: enumValue(row.category, PROBLEM_CATEGORIES, previous.category, '题目分类'),
+        required: row.required === undefined ? previous.required : Boolean(row.required),
+        maxScore, targetScore: boundedInteger(row.targetScore, 0, maxScore, '题目目标分', previous.targetScore),
+        weight: boundedInteger(row.weight, 1, 10_000, '题目权重', previous.weight),
+        completionPolicy: enumValue(row.completionPolicy, COMPLETION_POLICIES, previous.completionPolicy, '完成条件'),
+        settings: previous.settings as Prisma.InputJsonValue,
+      }
+    }
     const problem = problemMap.get(Number(row.problemId))
     const platformUsable = Boolean(
       problem && problem.libraryScope === 'platform' && problem.status === 'published'
-      && (problem.visibility === 'public' || grantedIds.has(problem.id) || existingLinkedIds.has(problem.id)),
+      && (problem.visibility === 'public' || grantedIds.has(problem.id)),
     )
     const schoolUsable = Boolean(
       problem && problem.libraryScope === 'school' && problem.organizationId === assignment.organizationId
       && (problem.status === 'published' || problem.ownerId === userId),
     )
-    if (!problem || (!isAdmin && !platformUsable && !schoolUsable)) {
+    if (!problem || (problem.libraryScope === 'personal'
+      ? !canReferencePersonalProblem(userId, problem)
+      : !isAdmin && !platformUsable && !schoolUsable)) {
       throw new AssignmentError(422, 'ASSIGNMENT_PROBLEM_UNAVAILABLE', `第 ${index + 1} 道题不可用`)
     }
     const stable = problem.TestSetSlots[0]
@@ -645,7 +675,7 @@ async function prepareAssignmentProblems(userId: number, assignment: AssignmentS
     const targetScore = boundedInteger(row.targetScore, 0, maxScore, `第 ${index + 1} 道题目标分`, maxScore)
     const rawAlias = row.alias == null ? '' : String(row.alias).trim()
     return {
-      id: row.id ? Number(row.id) : null,
+      id: rowId ? Number(rowId) : null,
       problemId: problem.id,
       alias: rawAlias ? boundedText(rawAlias, 50, `第 ${index + 1} 道题别名`) : null,
       orderIndex: index,
@@ -698,9 +728,13 @@ async function applyAssignmentProblems(tx: Prisma.TransactionClient, assignmentI
   for (const row of normalized) {
     const id = row.id && existing.some(item => item.id === row.id) ? row.id : existingByProblem.get(row.problemId)
     const { id: _clientId, ...data } = row
+    if (row.id && id !== row.id) throw new AssignmentError(409, 'ASSIGNMENT_STALE', '作业题已变化，请刷新')
     if (id) {
       kept.add(id)
-      await tx.assignmentProblem.update({ where: { id }, data })
+      await tx.assignmentProblem.update({ where: { id, problemId: row.problemId }, data: {
+        alias: data.alias, orderIndex: data.orderIndex, category: data.category, required: data.required,
+        maxScore: data.maxScore, targetScore: data.targetScore, weight: data.weight, completionPolicy: data.completionPolicy,
+      } })
     } else {
       const created = await tx.assignmentProblem.create({ data: { ...data, assignmentId } })
       kept.add(created.id)
@@ -708,6 +742,7 @@ async function applyAssignmentProblems(tx: Prisma.TransactionClient, assignmentI
       addedCanonicalProblemIds.push(row.problemId)
     }
   }
+  if (newProblemIds.length) await freezeAssignmentProblems(tx, assignmentId, userId, newProblemIds)
   const removed = existing.filter(item => !kept.has(item.id))
   if (removed.length) await tx.assignmentProblem.updateMany({ where: { assignmentId, id: { in: removed.map(item => item.id) } }, data: { removedAt: new Date() } })
   const recipients = await tx.assignmentRecipient.findMany({ where: { assignmentId, status: { notIn: ['REMOVED', 'EXEMPT'] } }, select: { id: true } })
@@ -773,120 +808,16 @@ export async function replaceAssignmentProblems(userId: number, assignmentId: nu
   if (!ASSIGNMENT_PROBLEM_EDITABLE_STATUSES.has(assignment.status)) throw new AssignmentError(409, 'ASSIGNMENT_FROZEN', '作业结束后不能修改题目')
   const expectedRevision = clientRevision(body)
   const rows = body?.problems
-  const problemIds = (Array.isArray(rows) && rows.length === 0) ? [] : validateProblemRows(rows).map(value => Number(value)).filter(Number.isSafeInteger)
-  const problems = await prisma.problem.findMany({
-    where: { id: { in: problemIds }, status: { not: 'archived' } },
-    include: { TestSetSlots: { where: { slot: 'STABLE' } }, ProblemStatement: { where: { type: 'statement', isVisible: true }, orderBy: [{ language: 'asc' }, { createdAt: 'asc' }], select: { id: true, format: true, language: true, content: true, fileUrl: true } } },
-  })
-  const problemMap = new Map(problems.map(problem => [problem.id, problem]))
-  for (const problem of problems) {
-    const dataGate = evaluateProblemDataSubmission(await assignmentDataStatus(userId, problem.id, assignment.organizationId, assignment.id))
-    if (!dataGate.ok) {
-      throw new AssignmentError(422, 'ASSIGNMENT_PROBLEM_NOT_READY', `题目 ${problem.problemId} 暂不可用于发布：${dataGate.message}`, { problemId: problem.id, reasonCode: dataGate.reasonCodes[0] || 'UNKNOWN' })
-    }
-  }
-  const [account, orgGrants, existingLinked] = await Promise.all([
-    globalAccount(userId),
-    prisma.platformProblemAccessGrant.findMany({
-      where: { organizationId: assignment.organizationId, problemId: { in: problems.map(item => item.id) } },
-      select: { problemId: true },
-    }),
-    prisma.assignmentProblem.findMany({ where: { assignmentId: assignment.id }, select: { problemId: true } }),
-  ])
-  const grantedIds = new Set(orgGrants.map(item => item.problemId))
-  const existingLinkedIds = new Set(existingLinked.map(item => item.problemId))
-  const isAdmin = account?.role === 'super_admin' || account?.role === 'platform_admin'
-  const normalized = rows.map((row: any, index: number) => {
-    const problem = problemMap.get(Number(row.problemId))
-    const platformUsable = Boolean(
-      problem && problem.libraryScope === 'platform' && problem.status === 'published'
-      && (problem.visibility === 'public' || grantedIds.has(problem.id) || existingLinkedIds.has(problem.id)),
-    )
-    const schoolUsable = Boolean(
-      problem && problem.libraryScope === 'school' && problem.organizationId === assignment.organizationId
-      && (problem.status === 'published' || problem.ownerId === userId),
-    )
-    if (!problem || (!isAdmin && !platformUsable && !schoolUsable)) {
-      throw new AssignmentError(422, 'ASSIGNMENT_PROBLEM_UNAVAILABLE', `第 ${index + 1} 道题不可用`)
-    }
-    const stable = problem.TestSetSlots[0]
-    if (!stable) throw new AssignmentError(422, 'ASSIGNMENT_TEST_DATA_UNAVAILABLE', `第 ${index + 1} 道题尚未配置正式测试数据`)
-    const maxScore = boundedInteger(row.maxScore, 1, 1000, `第 ${index + 1} 道题满分`, 100)
-    const targetScore = boundedInteger(row.targetScore, 0, maxScore, `第 ${index + 1} 道题目标分`, maxScore)
-    const rawAlias = row.alias == null ? '' : String(row.alias).trim()
-    return {
-      id: row.id ? Number(row.id) : null,
-      problemId: problem.id,
-      alias: rawAlias ? boundedText(rawAlias, 50, `第 ${index + 1} 道题别名`) : null,
-      orderIndex: index,
-      category: enumValue(row.category, PROBLEM_CATEGORIES, 'REQUIRED', '题目分类'),
-      required: row.required === undefined ? String(row.category || 'REQUIRED').toUpperCase() === 'REQUIRED' : Boolean(row.required),
-      maxScore, targetScore,
-      judgeMaxScore: judgeMaxScoreFromSnapshot(stable.judgeConfig, stable.mode),
-      weight: boundedInteger(row.weight, 1, 10_000, `第 ${index + 1} 道题权重`, 100),
-      completionPolicy: enumValue(row.completionPolicy, COMPLETION_POLICIES, stable.mode === 'acm' ? 'AC' : 'TARGET_SCORE', '完成条件'),
-      judgeConfigSnapshot: stable.judgeConfig,
-      judgeConfigHash: stable.judgeConfigHash,
-      stableFencingToken: stable.fencingToken,
-      stableGraphHash: stable.graphHash,
-      stableManifestHash: stable.datasetManifestHash,
-      settings: assignmentProblemSnapshotSettings(null, problem.title, problem.ProblemStatement.map(statement => ({ id: String(statement.id), format: statement.format, language: statement.language, content: statement.content, fileUrl: statement.fileUrl }))),
-    }
-  })
+  if (!Array.isArray(rows)) throw new AssignmentError(422, 'INVALID_ASSIGNMENT_PROBLEMS', '请选择有效题目')
+  const prepared = await prepareAssignmentProblems(userId, assignment, rows)
   await prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`assignment:${assignmentId}`}, 0)) IS NULL AS locked`
     const current = await tx.assignment.findUnique({ where: { id: assignmentId }, select: { status: true, statusRevision: true } })
     if (!current || !ASSIGNMENT_PROBLEM_EDITABLE_STATUSES.has(current.status)) throw new AssignmentError(409, 'ASSIGNMENT_FROZEN', '作业已取消，不能修改题目')
     if (current.statusRevision !== expectedRevision) throw new AssignmentError(409, 'ASSIGNMENT_STALE', '作业已被其他管理员修改，请刷新')
-    const existing = await tx.assignmentProblem.findMany({ where: { assignmentId, removedAt: null }, select: { id: true, problemId: true, category: true, required: true, maxScore: true, targetScore: true, weight: true, completionPolicy: true } })
-    const existingByProblem = new Map(existing.map(item => [item.problemId, item.id]))
-    if (current.status !== 'SCHEDULED') {
-      for (const row of normalized) {
-        const id = row.id && existing.some(item => item.id === row.id) ? row.id : existingByProblem.get(row.problemId)
-        const previous = id ? existing.find(item => item.id === id) : undefined
-        if (previous && (previous.category !== row.category || previous.required !== row.required || previous.maxScore !== row.maxScore || previous.targetScore !== row.targetScore || previous.weight !== row.weight || previous.completionPolicy !== row.completionPolicy)) {
-          throw new AssignmentError(409, 'ASSIGNMENT_PROBLEM_CONFIG_LOCKED', '作业已开始，已有题目的评分和完成条件不能修改；可以调整题目顺序、别名或增删题目')
-        }
-      }
-    }
-    const kept = new Set<number>()
-    if (existing.length) await tx.assignmentProblem.updateMany({ where: { assignmentId, removedAt: null }, data: { orderIndex: { increment: 10_000 } } })
-    const newProblemIds: number[] = []
-    const addedCanonicalProblemIds: number[] = []
-    for (const row of normalized) {
-      const id = row.id && existing.some(item => item.id === row.id) ? row.id : existingByProblem.get(row.problemId)
-      const { id: _clientId, ...data } = row
-      if (id) {
-        kept.add(id)
-        await tx.assignmentProblem.update({ where: { id }, data })
-      } else {
-        const source = await tx.problem.findUnique({
-          where: { id: row.problemId },
-          select: { title: true, ProblemStatement: { where: { type: 'statement', isVisible: true }, orderBy: [{ language: 'asc' }, { createdAt: 'asc' }], select: { id: true, format: true, language: true, content: true, fileUrl: true } } },
-        })
-        if (!source) throw new AssignmentError(422, 'ASSIGNMENT_PROBLEM_UNAVAILABLE', '题目不存在或已不可用')
-        const created = await tx.assignmentProblem.create({ data: {
-          ...data,
-          assignmentId,
-          settings: assignmentProblemSnapshotSettings(null, source.title, source.ProblemStatement),
-        } })
-        kept.add(created.id)
-        newProblemIds.push(created.id)
-        addedCanonicalProblemIds.push(row.problemId)
-      }
-    }
-    const removed = existing.filter(item => !kept.has(item.id))
-    if (removed.length) await tx.assignmentProblem.updateMany({ where: { assignmentId, id: { in: removed.map(item => item.id) } }, data: { removedAt: new Date() } })
-    {
-      const recipients = await tx.assignmentRecipient.findMany({ where: { assignmentId, status: { notIn: ['REMOVED', 'EXEMPT'] } }, select: { id: true } })
-      if (newProblemIds.length) {
-      await tx.assignmentProblemProgress.createMany({ data: recipients.flatMap(recipient => newProblemIds.map(assignmentProblemId => ({ assignmentId, assignmentProblemId, recipientId: recipient.id }))), skipDuplicates: true })
-      }
-      for (const recipient of recipients) await recomputeRecipientCompletion(tx, assignmentId, recipient.id)
-    }
+    await applyAssignmentProblems(tx, assignmentId, current.status, userId, prepared)
     await tx.assignment.update({ where: { id: assignmentId }, data: { statusRevision: { increment: 1 } } })
-    await appendEvent(tx, assignmentId, 'assignment.problems_replaced', userId, { problemIds, addedProblemIds: addedCanonicalProblemIds, removedProblemIds: removed.map(item => item.problemId) })
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 10_000, timeout: 60_000 })
   return serializeAssignment((await loadAssignment(assignmentId))!)
 }
 
@@ -1022,7 +953,8 @@ export async function submitAssignmentSolution(userId: number, assignmentId: num
     if (error instanceof SubmissionIoError) throw new AssignmentError(422, error.code, error.message)
     throw error
   }
-  const choices = await resolveAssignmentLanguages(problem.problemId, problem.Problem.allowedLanguages, problem.judgeConfigSnapshot)
+  const frozen = await readActivityEvaluation(prisma, { activityType: 'assignment', referenceId: assignmentProblemId, problemId: problem.problemId })
+  const choices = await resolveAssignmentLanguages(problem.problemId, frozen ? frozen.allowedLanguages : problem.Problem.allowedLanguages, problem.judgeConfigSnapshot)
   if (!choices.languages.includes(language)) {
     throw new AssignmentError(choices.reason === 'judge_unavailable' ? 503 : 422, 'ASSIGNMENT_LANGUAGE_NOT_AVAILABLE',
       choices.reason === 'judge_unavailable' ? '评测节点暂不可用，请稍后重试' : '所选语言当前不可用，请重新选择')
@@ -1035,7 +967,8 @@ export async function submitAssignmentSolution(userId: number, assignmentId: num
     codeLength: Buffer.byteLength(code, 'utf8'), submitMethod: 'local', problemInternalId: String(problem.problemId),
     submitScope: 'assignment', assignmentId, assignmentProblemId, assignmentRecipientId: recipient.id, submissionPhase,
     testSetSlot: 'STABLE', judgeConfigHash: problem.judgeConfigHash, judgeConfigSnapshot: problem.judgeConfigSnapshot,
-    ...io, isGlobalVisible: true,
+    testSetGraphHash: problem.stableGraphHash, testSetFencingToken: problem.stableFencingToken, testSetManifestHash: problem.stableManifestHash,
+    ...io, isGlobalVisible: problem.Problem.libraryScope !== 'personal',
   }, { requestedBy: String(userId) })
   if (recipient.status === 'ASSIGNED') await prisma.assignmentRecipient.updateMany({ where: { id: recipient.id, status: 'ASSIGNED' }, data: { status: 'ACTIVE', startedAt: now } })
   return created
