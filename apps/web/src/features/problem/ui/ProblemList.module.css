@@ -6,31 +6,100 @@
 .listTitle { margin: 0; color: var(--text-primary); font-size: var(--text-base); font-weight: 650; }
 .listDescription { margin: 0; overflow: hidden; color: var(--text-secondary); font-size: var(--text-sm); line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .listMeta { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-top: auto; color: var(--text-muted); font-size: var(--text-xs); }
-.titleLink { color: var(--primary); font-weight: 650; }
-.titleLink:hover { text-decoration: underline; }
+.libraryPage { max-width: 76rem; margin-inline: auto; row-gap: var(--space-4); container-type: inline-size; }
+.libraryPage > header { align-items: center; }
+.viewTabs { border-bottom: 1px solid var(--border); }
+.viewTabs [role='tablist'] { border: 0; gap: var(--space-5); }
+.titleLink { color: var(--text-primary); font-weight: 650; }
+.titleLink:hover, .titleLink:focus-visible { color: var(--primary); text-decoration: underline; }
 .filterPanel {
   display: grid;
   gap: var(--space-3);
   background: var(--bg-card);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   padding: var(--space-4);
   min-width: 0;
 }
-.searchBar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); }
-.filterRow, .moreFields { display: flex; flex-wrap: wrap; align-items: start; gap: var(--space-2); }
-.filterRow > select { width: auto; max-width: 100%; }
-.filterRow > details { min-width: 0; max-width: 100%; }
-.moreFilters summary { width: fit-content; cursor: pointer; color: var(--text-secondary); }
-.moreFields { padding-top: var(--space-2); }
-.moreFields label { display: grid; gap: var(--space-1); min-width: min(100%, 10rem); }
-.titleCell { display: grid; gap: var(--space-1); min-width: min(36vw, 9rem); overflow-wrap: anywhere; }
+.filterGrid { display: grid; grid-template-columns: minmax(17rem, 2.5fr) repeat(3, minmax(7rem, 1fr)); align-items: end; gap: var(--space-3); }
+.searchBar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--space-2); }
+.filterOptions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2) var(--space-3); border-top: 1px solid var(--border); padding-top: var(--space-3); }
+.filterActions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); }
+.filterChevron { transition: transform var(--transition-fast); }
+[aria-expanded='true'] .filterChevron { transform: rotate(180deg); }
+.advancedFilters { min-width: 0; border-top: 1px solid var(--border); padding-top: var(--space-3); }
+.advancedFilters > details { margin-block: 0; border-top: 0; padding-top: 0; }
+.moreFields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); max-width: 36rem; gap: var(--space-3); margin-bottom: var(--space-4); }
+.results { min-width: 0; }
+.results > nav { border: 1px solid var(--border); border-radius: var(--radius-md); }
+.results table { min-width: 0; table-layout: fixed; }
+.results :is(th, td) { overflow-wrap: anywhere; }
+.results td { padding-block: var(--space-2); height: 3rem; }
+.results td.identifierColumn { color: var(--text-secondary); }
+.titleCell { display: grid; gap: var(--space-1); min-width: 0; overflow-wrap: anywhere; }
 .tagList { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .muted { color: var(--text-secondary); }
+.accepted, .failed, .untried { display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap; }
+.accepted { color: var(--success-text); }
+.failed { color: var(--error-text); }
+.untried { color: var(--text-muted); }
+.results .ownershipAction { padding: 0; min-height: var(--control-height-sm); color: var(--text-secondary); text-align: left; }
+.results .ownershipAction:hover { color: var(--primary); }
 .editLink { display: inline-flex; gap: var(--space-1); align-items: center; color: var(--primary); white-space: nowrap; }
 .secondaryActions { display: flex; justify-content: flex-end; }
 
-@media (max-width: 600px) {
+@container (width > 55rem) {
+  .results > div:has(> table):has(+ nav) { border-bottom: 0; border-end-start-radius: 0; border-end-end-radius: 0; }
+  .results > div:has(> table) + nav { border-start-start-radius: 0; border-start-end-radius: 0; }
+}
+
+@container (max-width: 49rem) {
+  .filterGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .searchBar { grid-column: 1 / -1; }
+}
+
+@container (max-width: 55rem) {
+  .results > nav { margin-top: var(--space-2); }
+  .results > nav > div:last-child { flex-wrap: wrap; min-width: 0; }
+  .results > div:has(> table) { border: 0; background: transparent; overflow: visible; }
+  .results table { display: block; }
+  .results thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+  .results tbody { display: grid; gap: var(--space-2); }
+  .results tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: baseline;
+    gap: var(--space-2) var(--space-3);
+    padding: var(--space-3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--bg-card);
+  }
+  .results tbody tr:hover { background: var(--bg-hover); }
+  .results tbody tr:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+  .results tbody tr td, .results tbody tr:focus-visible td {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-1);
+    height: auto;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    position: static;
+    background: transparent;
+    box-shadow: none;
+  }
+  .results td[data-label]:not(.titleColumn, .solveColumn)::before { content: attr(data-label); color: var(--text-muted); font-size: var(--text-xs); flex: none; }
+  .results td.titleColumn { grid-row: 1; grid-column: 1 / -1; font-size: var(--text-base); }
+  .results td:not([data-label]) { justify-content: flex-end; grid-column: 1 / -1; }
+  .results td > div:empty { display: none; }
+  .results .ownershipAction { min-height: 0; }
+}
+
+@container (max-width: 29rem) {
+  .libraryPage > header { flex-direction: row; gap: var(--space-2); }
+  .libraryPage > header > div:nth-child(2) { width: auto; }
   .filterPanel { padding: var(--space-3); }
-  .moreFields label { flex: 1 1 10rem; }
+  .filterGrid { gap: var(--space-2); }
+  .filterGrid select { padding-inline-start: var(--space-2); }
 }

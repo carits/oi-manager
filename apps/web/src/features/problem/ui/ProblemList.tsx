@@ -1,11 +1,11 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import Link from 'next/link'
 import { formatProblemDifficulty, ProblemContracts, type EndpointData } from '@oi-manager/contracts'
 import { parseProblemSearchInput } from '@oi-manager/shared'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { Pencil, Plus, RotateCcw, Search, Shuffle } from 'lucide-react'
+import { Check, ChevronDown, Minus, Pencil, Plus, RotateCcw, Search, Shuffle, SlidersHorizontal, X } from 'lucide-react'
 import { useAuth } from '@/features/auth'
 import { UserIdentityLink } from '@/features/user-profile'
 import { useResource } from '@/hooks/useResource'
@@ -13,6 +13,7 @@ import { publicErrorMessage } from '@/lib/humanErrors'
 import { OJ_PLATFORMS, ojPlatformDisplayName } from '@/lib/oj-platforms'
 import { Button } from '@/components/ui/Button'
 import { Checkbox, Input, Select } from '@/components/ui/FormControls'
+import { FormField } from '@/components/ui/FormField'
 import { PageFrame } from '@/components/ui/PageFrame'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Pagination } from '@/components/ui/Pagination'
@@ -89,6 +90,8 @@ export function ProblemList({ role }: ProblemListProps) {
   const [searchInput, setSearchInput] = useState(keyword)
   const [randomBusy, setRandomBusy] = useState(false)
   const [randomMessage, setRandomMessage] = useState('')
+  const [moreFiltersOpen, setMoreFiltersOpen] = useState(false)
+  const advancedFiltersId = useId()
   useEffect(() => setSearchInput(keyword), [keyword])
 
   const query = new URLSearchParams({ library: managing ? workspace.scope : 'discover', page: String(page), pageSize: String(pageSize) })
@@ -180,7 +183,7 @@ export function ProblemList({ role }: ProblemListProps) {
   }
 
   const titleColumn: Column<Problem> = {
-    key: 'title', label: '标题',
+    key: 'title', label: '标题', className: styles.titleColumn,
     render: problem => <div className={styles.titleCell}>
       <Link href={problemHref(problem.id)} className={styles.titleLink}>{problem.title}</Link>
       {showTags && Boolean(problem.algorithmTags?.length) && <div className={styles.tagList}>
@@ -189,19 +192,19 @@ export function ProblemList({ role }: ProblemListProps) {
     </div>,
   }
   const sourceColumn: Column<Problem> = {
-    key: 'platform', label: '来源', render: problem => ojPlatformDisplayName(problem.platform),
+    key: 'platform', label: '来源', width: '8rem', render: problem => ojPlatformDisplayName(problem.platform),
   }
   const difficultyColumn: Column<Problem> = {
-    key: 'difficulty', label: '难度', render: problem => difficultyBadge(problem.difficulty),
+    key: 'difficulty', label: '难度', width: '7.5rem', render: problem => difficultyBadge(problem.difficulty),
   }
-  const identifierColumn: Column<Problem> = { key: 'problemId', label: '题号' }
+  const identifierColumn: Column<Problem> = { key: 'problemId', label: '题号', width: '6rem', className: styles.identifierColumn }
   const columns: Column<Problem>[] = managing ? [
     identifierColumn,
     titleColumn,
     difficultyColumn,
     sourceColumn,
     {
-      key: 'status', label: workspace.scope === 'personal' ? '使用状态' : '发布状态',
+      key: 'status', label: workspace.scope === 'personal' ? '使用状态' : '发布状态', width: '7rem',
       render: problem => {
         const info = getPublishStatusPresentation(problem.status, workspace.scope)
         const label = workspace.scope === 'personal' && problem.status === 'active' ? '已启用' : info.text
@@ -209,38 +212,38 @@ export function ProblemList({ role }: ProblemListProps) {
       },
     },
     {
-      key: 'visibility', label: '可见范围',
+      key: 'visibility', label: '可见范围', width: '8rem',
       render: problem => {
         const info = getVisibilityPresentation(problem.visibility, problem.status, problem.libraryScope || workspace.scope)
         return <StatusBadge variant={info.variant}>{info.text}</StatusBadge>
       },
     },
     ...(workspace.scope === 'organization' ? [{
-      key: 'ownerName', label: '创建人',
+      key: 'ownerName', label: '创建人', width: '8rem',
       render: (problem: Problem) => problem.ownerName && problem.ownerId
         ? <UserIdentityLink id={problem.ownerId} name={problem.ownerName} />
         : '—',
     }] : []),
   ] : [
     {
-      key: 'solveStatus', label: '做题状态',
+      key: 'solveStatus', label: '做题状态', width: '7rem', className: styles.solveColumn,
       render: problem => problem.solveStatus === 'accepted'
-        ? <StatusBadge variant="success">已通过</StatusBadge>
+        ? <span className={styles.accepted}><Check size={14} aria-hidden="true" />已通过</span>
         : problem.solveStatus === 'failed'
-          ? <StatusBadge variant="error">未通过</StatusBadge>
-          : <span className={styles.muted}>未尝试</span>,
+          ? <span className={styles.failed}><X size={14} aria-hidden="true" />未通过</span>
+          : <span className={styles.untried}><Minus size={14} aria-hidden="true" />未尝试</span>,
     },
     identifierColumn,
     titleColumn,
     difficultyColumn,
     sourceColumn,
     {
-      key: 'ownerName', label: '归属',
+      key: 'ownerName', label: '归属', width: '9rem',
       render: problem => {
         const label = ownershipLabel(problem, user?.userId)
         const scope = problem.libraryScope === 'personal' && problem.ownerId === user?.userId && workspace.scope === 'personal'
           ? 'mine' : problem.libraryScope
-        return scope && scope !== 'personal' ? <Button variant="ghost" size="sm" type="button"
+        return scope && scope !== 'personal' ? <Button variant="text" size="sm" type="button" className={styles.ownershipAction}
           onClick={() => navigate({ library: null, ownership: scope, page: null })}>
           {label}
         </Button> : <span>{label}</span>
@@ -249,6 +252,7 @@ export function ProblemList({ role }: ProblemListProps) {
   ]
 
   const parsedKeyword = parseProblemSearchInput(keyword)
+  const hasAdvancedFilters = Boolean(visibility || ownerId || judgeReadiness || tagFilterKeys.some(key => searchParams.has(key)))
   const emptyDescription = parsedKeyword && parsedKeyword.platform && platform && parsedKeyword.platform !== platform
     ? '搜索中的来源与当前来源筛选不一致。'
     : keyword ? '请检查题号、标题或当前筛选条件。' : undefined
@@ -258,7 +262,7 @@ export function ProblemList({ role }: ProblemListProps) {
     ...(canManage ? [{ value: 'manage' as const, label: manageLabel }] : []),
   ]
 
-  return <PageFrame>
+  return <PageFrame className={styles.libraryPage}>
     <PageHeader title={transferView ? '复制与迁移记录' : '题库'} actions={<ToolbarGroup>
       {transferView ? <Button variant="secondary" onClick={() => navigate({ view, fromView: null })}>返回题库</Button> : <>
         {canFetchProblems && !managing && <Button variant="secondary" icon={<Shuffle size={16} />}
@@ -270,78 +274,90 @@ export function ProblemList({ role }: ProblemListProps) {
       </>}
     </ToolbarGroup>} />
     {transferView ? <ProblemTransferCenter key={sessionKey || 'anonymous'} /> : <>
-      {tabItems.length > 1 && <Tabs label="题库视图" value={view} onChange={switchView} items={tabItems} />}
+      {tabItems.length > 1 && <div className={styles.viewTabs}><Tabs label="题库视图" value={view} onChange={switchView} items={tabItems} /></div>}
       {randomMessage && <p role="status" className={styles.muted}>{randomMessage}</p>}
-      {canFetchProblems && <section className={styles.filterPanel} aria-label="查找题目">
-        <form className={styles.searchBar} onSubmit={event => { event.preventDefault(); search() }}>
-          <Input value={searchInput} onChange={event => setSearchInput(event.target.value)}
-            placeholder="搜索题号或标题" aria-label="搜索题号或标题" />
-          <Button type="submit" icon={<Search size={16} />}>搜索</Button>
-        </form>
-        <div className={styles.filterRow}>
-          {!managing && <Select aria-label="归属" value={ownership}
+      {canFetchProblems && <section className={styles.filterPanel} aria-label="题目筛选">
+        <form className={styles.filterGrid} onSubmit={event => { event.preventDefault(); search() }}>
+          <div className={styles.searchBar}>
+            <FormField label="题号或标题"><Input value={searchInput} onChange={event => setSearchInput(event.target.value)}
+              placeholder="输入关键词，如 P1000" /></FormField>
+            <Button type="submit" icon={<Search size={16} />}>搜索</Button>
+          </div>
+          <FormField label="来源"><Select value={platform} onChange={event => navigate({ platform: event.target.value || null, page: null })}>
+            {OJ_PLATFORMS.map(option => <option key={option.value} value={option.value}>{option.value ? option.label : '全部来源'}</option>)}
+          </Select></FormField>
+          {!managing && <FormField label="归属"><Select value={ownership}
             onChange={event => navigate({ library: null, ownership: event.target.value || null, page: null })}>
             <option value="">全部归属</option>
             <option value="platform">平台</option>
             {workspace.scope === 'organization' && canManage && <option value="organization">本组织</option>}
             <option value="personal">个人</option>
             {workspace.scope === 'personal' && canManage && <option value="mine">我</option>}
-          </Select>}
-          {managing && <Select aria-label="状态" value={status} onChange={event => navigate({ status: event.target.value || null, page: null })}>
+          </Select></FormField>}
+          {managing && <FormField label="状态"><Select value={status} onChange={event => navigate({ status: event.target.value || null, page: null })}>
             <option value="">全部状态</option>
             <option value="draft">草稿</option>
             <option value={workspace.scope === 'personal' ? 'active' : 'published'}>{workspace.scope === 'personal' ? '已启用' : '已发布'}</option>
             {workspace.scope !== 'organization' && <option value="archived">已归档</option>}
-          </Select>}
-          <ProblemDifficultyFilters query={searchParams.toString()} onChange={navigate} />
-          <ProblemTagFilters query={searchParams.toString()} onChange={navigate} />
-          {!managing && <Checkbox label="显示算法标签" checked={showTags}
-            onChange={event => navigate({ algorithmTags: event.target.checked ? 'true' : null })} />}
-          {hasFilters && <Button variant="ghost" type="button" icon={<RotateCcw size={16} />} onClick={resetFilters}>重置筛选</Button>}
-        </div>
-        <details className={styles.moreFilters} open={platform || visibility || ownerId || judgeReadiness ? true : undefined}>
-          <summary>更多筛选</summary>
-          <div className={styles.moreFields}>
-            <label>来源<Select value={platform} onChange={event => navigate({ platform: event.target.value || null, page: null })}>
-              {OJ_PLATFORMS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </Select></label>
-            {managing && <label>可见范围<Select value={visibility} onChange={event => navigate({ visibility: event.target.value || null, page: null })}>
-              {visibilityFilterOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </Select></label>}
-            {Boolean(creators.data?.length) && <label>创建人<Select value={ownerId} onChange={event => navigate({ ownerId: event.target.value || null, page: null })}>
-              <option value="">全部创建人</option>
-              {creators.data?.map(creator => <option key={creator.id} value={creator.id}>{creator.name}</option>)}
-            </Select></label>}
-            {managing && workspace.scope === 'platform' && <label>本地评测状态<Select value={judgeReadiness}
-              onChange={event => navigate({ judgeReadiness: event.target.value || null, page: null })}>
-              <option value="">全部评测状态</option>
-              <option value="ready">可评测</option>
-              <option value="pending">待处理</option>
-              <option value="not_ready">未就绪</option>
-            </Select></label>}
+          </Select></FormField>}
+          <ProblemDifficultyFilters compact query={searchParams.toString()} onChange={navigate} />
+        </form>
+        <div className={styles.filterOptions}>
+          <Button variant="secondary" size="sm" icon={<SlidersHorizontal size={15} aria-hidden="true" />}
+            aria-expanded={moreFiltersOpen} aria-controls={advancedFiltersId} onClick={() => setMoreFiltersOpen(open => !open)}>
+            {hasAdvancedFilters ? '更多筛选（已应用）' : '更多筛选'}<ChevronDown size={14} aria-hidden="true" className={styles.filterChevron} />
+          </Button>
+          <div className={styles.filterActions}>
+            {!managing && <Checkbox label="显示算法标签" checked={showTags}
+              onChange={event => navigate({ algorithmTags: event.target.checked ? 'true' : null })} />}
+            {hasFilters && <Button variant="text" size="sm" icon={<RotateCcw size={14} />} onClick={resetFilters}>重置筛选</Button>}
           </div>
-        </details>
+        </div>
+        <div id={advancedFiltersId} className={styles.advancedFilters} hidden={!moreFiltersOpen}>
+          {moreFiltersOpen && <>
+            {managing && <div className={styles.moreFields}>
+              <FormField label="可见范围"><Select value={visibility} onChange={event => navigate({ visibility: event.target.value || null, page: null })}>
+                {visibilityFilterOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+              </Select></FormField>
+              {Boolean(creators.data?.length) && <FormField label="创建人"><Select value={ownerId} onChange={event => navigate({ ownerId: event.target.value || null, page: null })}>
+                <option value="">全部创建人</option>
+                {creators.data?.map(creator => <option key={creator.id} value={creator.id}>{creator.name}</option>)}
+              </Select></FormField>}
+              {workspace.scope === 'platform' && <FormField label="本地评测状态"><Select value={judgeReadiness}
+                onChange={event => navigate({ judgeReadiness: event.target.value || null, page: null })}>
+                <option value="">全部评测状态</option>
+                <option value="ready">可评测</option>
+                <option value="pending">待处理</option>
+                <option value="not_ready">未就绪</option>
+              </Select></FormField>}
+            </div>}
+            <ProblemTagFilters query={searchParams.toString()} onChange={navigate} />
+          </>}
+        </div>
       </section>}
-      <Table<Problem>
-        caption={managing ? manageLabel : '可练习的题目'}
-        data={resource.data?.data || []}
-        loading={directory.state.state === 'pending' || resource.state.state === 'pending'}
-        refreshing={resource.state.state === 'ready' && resource.state.refreshing}
-        error={directory.error?.userMessage || (resource.state.state === 'error' ? resource.state.error.userMessage : undefined)}
-        onRetry={directory.error ? directory.retry : resource.retry}
-        emptyText={keyword ? '未找到匹配题目' : '暂无题目'}
-        emptyDescription={emptyDescription}
-        onRowClick={openProblem}
-        actions={managing ? problem => problem.permissions?.canEdit
-          ? <Link href={problemManagementHref(pathPrefix, String(problem.id), { returnTo })} className={styles.editLink}>
-              <Pencil size={15} aria-hidden="true" />{problem.status === 'draft' ? '继续编辑' : '编辑'}
-            </Link>
-          : null : undefined}
-        columns={columns}
-      />
-      {total > 0 && <Pagination currentPage={page} totalPages={resource.data?.totalPages || 1} total={total}
-        pageSize={pageSize} onPageChange={next => navigate({ page: next <= 1 ? null : String(next) })}
-        onPageSizeChange={next => navigate({ pageSize: String(next), page: null })} />}
+      <div className={styles.results}>
+        <Table<Problem>
+          stackOnMobile
+          caption={managing ? manageLabel : '可练习的题目'}
+          data={resource.data?.data || []}
+          loading={directory.state.state === 'pending' || resource.state.state === 'pending'}
+          refreshing={resource.state.state === 'ready' && resource.state.refreshing}
+          error={directory.error?.userMessage || (resource.state.state === 'error' ? resource.state.error.userMessage : undefined)}
+          onRetry={directory.error ? directory.retry : resource.retry}
+          emptyText={keyword ? '未找到匹配题目' : '暂无题目'}
+          emptyDescription={emptyDescription}
+          onRowClick={openProblem}
+          actions={managing ? problem => problem.permissions?.canEdit
+            ? <Link href={problemManagementHref(pathPrefix, String(problem.id), { returnTo })} className={styles.editLink}>
+                <Pencil size={15} aria-hidden="true" />{problem.status === 'draft' ? '继续编辑' : '编辑'}
+              </Link>
+            : null : undefined}
+          columns={columns}
+        />
+        {total > 0 && <Pagination currentPage={page} totalPages={resource.data?.totalPages || 1} total={total}
+          pageSize={pageSize} onPageChange={next => navigate({ page: next <= 1 ? null : String(next) })}
+          onPageSizeChange={next => navigate({ pageSize: String(next), page: null })} />}
+      </div>
       {directory.data?.transfersEnabled && <div className={styles.secondaryActions}>
         <Button variant="ghost" onClick={() => navigate({ view: 'transfers', fromView: view })}>复制与迁移记录</Button>
       </div>}
