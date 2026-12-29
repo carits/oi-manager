@@ -108,11 +108,25 @@ DEPLOY_BRANCH="${OI_MANAGER_DEPLOY_BRANCH:-main}"
 # 在部署锁保护下同步目标提交，避免 CI 并发更新工作树干扰正在进行的发布。
 if [[ -n "$SYNC_COMMIT" ]]; then
   [[ "$SYNC_COMMIT" =~ ^[0-9a-f]{7,40}$ ]] || deploy_fail "非法目标提交号：$SYNC_COMMIT"
+  if [[ "$DRY_RUN" != true ]]; then
+    git fetch origin "$DEPLOY_BRANCH"
+  fi
+fi
+
+# 正式发布只允许沿当前 API 的提交历史向前走。恢复旧版本使用独立恢复入口。
+# 在改动工作树、执行迁移或安装中继前就拦截漏合入的线上修复。
+if [[ "$DEPLOY_BRANCH" == main ]]; then
+  TARGET_COMMIT="$(git rev-parse --verify "${SYNC_COMMIT:-HEAD}^{commit}")"
+  curl --fail --silent --show-error --max-time 5 http://127.0.0.1:3002/api/readiness \
+    | node "$ROOT_DIR/scripts/check-production-api-lineage.cjs" "$TARGET_COMMIT" \
+    || deploy_fail "正式 API 版本保护检查失败，未进入部署。若需回退请使用 pnpm deploy:restore"
+fi
+
+if [[ -n "$SYNC_COMMIT" ]]; then
   if [[ "$DRY_RUN" == true ]]; then
     deploy_log "演练：在部署锁内同步分支 $DEPLOY_BRANCH 到 $SYNC_COMMIT"
   else
     deploy_log "在部署锁内同步代码：$DEPLOY_BRANCH -> $SYNC_COMMIT"
-    git fetch origin "$DEPLOY_BRANCH"
     git checkout "$DEPLOY_BRANCH"
     git reset --hard "$SYNC_COMMIT"
   fi

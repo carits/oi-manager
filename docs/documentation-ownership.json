@@ -298,6 +298,8 @@
         "scripts/verify-*runtime*.sh",
         "scripts/package-ops-release.mjs",
         "scripts/verify-ops-release.mjs",
+        "scripts/deploy-production.sh",
+        "scripts/check-production-api-lineage*.cjs",
         "scripts/lib/ops-package-*.mjs",
         "scripts/backup-*.sh",
         "scripts/restore-*.sh",

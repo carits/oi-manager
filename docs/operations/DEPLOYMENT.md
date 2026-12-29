@@ -27,6 +27,8 @@ source_of_truth: scripts/deploy-production.sh, scripts/lib/*.sh, deploy/systemd/
 4. 原子切换 API 活动指针（`api-active-upstream`）与 Nginx Web 上游配置（`/etc/nginx/conf.d/oi-manager-web-upstream.conf` + `nginx -t && systemctl reload nginx`），排空旧槽位，再交接 `oi-manager-worker` 与 `oi-manager-executor@1`。`api-router.mjs` 未变更时不重启 Router，独立 `oi-manager-judge.service` 默认不随主应用发布重启（需更新时显式传入 `--restart-judge`）。
 5. `--cleanup` 默认保留当前活动版本与最近 **3 个**历史稳定 Release（`OI_MANAGER_KEEP_RELEASES=3`），不删除历史备份与任何被槽位、systemd 或活进程引用的制品。
 
+`main` 正式发布在改动工作树、迁移或安装服务前读取 Router 返回的活动 API 运行身份，并验证活动提交是候选提交本身或祖先。本地缺少活动提交、运行身份无法确认、候选遗漏线上热修复时，日常发布停止。先把线上修复纳入发布主线，再重试。经批准的历史版本回退使用下述恢复入口。
+
 人工紧急恢复入口：
 
     sudo pnpm deploy:restore -- --list
