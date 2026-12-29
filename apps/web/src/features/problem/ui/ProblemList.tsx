@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { formatProblemDifficulty, ProblemContracts, type EndpointData } from '@oi-manager/contracts'
 import { parseProblemSearchInput } from '@oi-manager/shared'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { ChevronDown, CircleCheck, Pencil, Plus, RotateCcw, Search, Shuffle, SlidersHorizontal } from 'lucide-react'
+import { Check, ChevronDown, Minus, Pencil, Plus, RotateCcw, Search, Shuffle, SlidersHorizontal, X } from 'lucide-react'
 import { useAuth } from '@/features/auth'
 import { UserIdentityLink } from '@/features/user-profile'
 import { useResource } from '@/hooks/useResource'
@@ -45,6 +45,20 @@ const filterKeys = [
 function difficultyBadge(difficulty?: string | null) {
   const label = formatProblemDifficulty(difficulty)
   return <StatusBadge variant="neutral" style={difficultyColorStyle(label)}>{label}</StatusBadge>
+}
+
+function practiceMark(status: Problem['solveStatus'], showProgress: boolean) {
+  if (status === 'accepted') {
+    return <span className={styles.accepted} role="img" aria-label="已通过" title="已通过">
+      <Check size={17} strokeWidth={2.5} aria-hidden="true" />
+    </span>
+  }
+  if (showProgress && status === 'failed') {
+    return <span className={styles.attempted} role="img" aria-label="已尝试" title="已尝试">
+      <X size={16} strokeWidth={2.5} aria-hidden="true" />
+    </span>
+  }
+  return <Minus size={16} className={styles.placeholder} aria-hidden="true" />
 }
 
 function ownershipLabel(problem: Problem, userId?: number) {
@@ -186,18 +200,7 @@ export function ProblemList({ role }: ProblemListProps) {
   const titleColumn: Column<Problem> = {
     key: 'title', label: '标题', className: styles.titleColumn,
     render: problem => <div className={styles.titleCell}>
-      <div className={styles.titleLine}>
-        <Link href={problemHref(problem.id)} className={styles.titleLink}>{problem.title}</Link>
-        {!managing && problem.solveStatus === 'accepted' && (
-          <span className={styles.accepted} title="已通过">
-            <CircleCheck size={16} aria-hidden="true" />
-            <span className={showProgress ? undefined : 'sr-only'}>已通过</span>
-          </span>
-        )}
-        {!managing && showProgress && problem.solveStatus === 'failed' && (
-          <span className={styles.attempted}>已尝试</span>
-        )}
-      </div>
+      <Link href={problemHref(problem.id)} className={styles.titleLink}>{problem.title}</Link>
       {showTags && Boolean(problem.algorithmTags?.length) && <div className={styles.tagList}>
         {problem.algorithmTags?.map(tag => <StatusBadge key={tag} variant="neutral">{tag}</StatusBadge>)}
       </div>}
@@ -237,7 +240,15 @@ export function ProblemList({ role }: ProblemListProps) {
         : '—',
     }] : []),
   ] : [
-    identifierColumn,
+    {
+      ...identifierColumn,
+      className: styles.practiceNumber,
+      width: '8rem',
+      render: problem => <span className={styles.numberLine}>
+        {practiceMark(problem.solveStatus, showProgress)}
+        <span>{problem.problemId}</span>
+      </span>,
+    },
     titleColumn,
     difficultyColumn,
     sourceColumn,

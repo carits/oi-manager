@@ -60,7 +60,7 @@ it.each([
   expect(page).not.toMatch(/本地评测|待完善|正式 10|样例 0/)
 })
 
-it.each(['/personal/problems', '/org/42/problems'])('找题默认只在已通过题名旁标记进度 %s', pathname => {
+it.each(['/personal/problems', '/org/42/problems'])('找题默认在题号前标记通过，标题不附加进度 %s', pathname => {
   Object.assign(navigation, { pathname, query: '' })
   const page = renderToStaticMarkup(<ProblemList role={pathname.startsWith('/org/') ? 'teacher' : 'student'} />)
   expect(page).toContain('显示练习进度')
@@ -69,7 +69,9 @@ it.each(['/personal/problems', '/org/42/problems'])('找题默认只在已通过
   expect(page).toContain('矩阵旋转')
   expect(page).not.toMatch(/做题状态|未通过|未尝试|已尝试/)
   expect(page.match(/title="已通过"/g)).toHaveLength(1)
-  expect(page).toMatch(/整数查找<\/a><span [^>]*title="已通过"/)
+  expect(page).toMatch(/title="已通过"[^]*?<\/svg><\/span><span>1000<\/span>/)
+  expect(page).toMatch(/整数查找<\/a><\/div><\/td>/)
+  expect(page).not.toContain('circle-check')
 })
 
 it('默认统一找题，按需读取并显示算法标签', () => {

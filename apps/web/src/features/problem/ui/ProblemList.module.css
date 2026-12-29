@@ -10,8 +10,8 @@
 .libraryPage > header { align-items: center; }
 .viewTabs { border-bottom: 1px solid var(--border); }
 .viewTabs [role='tablist'] { border: 0; gap: var(--space-5); }
-.titleLink { color: var(--text-primary); font-weight: 650; }
-.titleLink:hover, .titleLink:focus-visible { color: var(--primary); text-decoration: underline; }
+.titleLink { color: var(--primary); font-weight: 500; width: fit-content; }
+.titleLink:hover, .titleLink:focus-visible { color: var(--primary-hover); text-decoration: underline; }
 .filterPanel {
   display: grid;
   gap: var(--space-3);
@@ -41,13 +41,14 @@
 .results td { padding-block: var(--space-2); height: 3rem; }
 .results td.identifierColumn { color: var(--text-secondary); }
 .titleCell { display: grid; gap: var(--space-1); min-width: 0; overflow-wrap: anywhere; }
-.titleLine { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .tagList { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .muted { color: var(--text-secondary); }
-.accepted, .attempted { flex: none; font-size: var(--text-xs); }
-.accepted { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--success-text); }
-.accepted svg { color: var(--success); }
-.attempted { color: var(--text-muted); }
+.results th.practiceNumber { padding-inline-start: calc(var(--space-4) + var(--space-8)); }
+.numberLine { display: grid; grid-template-columns: var(--space-4) minmax(0, 1fr); gap: var(--space-4); align-items: center; }
+.accepted, .attempted { display: grid; place-items: center; }
+.accepted { color: var(--success); }
+.attempted { color: var(--error); }
+.placeholder { color: var(--text-muted); opacity: 0.65; }
 .results .ownershipAction { padding: 0; min-height: var(--control-height-sm); color: var(--text-secondary); text-align: left; }
 .results .ownershipAction:hover { color: var(--primary); }
 .editLink { display: inline-flex; gap: var(--space-1); align-items: center; color: var(--primary); white-space: nowrap; }
@@ -94,7 +95,8 @@
     background: transparent;
     box-shadow: none;
   }
-  .results td[data-label]:not(.titleColumn)::before { content: attr(data-label); color: var(--text-muted); font-size: var(--text-xs); flex: none; }
+  .results td[data-label]:not(.titleColumn, .practiceNumber)::before { content: attr(data-label); color: var(--text-muted); font-size: var(--text-xs); flex: none; }
+  .numberLine { gap: var(--space-2); }
   .results td.titleColumn { grid-row: 1; grid-column: 1 / -1; font-size: var(--text-base); }
   .results td:not([data-label]) { justify-content: flex-end; grid-column: 1 / -1; }
   .results td > div:empty { display: none; }
