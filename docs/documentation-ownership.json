@@ -61,6 +61,8 @@
         "apps/server/src/modules/oj-fetcher/**",
         "apps/server/src/modules/solution/**",
         "apps/server/src/modules/testdata/**",
+        "apps/server/scripts/repair-fixed-home-data.cjs",
+        "apps/server/scripts/reconcile-fixed-home-import-receipts.cjs",
         "apps/web/src/features/problem/**",
         "apps/web/src/features/problem-tags-admin/**",
         "apps/web/src/features/problem-selection/**",
