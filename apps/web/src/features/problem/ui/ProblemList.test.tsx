@@ -30,6 +30,7 @@ vi.mock('@/hooks/useResource', () => ({
         id: 79,
         platform: 'carits',
         libraryScope: 'organization',
+        visibility: 'public',
         problemId: '1000',
         title: '整数查找',
         status: 'published',
@@ -39,7 +40,7 @@ vi.mock('@/hooks/useResource', () => ({
         solveStatus: 'accepted',
         algorithmTags: ['二分查找'],
         localEvaluation: { state: 'incomplete', formalCaseCount: 10, sampleCaseCount: 0 },
-      }, { id: 80, problemId: '1001', title: '数组求和', solveStatus: 'failed' },
+      }, { id: 80, problemId: '1001', title: '数组求和', solveStatus: 'failed', visibility: 'private' },
       { id: 81, problemId: '1002', title: '矩阵旋转' }] } }
     }
     return { state }
@@ -63,16 +64,21 @@ it.each([
   expect(page).not.toMatch(/本地评测|待完善|正式 10|样例 0/)
 })
 
-it.each(['/personal/problems', '/org/42/problems'])('找题默认在题号前标记通过，标题不附加进度 %s', pathname => {
+it.each(['/personal/problems', '/org/42/problems'])('找题使用六列表格，默认仅显示已通过状态 %s', pathname => {
   Object.assign(navigation, { pathname, query: '' })
   const page = renderToStaticMarkup(<ProblemList role={pathname.startsWith('/org/') ? 'teacher' : 'student'} />)
   expect(page).toContain('显示练习进度')
-  expect(page).toMatch(/<th [^>]*>题号<\/th><th [^>]*>标题<\/th>/)
+  expect([...page.matchAll(/<th [^>]*>([^<]+)<\/th>/g)].map(match => match[1]))
+    .toEqual(['来源平台', '题号', '做题状态', '标题', '可见范围', '难度'])
   expect(page).toContain('数组求和')
   expect(page).toContain('矩阵旋转')
-  expect(page).not.toMatch(/做题状态|未通过|未尝试|已尝试/)
-  expect(page.match(/title="已通过"/g)).toHaveLength(1)
-  expect(page).toMatch(/title="已通过"[^]*?<\/svg><\/span><span>1000<\/span>/)
+  expect(page).not.toMatch(/未通过|未尝试|已尝试/)
+  expect(page.match(/>已通过</g)).toHaveLength(1)
+  expect(page.match(/data-label="做题状态"><\/td>/g)).toHaveLength(2)
+  expect(page).toMatch(/data-label="题号"><a [^>]*href="[^"]*problems\/79\?[^"]*"[^>]*>1000<\/a>/)
+  expect(page).toContain('>公开</span>')
+  expect(page).toContain('>私有</span>')
+  expect(page).toContain('data-label="可见范围">—</td>')
   expect(page).toMatch(/整数查找<\/a><\/div><\/td>/)
   expect(page).not.toContain('circle-check')
 })
@@ -85,7 +91,7 @@ it('找题通过学校名称筛选，不在每一行重复显示归属', () => {
   expect(page).toMatch(/<option value="organization"[^>]*>星河中学<\/option>/)
   expect(page).toContain('title="星河中学"')
   expect(page).not.toMatch(/归属|本组织|我的题库/)
-  expect(page).toContain('>来源</th>')
+  expect(page).toContain('>来源平台</th>')
 })
 
 it('默认统一找题，按需读取并显示算法标签', () => {

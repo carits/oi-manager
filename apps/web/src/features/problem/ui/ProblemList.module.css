@@ -11,7 +11,9 @@
 .viewTabs { border-bottom: 1px solid var(--border); }
 .viewTabs [role='tablist'] { border: 0; gap: var(--space-5); }
 .titleLink { color: var(--primary); font-weight: 500; width: fit-content; }
-.titleLink:hover, .titleLink:focus-visible { color: var(--primary-hover); text-decoration: underline; }
+.numberLink { color: var(--primary); font-weight: 650; }
+.practiceTitle { color: var(--text-primary); font-weight: 400; width: fit-content; }
+:is(.titleLink, .numberLink, .practiceTitle):is(:hover, :focus-visible) { color: var(--primary-hover); text-decoration: underline; }
 .filterPanel {
   display: grid;
   gap: var(--space-3);
@@ -43,12 +45,6 @@
 .titleCell { display: grid; gap: var(--space-1); min-width: 0; overflow-wrap: anywhere; }
 .tagList { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .muted { color: var(--text-secondary); }
-.results th.practiceNumber { padding-inline-start: calc(var(--space-4) + var(--space-8)); }
-.numberLine { display: grid; grid-template-columns: var(--space-4) minmax(0, 1fr); gap: var(--space-4); align-items: center; }
-.accepted, .attempted { display: grid; place-items: center; }
-.accepted { color: var(--success); }
-.attempted { color: var(--error); }
-.placeholder { color: var(--text-muted); opacity: 0.65; }
 .editLink { display: inline-flex; gap: var(--space-1); align-items: center; color: var(--primary); white-space: nowrap; }
 .secondaryActions { display: flex; justify-content: flex-end; }
 
@@ -93,13 +89,13 @@
     background: transparent;
     box-shadow: none;
   }
-  .results td[data-label]:not(.titleColumn, .practiceNumber)::before { content: attr(data-label); color: var(--text-muted); font-size: var(--text-xs); flex: none; }
-  .numberLine { gap: var(--space-2); }
+  .results tr:not(:has(.practiceNumber)) td[data-label]:not(.titleColumn)::before { content: attr(data-label); color: var(--text-muted); font-size: var(--text-xs); flex: none; }
   .results td.titleColumn { grid-row: 1; grid-column: 1 / -1; font-size: var(--text-base); }
   .results td:not([data-label]) { justify-content: flex-end; grid-column: 1 / -1; }
   .results td > div:empty { display: none; }
-  .results tbody tr:has(.practiceNumber) { grid-template-columns: minmax(0, 1fr) auto auto; }
-  .results tr:has(.practiceNumber) td[data-label]::before { content: none; }
+  .results tbody tr:has(.practiceNumber) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 4rem; }
+  .results tr:has(.practiceNumber) td.titleColumn { grid-row: 2; }
+  .results td.practiceStatus { justify-content: flex-end; }
 }
 
 @container (max-width: 29rem) {

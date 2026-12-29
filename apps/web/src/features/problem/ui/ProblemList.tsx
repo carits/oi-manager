@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { formatProblemDifficulty, ProblemContracts, type EndpointData } from '@oi-manager/contracts'
 import { parseProblemSearchInput } from '@oi-manager/shared'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { Check, ChevronDown, Minus, Pencil, Plus, RotateCcw, Search, Shuffle, SlidersHorizontal, X } from 'lucide-react'
+import { ChevronDown, Pencil, Plus, RotateCcw, Search, Shuffle, SlidersHorizontal } from 'lucide-react'
 import { useAuth } from '@/features/auth'
 import { UserIdentityLink } from '@/features/user-profile'
 import { useResource } from '@/hooks/useResource'
@@ -45,20 +45,6 @@ const filterKeys = [
 function difficultyBadge(difficulty?: string | null) {
   const label = formatProblemDifficulty(difficulty)
   return <StatusBadge variant="neutral" style={difficultyColorStyle(label)}>{label}</StatusBadge>
-}
-
-function practiceMark(status: Problem['solveStatus'], showProgress: boolean) {
-  if (status === 'accepted') {
-    return <span className={styles.accepted} role="img" aria-label="已通过" title="已通过">
-      <Check size={17} strokeWidth={2.5} aria-hidden="true" />
-    </span>
-  }
-  if (showProgress && status === 'failed') {
-    return <span className={styles.attempted} role="img" aria-label="已尝试" title="已尝试">
-      <X size={16} strokeWidth={2.5} aria-hidden="true" />
-    </span>
-  }
-  return <Minus size={16} className={styles.placeholder} aria-hidden="true" />
 }
 
 export function ProblemList({ role }: ProblemListProps) {
@@ -202,7 +188,7 @@ export function ProblemList({ role }: ProblemListProps) {
   const titleColumn: Column<Problem> = {
     key: 'title', label: '标题', className: styles.titleColumn,
     render: problem => <div className={styles.titleCell}>
-      <Link href={problemHref(problem.id)} title={libraryHint(problem)} className={styles.titleLink}>{problem.title}</Link>
+      <Link href={problemHref(problem.id)} title={libraryHint(problem)} className={managing ? styles.titleLink : styles.practiceTitle}>{problem.title}</Link>
       {showTags && Boolean(problem.algorithmTags?.length) && <div className={styles.tagList}>
         {problem.algorithmTags?.map(tag => <StatusBadge key={tag} variant="neutral">{tag}</StatusBadge>)}
       </div>}
@@ -215,6 +201,14 @@ export function ProblemList({ role }: ProblemListProps) {
     key: 'difficulty', label: '难度', width: '7.5rem', render: problem => difficultyBadge(problem.difficulty),
   }
   const identifierColumn: Column<Problem> = { key: 'problemId', label: '题号', width: '6rem', className: styles.identifierColumn }
+  const visibilityColumn: Column<Problem> = {
+    key: 'visibility', label: '可见范围', width: '130px',
+    render: problem => {
+      if (!problem.visibility) return '—'
+      const info = getVisibilityPresentation(problem.visibility, problem.status, problem.libraryScope || workspace.scope)
+      return <StatusBadge variant={info.variant}>{info.text}</StatusBadge>
+    },
+  }
   const columns: Column<Problem>[] = managing ? [
     identifierColumn,
     titleColumn,
@@ -228,13 +222,7 @@ export function ProblemList({ role }: ProblemListProps) {
         return <StatusBadge variant={info.variant}>{label}</StatusBadge>
       },
     },
-    {
-      key: 'visibility', label: '可见范围', width: '8rem',
-      render: problem => {
-        const info = getVisibilityPresentation(problem.visibility, problem.status, problem.libraryScope || workspace.scope)
-        return <StatusBadge variant={info.variant}>{info.text}</StatusBadge>
-      },
-    },
+    visibilityColumn,
     ...(workspace.scope === 'organization' ? [{
       key: 'ownerName', label: '创建人', width: '8rem',
       render: (problem: Problem) => problem.ownerName && problem.ownerId
@@ -242,18 +230,24 @@ export function ProblemList({ role }: ProblemListProps) {
         : '—',
     }] : []),
   ] : [
+    { ...sourceColumn, label: '来源平台', width: '140px' },
     {
       ...identifierColumn,
       className: styles.practiceNumber,
-      width: '8rem',
-      render: problem => <span className={styles.numberLine}>
-        {practiceMark(problem.solveStatus, showProgress)}
-        <span>{problem.problemId}</span>
-      </span>,
+      width: '130px',
+      render: problem => <Link className={styles.numberLink} href={problemHref(problem.id)}>{problem.problemId}</Link>,
+    },
+    {
+      key: 'solveStatus', label: '做题状态', width: '110px', className: styles.practiceStatus,
+      render: problem => {
+        if (problem.solveStatus === 'accepted') return <StatusBadge variant="success">已通过</StatusBadge>
+        if (showProgress && problem.solveStatus === 'failed') return <StatusBadge variant="neutral">已尝试</StatusBadge>
+        return null
+      },
     },
     titleColumn,
-    difficultyColumn,
-    sourceColumn,
+    visibilityColumn,
+    { ...difficultyColumn, width: '144px' },
   ]
 
   const parsedKeyword = parseProblemSearchInput(keyword)
