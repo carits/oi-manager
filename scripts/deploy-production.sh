@@ -232,7 +232,10 @@ if [[ "$BOE_COORDINATED" == true ]]; then
   export DEPLOY_PNPM_INSTALLED=true
 fi
 
-if [[ "$FAST_DEPLOY" == true ]]; then
+if [[ "$BOE_COORDINATED" == true ]]; then
+  export DEPLOY_BACKUP_FILE="skipped-boe"
+  deploy_log "BOE 不执行数据库备份，保留原始数据与摘要核验"
+elif [[ "$FAST_DEPLOY" == true ]]; then
   export DEPLOY_BACKUP_FILE="skipped-fast"
   deploy_log "快速发布模式：跳过全库备份与全库历史数据巡检"
 else

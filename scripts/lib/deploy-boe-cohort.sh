@@ -184,12 +184,11 @@ deploy_boe_prepare_data() (
   [[ "$(realpath -e /data/oi-judge/data)" == /data/oi-judge/data ]] || deploy_fail 'Judge 目标目录无效'
   node "$DEPLOY_ROOT/scripts/lib/boe-home-migration.cjs" "$active_server" preview "$digest"
   umask 077
-  deploy_prisma_backup
   systemd-run --unit=oi-manager-boe-import-relay --collect --property=Type=exec \
     --property="User=$RUNTIME_USER" --property="Group=$RUNTIME_GROUP" --property="EnvironmentFile=$relay_env" \
     --property=ProtectSystem=strict --property=ReadWritePaths=/data/oi-judge/data --property=NoNewPrivileges=true \
     "$OI_MANAGER_NODE_BIN" "$DEPLOY_ROOT/deploy/judge-data-relay.mjs"
   trap 'systemctl stop oi-manager-boe-import-relay.service' EXIT
   systemctl is-active --quiet oi-manager-boe-import-relay.service || deploy_fail '独立中继未正常启动'
-  node "$DEPLOY_ROOT/scripts/lib/boe-home-migration.cjs" "$active_server" prepare "$digest" "$DEPLOY_BACKUP_FILE"
+  node "$DEPLOY_ROOT/scripts/lib/boe-home-migration.cjs" "$active_server" prepare "$digest"
 )

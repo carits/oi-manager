@@ -188,3 +188,23 @@ test('蓝绿发布顺序、双槽位 Web、锁内代码同步与人工恢复脚�
   assert.ok(prod.includes('/opt/oi-manager/releases/*-"$SHORT_COMMIT"-*'));
   assert.ok(prod.indexOf('REUSED_RELEASE=""') < prod.indexOf('deploy_build_artifacts'));
 });
+
+test('BOE 快速、全量和数据交付均不备份，其他环境保留原备份流程', () => {
+  const source = readFileSync(path.join(root, 'scripts/deploy-production.sh'), 'utf8');
+  const control = source.match(/if \[\[ "\$BOE_COORDINATED" == true \]\]; then\n  export DEPLOY_BACKUP_FILE="skipped-boe"[\s\S]*?\nfi/);
+  assert.ok(control);
+  for (const [boe, fast, expected] of [['true','true','skipped-boe'], ['true','false','skipped-boe'],
+    ['false','true','skipped-fast'], ['false','false','called']]) {
+    const result = bash(`
+      deploy_log() { :; }
+      deploy_prisma_backup() { DEPLOY_BACKUP_FILE=called; }
+      ${control[0]}
+      printf '%s' "$DEPLOY_BACKUP_FILE"
+    `, { BOE_COORDINATED: boe, FAST_DEPLOY: fast });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, expected);
+  }
+  for (const name of ['deploy-boe-cohort.sh', 'boe-home-migration.cjs']) {
+    assert.doesNotMatch(readFileSync(path.join(root, 'scripts/lib', name), 'utf8'), /deploy_prisma_backup|pg_dump|DEPLOY_BACKUP_FILE/);
+  }
+});

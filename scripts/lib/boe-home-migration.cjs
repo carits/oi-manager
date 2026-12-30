@@ -112,7 +112,7 @@ function stopped() {
 }
 
 async function run() {
-  const [root, mode, approved, backup] = process.argv.slice(2);
+  const [root, mode, approved] = process.argv.slice(2);
   check(hostname() === 'instance-d5wdnzx2' && process.cwd() === '/data/oi-manager/develop'
     && /^\/opt\/oi-manager\/releases\/develop-[a-f0-9]{12}-\d{14}\/apps\/server$/.test(root)
     && fs.realpathSync(root) === root && ['preview', 'prepare'].includes(mode), '仅允许在 BOE 使用固定制品');
@@ -135,11 +135,6 @@ async function run() {
       return;
     }
     stopped();
-    const manifest = JSON.parse(fs.readFileSync(backup + '.manifest.json'));
-    const stat = fs.lstatSync(backup);
-    check(stat.isFile() && stat.uid === 0 && !(stat.mode & 0o077) && manifest.backup === path.basename(backup)
-      && Date.now() - stat.mtimeMs < 3600000 && manifest.size === stat.size
-      && manifest.sha256 === (await digest(fs.createReadStream(backup))).sha256, '备份校验失败');
     const config = requireServer('dotenv').parse(fs.readFileSync('/etc/oi-manager-judge-relay.env'));
     check(config.JUDGE_SINGLE_HOME_ID === judgeId && /^[0-9a-f]{64}$/.test(config.JUDGE_DATA_RELAY_TOKEN) && Object.keys(config).length === 2, '中继配置错误');
     for (const f of plan.files) {
@@ -159,6 +154,6 @@ async function run() {
 
 module.exports = { buildPlan, verifySource, transfer };
 if (require.main === module) run().catch(error => {
-  console.error(error instanceof Stop ? error.message : 'BOE 数据交付失败，请核对制品、原文件、备份及中继状态');
+  console.error(error instanceof Stop ? error.message : 'BOE 数据交付失败，请核对制品、原文件及中继状态');
   process.exitCode = 1;
 });
