@@ -116,11 +116,7 @@ export async function prepareTarget(t: ProblemTransfer, m: TransferManifest) {
     const transferReservedBytes = entries
       ? transferSpaceEstimate({ manifest: m, entries: [{ size: Number(entries._sum.size ?? 0n) }] }).targetBytes
       : 0
-    const localCopy =
-      t.mode === 'COPY' && t.targetScope === 'personal' && t.sourceKey === t.targetKey && t.targetUserId === t.actorUserId
-    const identity = localCopy
-      ? { platform: 'carits', problemId: await generateCaritsProblemId(tx) }
-      : { platform: m.core.platform, problemId: m.core.problemId }
+    const identity = { platform: 'carits', problemId: await generateCaritsProblemId(tx) }
     const identityLock =
       'library-identity:' + JSON.stringify([t.targetKey, identity.platform.toLowerCase(), identity.problemId.toLowerCase()])
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${identityLock},0)) IS NULL AS locked`

@@ -7,6 +7,16 @@ source_of_truth: scripts/deploy-production.sh, scripts/lib/*.sh, deploy/systemd/
 
 # 部署与回滚
 
+## BOE 协同发布
+
+从 Windows 仓库运行 `scripts/deploy-boe.ps1`。`-Plan` 在 BOE 现有源码上列出可清理及保留目录。`-SyncOnly` 只快进 BOE 的部署源码。接受本地 `develop` 或 `-Ref` 指定的本地分支，快进和实际发布分别持有同一部署锁，实际发布再次核对目标提交。
+
+首次发布通过 `-JudgeRelease /opt/oi-manager/releases/judge-<短提交>-<时间>` 指定已编译且带可信运行清单的制品，或用 `-JudgeSource /data/oi-manager/<Judge源码仓库> -JudgeCommit <完整提交>` 触发冻结安装、构建和测试。后续可沿用最近一次成功回执中固定的 Judge 制品。应用和 Judge 来自独立仓库，分别固定 Git 提交，并核对实际协议包的版本、线上协议号和 JavaScript 文件摘要。协议不一致、没有可信制品或发现未纳入此发布入口的在线 Judge 时，在切流前停止。
+
+API、Web、Worker、Executor、API Router 和 Judge 数据中继使用同一应用制品。Judge 使用同批次固定的制品，验收其当前 PID、可信启动身份、已认证连接和 Server 注册变化。BOE 当前管理本机 `oi-manager-judge.service`。套件回执写入 `/var/lib/oi-manager-runtime/deployments/`，记录应用和 Judge 的完整提交、运行 PID、制品身份及协议摘要。未通过验收时用 `/run` 内的临时启动配置恢复流量和服务，已应用的数据库迁移走既有恢复流程。
+
+成功回执落盘后自动清理应用及 Judge 的历史程序目录，不复制旧程序，不保留固定数量的历史制品。清理限定两个发布根目录中符合命名且可识别的程序目录。当前制品、槽位或服务配置指向的制品、活进程仍引用的路径，以及持有挂载或业务文件的目录会保留。BOE 的默认快速模式沿用现有数据库发布策略，`-Full` 保留数据库全量发布门禁。数据库、题目数据、提交记录和独立备份任务均在程序清理边界外。历史制品回收后，若需恢复旧软件，应从其已记录的源码提交和协议版本重新取得制品。
+
 ## 当前 BOE 发布边界（2026-10-26）
 
 当前使用唯一自动发布入口部署教学与数据市场第一批 `0851803b`，脚本执行正式备份、全新构建、迁移状态检查、身份安装和蓝绿/金丝雀切换；本批无Schema变化，另一分支未验证的迁移未纳入发布。应用提交、制品、实际PID、可信运行身份及公网认证只读探针已核对，准确回执和未完成范围见[稳定状态](../STATUS.md#2026-10-26-boe-教学与数据市场首批修复发布)及[教学正确性记录](../archive/history/development/TEACHING_CORRECTNESS_20261026.md)。此前 `2f71209a` 商品绑定守卫迁移演练及结构签名证据仍按历史发布记录保留。

@@ -16,8 +16,8 @@ describe('problemVisibilityPresentation', () => {
     expect(getPublishStatusPresentation('published', 'organization')).toEqual({ text: '已发布', variant: 'success' })
   })
 
-  it('unifies visibility labels to 公开 (blue/info) and 私有 (gray/neutral) across all 3 scopes while keeping scope-specific descriptions', () => {
-    expect(visibilityLabels).toEqual({ public: '公开', private: '私有' })
+  it('明确区分组织内可见、公开和私有，保持各自的可见范围说明', () => {
+    expect(visibilityLabels).toEqual({ public: '公开', private: '私有', organization: '组织内可见' })
     expect(visibilityFilterOptions).toEqual([
       { value: '', label: '全部可见范围' },
       { value: 'public', label: '公开' },
@@ -50,12 +50,12 @@ describe('problemVisibilityPresentation', () => {
       effectivePublic: false,
     })
     expect(getVisibilityPresentation('public', 'published', 'school')).toMatchObject({
-      text: '公开',
+      text: '组织内可见',
       variant: 'info',
       effectivePublic: true,
     })
     expect(getVisibilityPresentation('public', 'draft', 'organization')).toMatchObject({
-      text: '公开',
+      text: '组织内可见',
       variant: 'info',
       effectivePublic: false,
     })

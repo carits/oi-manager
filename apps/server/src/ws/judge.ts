@@ -1,3 +1,4 @@
+import { verifyActivityFiles } from '../modules/problem/activity-evaluation-snapshot'
 /**
  * WebSocket 评测机服务端
  *
@@ -391,14 +392,16 @@ class JudgeConsumer {
       claimed = await claimNextQueuedSubmission(this.judgeId, this.executionSession)
       if (!claimed) return null
       if (!claimed.testSetSlot) throw new Error('JudgeRun 缺少测试数据槽')
-      const slot = await prisma.problemTestSetSlot.findUnique({
+      const frozen = claimed.activityEvaluation
+      const slot = frozen?.digest ? frozen : await prisma.problemTestSetSlot.findUnique({
         where: { problemId_slot: { problemId: Number(claimed.problemInternalId), slot: claimed.testSetSlot } },
       })
-      if (!slot || slot.fencingToken !== claimed.testSetFencingToken || slot.graphHash !== claimed.testSetGraphHash
+      if (!slot || slot.slot !== claimed.testSetSlot || slot.fencingToken !== claimed.testSetFencingToken || slot.graphHash !== claimed.testSetGraphHash
         || slot.judgeConfigHash !== claimed.judgeConfigHash || slot.datasetManifestHash !== claimed.testSetManifestHash) {
         throw new Error('JudgeRun 的测试数据槽已失效')
       }
-      if (!replicatedJudgeData() && !judgeLocalDataMode()) await assertTestSetSlotIntegrity(Number(claimed.problemInternalId), slot)
+      if (frozen?.digest) await verifyActivityFiles(Number(claimed.problemInternalId), frozen)
+      else if (!replicatedJudgeData() && !judgeLocalDataMode()) await assertTestSetSlotIntegrity(Number(claimed.problemInternalId), slot)
       const rawConfig = yaml.load(claimed.judgeConfigSnapshot || slot.judgeConfig || '{}') as any
       const config = replicatedJudgeData() ? await portableProblemConfig(rawConfig, testSetSlotAbsolutePath(Number(claimed.problemInternalId), slot)) : rawConfig
       const io = resolveSubmissionIoSnapshot(claimed, config)

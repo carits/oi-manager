@@ -2,7 +2,7 @@
 
 import { publicErrorMessage } from '@/lib/humanErrors'
 import { libraryTargetForWorkspace, type LibraryScope } from '../model/problemLibraries'
-import { createClientUUID } from '@/lib/uuid'
+import { ProblemCreateDialog } from './ProblemCreateDialog'
 
 import { ArrowLeft } from 'lucide-react'
 import { useAuth } from '@/features/auth'
@@ -31,7 +31,7 @@ import { ProblemSamplePreview } from './ProblemSamplePreview'
 import { ProblemTagPanel } from './ProblemTagPanel'
 import { ProblemReleaseWorkbench } from './ProblemReleaseWorkbench'
 import { getPublishStatusPresentation, getVisibilityPresentation } from '../model/problemVisibilityPresentation'
-import { createProblem, getProblemEditorDetail, updateProblem } from '../api/problemEditorApi'
+import { getProblemEditorDetail, updateProblem } from '../api/problemEditorApi'
 import type { ProblemAttachment, ProblemEditorMutation, ProblemEditorDetail } from '@oi-manager/contracts'
 import {
   deleteProblemAttachment, downloadOjProblemAttachment, downloadProblemAttachment, fetchOjProblem,
@@ -49,7 +49,6 @@ interface ProblemFormProps {
 
 const requestErrorMessage = publicErrorMessage
 
-const problemDraftBootstraps = new Map<string, ReturnType<typeof createProblem>>()
 type EditorDraft = Omit<ProblemEditorMutation, 'expectedUpdatedAt'>
 
 /** Changing account, workspace or target must not reuse another editor's version or draft. */
@@ -62,7 +61,6 @@ export function ProblemForm(props: ProblemFormProps) {
 
 function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
   const { user, sessionKey } = useAuth()
-  const userId = user?.userId
   const editorVersionRef = useRef('')
   const contentBasisRef = useRef<ProblemEditorDetail | null>(null)
   const saveQueueRef = useRef<Promise<unknown>>(Promise.resolve())
@@ -76,9 +74,6 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
   const manualSaveRef = useRef(false)
   const fingerprintRef = useRef('')
   const [primaryIdentity, setPrimaryIdentity] = useState<ProblemPrimaryIdentityValue>({ platform: '', problemId: '' })
-  const [identityDraft, setIdentityDraft] = useState<ProblemPrimaryIdentityValue>({ platform: '', problemId: '' })
-  const [editingIdentity, setEditingIdentity] = useState(false)
-  const [identityEditable, setIdentityEditable] = useState(false)
   const [stableReady, setStableReady] = useState(false)
   const [editorError, setEditorError] = useState('')
   const [bindingsError, setBindingsError] = useState('')
@@ -122,46 +117,6 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
     }
   }, [editorContext, invalidateRequests])
 
-  // Materialize a private draft before uploading assets. Share only the request
-  // for this exact authenticated editor, not a process-wide anonymous draft.
-  useEffect(() => {
-    if (mode !== 'create' || !userId) return
-    let cancelled = false
-    const context = editorContext
-    const draftRequestId = searchParams.get('draftRequestId')
-    if (!draftRequestId) {
-      const params = new URLSearchParams(searchParams.toString())
-      params.set('draftRequestId', createClientUUID())
-      router.replace(`${pathPrefix}/problems/new?${params}`)
-      return
-    }
-    const requestKey = `${context}:${draftRequestId}`
-    const bootstrap = async () => {
-      const request = problemDraftBootstraps.get(requestKey) || createProblem({ targetLibrary: libraryTargetForWorkspace(pathPrefix), platform: 'carits', title: '未命名题目', status: 'draft', statements: [], solutions: [], draftRequestId })
-      problemDraftBootstraps.set(requestKey, request)
-      try {
-        const result = await request
-        if (cancelled || contextRef.current !== context) return
-        if (!result.ok || !result.data.id) {
-          setLoadError(result.ok ? '新建题目失败，请返回题库后重试' : result.error.userMessage)
-          setLoading(false)
-          return
-        }
-        router.replace(problemManagementHref(pathPrefix, String(result.data.id), { newDraft: true }))
-      } catch (error) {
-        if (cancelled || contextRef.current !== context) return
-        setLoadError(requestErrorMessage(error, '暂未确认是否创建成功，请返回题库查看后再试'))
-        setLoading(false)
-      } finally {
-        window.setTimeout(() => {
-          if (problemDraftBootstraps.get(requestKey) === request) problemDraftBootstraps.delete(requestKey)
-        }, 1000)
-      }
-    }
-    void bootstrap()
-    return () => { cancelled = true }
-  }, [mode, pathPrefix, router, editorContext, userId, searchParams])
-
   const location = parseProblemManagementLocation(searchParams, pathPrefix)
   useEffect(() => {
     const parsed = parseProblemManagementLocation(searchParams, pathPrefix)
@@ -198,10 +153,6 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
       data.ojBindings = ojBindings.filter(binding => binding.platform || binding.problemId.trim()).map(binding => ({
         ...binding, platform: normalizeOjPlatformKey(binding.platform) || binding.platform, problemId: binding.problemId.trim(),
       }))
-    }
-    if (editingIdentity && (identityDraft.platform !== primaryIdentity.platform || identityDraft.problemId.trim() !== primaryIdentity.problemId)) {
-      data.platform = identityDraft.platform
-      data.problemId = identityDraft.problemId.trim()
     }
     return data
   }
@@ -251,15 +202,6 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
         contentBasisRef.current = { ...contentBasisRef.current, ...savedContentBasis(contentBasisRef.current, { ...draft, expectedUpdatedAt: result.data.updatedAt }, result.data), updatedAt: result.data.updatedAt }
       }
       savedFingerprintRef.current = fingerprint
-      if (draft.platform !== undefined && fingerprintRef.current === fingerprint) {
-        const identity = { platform: result.data.platform, problemId: result.data.problemId }
-        setPrimaryIdentity(identity)
-        setIdentityDraft(identity)
-        setEditingIdentity(false)
-        const { platform: _platform, problemId: _number, ...content } = draft
-        savedFingerprintRef.current = JSON.stringify(content)
-      }
-      if (draft.status === 'published' || draft.status === 'archived') setIdentityEditable(false)
       setEditorError('')
       setAutoSaveStatus(fingerprintRef.current === fingerprint ? 'saved' : 'dirty')
       return result
@@ -286,9 +228,6 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
       contentBasisRef.current = p
       const identity = { platform: p.platform, problemId: p.problemId }
       setPrimaryIdentity(identity)
-      setIdentityDraft(identity)
-      setEditingIdentity(false)
-      setIdentityEditable(p.permissions.canEditIdentity)
       setLibraryScope(p.libraryScope)
       setCanPublish(p.permissions.canPublish)
       setCanChangeVisibility(Boolean(p.permissions.canChangeVisibility))
@@ -605,13 +544,15 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
       editorVersionRef.current = result.data.updatedAt
       if (contentBasisRef.current) contentBasisRef.current = { ...contentBasisRef.current, status, updatedAt: result.data.updatedAt }
       setForm(current => ({ ...current, status }))
-      setIdentityEditable(false)
       judgeSettingsRef.current?.acceptContentVersion(result.data.updatedAt)
       setEditorError('')
       toast.success(status === 'active' || status === 'published' ? '题目已发布' : '题目已撤回发布，当前为草稿')
     } catch (error) { if (contextRef.current === context) setEditorError(requestErrorMessage(error, '操作结果待确认，请核对题目状态，未保存输入已保留')) }
     finally { if (contextRef.current === context) setSaving(false) }
   }
+
+  if (mode === 'create') return <ProblemCreateDialog prefix={pathPrefix} returnTo={location.returnTo}
+    onClose={() => router.replace(location.returnTo || pathPrefix + '/problems')} replace />
 
   if (loading || !canonicalEditorReady) {
     return (
@@ -707,17 +648,7 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
           <div className={unifiedStyles.managementContent}>
             <section hidden={activeTab !== 'content'} aria-label="题目内容" className={unifiedStyles.contentStack}>
               <div className={unifiedStyles.metaPanel} id="problem-manage-identity" tabIndex={-1}>
-                <ProblemPrimaryIdentity
-                  current={primaryIdentity}
-                  value={identityDraft}
-                  editing={editingIdentity}
-                  editable={identityEditable}
-                  disabled={saving}
-                  stable={stableReady}
-                  published={form.status === 'published' || form.status === 'active'}
-                  onEditing={setEditingIdentity}
-                  onChange={setIdentityDraft}
-                />
+                <ProblemPrimaryIdentity current={primaryIdentity} />
 
                 <section className={unifiedStyles.metaSection} aria-label="题目基本信息">
                   <div className={unifiedStyles.metaSectionHeader}>
@@ -756,7 +687,7 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
                   onManagePublication={() => handleTabChange('publish')}
                   bindings={ojBindings}
                   bindingsError={bindingsError}
-                  primary={editingIdentity ? identityDraft : primaryIdentity}
+                  primary={primaryIdentity}
                   pathPrefix={pathPrefix}
                   onStatusChange={value => handleChange('status', value)}
                   onRemove={index => setOjBindings(current => current.filter((_, i) => i !== index))}

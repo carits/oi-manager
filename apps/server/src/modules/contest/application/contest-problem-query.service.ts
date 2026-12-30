@@ -1,3 +1,4 @@
+import { readActivityEvaluation } from '../../problem/activity-evaluation-snapshot'
 import { prisma } from '../../../prisma'
 import {
   CURRENT_JUDGE_RUN_SELECT,
@@ -66,7 +67,11 @@ export async function getContestProblemDetailData(
       include: contestProblemInclude,
     })
     if (!row || row.contestId !== contest.id) return null
-    const contestProblem = toContestProblemView(row, contest.id)
+    const frozen = row.canonicalProblemId ? await readActivityEvaluation(prisma,
+      { activityType: 'contest', referenceId: contest.id, problemId: row.canonicalProblemId }) : null
+    const contestProblem = toContestProblemView(frozen && row.CanonicalProblem ? {
+      ...row, CanonicalProblem: { ...row.CanonicalProblem, ...frozen.content, judgeConfig: frozen.judgeConfig },
+    } : row, contest.id)
     const note = row.canonicalProblemId
       ? await prisma.problemNote.findUnique({
           where: { problemId_userId_userType: { problemId: row.canonicalProblemId, userId: String(userId), userType } },

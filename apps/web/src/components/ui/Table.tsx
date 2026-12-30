@@ -41,6 +41,7 @@ export interface TableProps<T> {
   isCurrentRow?: (item: T) => boolean
   variant?: 'default' | 'ranking'
   emptyCompact?: boolean
+  stackOnMobile?: boolean
 }
 
 export function Table<T extends { id?: string | number }>({
@@ -59,6 +60,7 @@ export function Table<T extends { id?: string | number }>({
   isCurrentRow,
   variant = 'default',
   emptyCompact = false,
+  stackOnMobile = false,
 }: TableProps<T>) {
   if (loading) return <SkeletonRegion rows={5} label="表格内容正在准备" />
   if (error) return <LoadError message={error} onRetry={onRetry || (() => window.location.reload())} />
@@ -74,7 +76,7 @@ export function Table<T extends { id?: string | number }>({
 
   return (
     <div className={`${styles.tableShell} ${variant === 'ranking' ? styles.tableShellRanking : ''} ${refreshing ? styles.tableRefreshing : ''}`} aria-busy={refreshing || undefined}>
-      <table className={`${styles.table} ${variant === 'ranking' ? styles.tableRanking : ''}`}>
+      <table className={`${styles.table} ${variant === 'ranking' ? styles.tableRanking : ''}`} role={stackOnMobile ? 'table' : undefined}>
         {caption && <caption className="sr-only">{caption}</caption>}
         <thead>
           <tr>
@@ -86,12 +88,13 @@ export function Table<T extends { id?: string | number }>({
             {actions && <th className={styles.tableActionHeader} style={{ width: 156 }} scope="col">操作</th>}
           </tr>
         </thead>
-        <tbody>
+        <tbody role={stackOnMobile ? 'rowgroup' : undefined}>
           {data.map((item, rowIndex) => (
             <tr
               key={getKey(item, rowIndex)}
               className={`${styles.tableRow} ${isCurrentRow?.(item) ? variant === 'ranking' ? styles.tableRowRankingCurrent : styles.tableRowCurrent : ''}`.trim()}
               data-clickable={Boolean(onRowClick)}
+              role={stackOnMobile ? 'row' : undefined}
               tabIndex={onRowClick ? 0 : undefined}
               onClick={event => {
                 if (!onRowClick || (event.target as HTMLElement).closest('a,button')) return
@@ -100,12 +103,13 @@ export function Table<T extends { id?: string | number }>({
               onKeyDown={event => activateRow(event, item)}
             >
               {columns.map(column => (
-                <td key={column.key} className={column.className} style={{ textAlign: column.align }}>
+                <td key={column.key} className={column.className} style={{ textAlign: column.align }}
+                  role={stackOnMobile ? 'cell' : undefined} data-label={stackOnMobile ? column.label : undefined}>
                   {column.render ? column.render(item, rowIndex) : String(get(item, column.key) ?? '')}
                 </td>
               ))}
               {actions && (
-                <td className={styles.tableActionCell} onClick={event => event.stopPropagation()}>
+                <td className={styles.tableActionCell} role={stackOnMobile ? 'cell' : undefined} onClick={event => event.stopPropagation()}>
                   <div className={styles.tableActions}>{actions(item)}</div>
                 </td>
               )}

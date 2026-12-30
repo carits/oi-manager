@@ -11,8 +11,8 @@ export class ProblemIdentityError extends Error {
   }
 }
 
-export type PrimaryProblemIdentity = { platform: string; problemId: string }
-export const primaryIdentityKey = (value: PrimaryProblemIdentity) => JSON.stringify([value.platform, value.problemId])
+export type PrimaryProblemIdentity = { platform: string; problemId: string; canonicalProblemId?: string }
+export const primaryIdentityKey = (value: PrimaryProblemIdentity) => JSON.stringify([value.platform, value.problemId, value.canonicalProblemId ?? null])
 
 export function normalizePrimaryProblemIdentity(platformInput: unknown, numberInput: unknown): PrimaryProblemIdentity {
   const platform = typeof platformInput === 'string' ? normalizeOjPlatformKey(platformInput) : null
@@ -59,7 +59,7 @@ export async function findPrimaryProblemIdentities(
         { OR: [
           { libraryScope: 'platform' },
           { libraryScope: 'personal', status: 'active', visibility: 'public' },
-          ...(!user.organizationId ? [{ libraryScope: 'personal', personalOwnerUserId: user.userId }] : []),
+          { libraryScope: 'personal', personalOwnerUserId: user.userId },
           ...(user.organizationId ? [{ libraryScope: 'school', organizationId: user.organizationId }] : []),
         ] },
       ] },
@@ -74,18 +74,19 @@ export async function findPrimaryProblemIdentities(
       if (!canViewProblem(user, row, options) && !canUseProblem(user, row, options)) continue
       const normalizedPlatform = normalizeOjPlatformKey(row.platform)
       if (!normalizedPlatform || typeof row.problemId !== 'string') continue
-      const key = primaryIdentityKey({ platform: normalizedPlatform, problemId: row.problemId })
-      const group = matches.get(key) || []
-      group.push(row)
-      matches.set(key, group)
+      for (const canonicalProblemId of [undefined, String(row.id)]) {
+        const key = primaryIdentityKey({ platform: normalizedPlatform, problemId: row.problemId, canonicalProblemId })
+        if (!unique.has(key)) continue
+        const group = matches.get(key) || []
+        group.push(row)
+        matches.set(key, group)
+      }
     }
     return new Map([...unique.keys()].map(key => {
       const group = matches.get(key) || []
       const usable = group.filter(row => canUseProblem(user, row, { hasPlatformGrant: grantedIds.has(row.id) }))
-      // 历史数据可能同时存在大小写不同的平台记录。配置完整的唯一记录优先；
-      // 仍有多个可用记录时必须显式报告冲突，避免把旧空配置当成正式题目。
-      const configured = usable.filter(row => typeof row.judgeConfig === 'string' && row.judgeConfig.trim().length > 0)
-      const selected = configured.length === 1 ? configured : usable
+      // 不按评测配置猜测意图。同号题必须从选题器指定内部 ID。
+      const selected = usable
       const result: PrimaryProblemMatch = !group.length ? { kind: 'not_found' }
         : selected.length > 1 ? { kind: 'identity_conflict' }
         : selected.length === 1 ? { kind: 'found', problem: selected[0], usable: true }
@@ -117,18 +118,6 @@ export async function assertPrimaryIdentityAvailable(client: Prisma.TransactionC
   if (candidates.some(row => row.id !== exceptId && normalizeOjPlatformKey(row.platform) === identity.platform)) {
     throw new ProblemIdentityError(409, 'PROBLEM_EXISTS', '当前题库存在相同主身份或待清理的历史平台名称，未创建或覆盖题目')
   }
-}
-
-export async function canChangePrimaryIdentity(client: Prisma.TransactionClient, problem: { id: number; platform: string; status: string; publishedAt: Date | null }) {
-  if (normalizeOjPlatformKey(problem.platform) === 'carits' || problem.status !== 'draft' || problem.publishedAt) return false
-  const [references, submissions] = await Promise.all([
-    client.problem.findUnique({ where: { id: problem.id }, select: { _count: { select: {
-      ProblemListEntry: true, AssignmentProblem: true, ContestProblems: true,
-      TrainingSessionProblem: true, CopiedProblems: true, BlogReferences: true,
-    } } } }),
-    client.submission.count({ where: { problemInternalId: String(problem.id) } }),
-  ])
-  return Boolean(references) && submissions === 0 && Object.values(references!._count).every(count => count === 0)
 }
 
 type Binding = NonNullable<ReturnType<typeof normalizeProblemOjBindings>>[number]

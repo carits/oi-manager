@@ -2,6 +2,7 @@ import crypto from 'crypto'
 import { prisma } from '../../prisma'
 import type { Prisma } from '@prisma/client'
 import { fileService } from '../../lib/storage'
+import { generateCaritsProblemId } from './problem.helpers'
 import { problemLibraryKey } from './problem.access'
 
 type CopyOptions = { admissionId: string; frozenSource: any; leaseToken: string; assets: Map<string, { fileId: number; url: string; result: any }>; saveAssets: () => Promise<void> }
@@ -60,38 +61,6 @@ async function cloneManagedFile(
   return result
 }
 
-async function allocatePlatformInternalProblemId(tx: Prisma.TransactionClient, libraryKey: string, platform: 'local' | 'carits', preferred: string): Promise<string> {
-  const existingPreferred = await tx.problem.findUnique({
-    where: { libraryKey_platform_problemId: { libraryKey, platform, problemId: preferred } },
-    select: { id: true },
-  })
-  if (!existingPreferred) return preferred
-  const existingRows = await tx.problem.findMany({
-    where: { libraryKey, platform },
-    select: { problemId: true },
-  })
-  const used = new Set(existingRows.map(item => item.problemId))
-  if (platform === 'carits') {
-    let maxNumber = 1000
-    for (const id of used) {
-      const parsed = Number(id)
-      if (Number.isSafeInteger(parsed) && parsed >= maxNumber) maxNumber = parsed + 1
-    }
-    while (used.has(String(maxNumber))) maxNumber += 1
-    return String(maxNumber)
-  }
-  let maxNumber = 1000
-  for (const id of used) {
-    const match = id.match(/^P(\d+)$/i)
-    if (match) {
-      const parsed = Number(match[1])
-      if (Number.isSafeInteger(parsed) && parsed >= maxNumber) maxNumber = parsed + 1
-    }
-  }
-  while (used.has(`P${maxNumber}`)) maxNumber += 1
-  return `P${maxNumber}`
-}
-
 export async function copySchoolProblemToPlatform(sourceId: string, userId: string, options: CopyOptions) {
   const numericSourceId = Number(sourceId)
   const numericUserId = Number(userId)
@@ -106,8 +75,8 @@ export async function copySchoolProblemToPlatform(sourceId: string, userId: stri
   const existingByKey = existingByTarget || await prisma.problem.findUnique({
     where: { libraryKey_platform_problemId: { libraryKey, platform: source.platform, problemId: source.problemId } },
   })
-  const canAutoAllocateInternal = source.platform === 'local' || source.platform === 'carits'
-  if (existingByKey && candidate?.targetProblemId !== existingByKey.id && !canAutoAllocateInternal) {
+  const internalSource = source.platform === 'local' || source.platform === 'carits'
+  if (existingByKey && candidate?.targetProblemId !== existingByKey.id && !internalSource) {
     return { existing: existingByKey, created: null, skippedFiles: [] as string[] }
   }
 
@@ -118,13 +87,10 @@ export async function copySchoolProblemToPlatform(sourceId: string, userId: stri
       if (locked.leaseToken !== options.leaseToken || !locked.leaseExpiresAt || locked.leaseExpiresAt <= new Date()) throw new Error('ADMISSION_COPY_LEASE_LOST')
       if (locked.targetProblemId) return tx.problem.findUniqueOrThrow({ where: { id: locked.targetProblemId } })
     }
-    const targetProblemId = canAutoAllocateInternal
-      ? await allocatePlatformInternalProblemId(tx, libraryKey, source.platform as 'local' | 'carits', source.problemId)
-      : source.problemId
     const created = await tx.problem.create({
       data: {
-        platform: source.platform,
-        problemId: targetProblemId,
+        platform: 'carits',
+        problemId: await generateCaritsProblemId(tx),
         title: source.title,
         description: source.description,
         statementType: source.statementType,

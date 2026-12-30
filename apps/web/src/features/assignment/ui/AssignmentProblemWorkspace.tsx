@@ -90,6 +90,8 @@ export function AssignmentProblemWorkspace({
         <span>{progress?.bestScore == null ? '暂无成绩' : `最好成绩 ${progress.bestScore}/${selected.maxScore}`}</span>
         <span>{progress?.attemptCount || 0} 次提交</span>
       </div>}
+      {selected?.attachmentsSnapshot?.filter(item => /^\/api\/files\/[1-9]\d*\/download$/.test(item.fileUrl)).map(item =>
+        <a key={item.id} href={getAssetUrl(item.fileUrl)} download={item.fileName}>{item.fileName}</a>)}
       {selected && canSubmit(selected) && <Button variant="primary" fullWidth onClick={() => onSubmit(selected)}>{submitLabel(selected)}</Button>}
     </div>}
   />

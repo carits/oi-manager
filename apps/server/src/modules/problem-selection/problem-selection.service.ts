@@ -11,12 +11,13 @@ type Body = EndpointBody<typeof ProblemSelectionContracts.resolve>
 /** Read-only primary-identity lookup. No bindings, UUID fallback or remote IO. */
 export async function resolveProblemSelection(user: AuthUser, body: Body) {
   const inputs = body.items.map(input => ({
+    canonicalProblemId: input.canonicalProblemId,
     clientKey: input.clientKey,
     platform: normalizeOjPlatformKey(input.platform),
     problemId: input.problemId.trim(),
   }))
   const identities = inputs.flatMap(input => input.platform
-    ? [{ platform: input.platform, problemId: input.problemId }]
+    ? [{ platform: input.platform, problemId: input.problemId, canonicalProblemId: input.canonicalProblemId }]
     : [])
 
   // Selection, legacy callers and ordinary submissions share the same authorization
@@ -34,10 +35,10 @@ export async function resolveProblemSelection(user: AuthUser, body: Body) {
   const items: ResolvedProblemSelection[] = inputs.map(input => {
     const base = { clientKey: input.clientKey, platform: input.platform || '', problemId: input.problemId }
     if (!input.platform) return { ...base, status: 'invalid_input', message: '平台名称未注册，请选择有效的 OJ 平台' }
-    const match = matches.get(primaryIdentityKey({ platform: input.platform, problemId: input.problemId }))
+    const match = matches.get(primaryIdentityKey({ platform: input.platform, problemId: input.problemId, canonicalProblemId: input.canonicalProblemId }))
     if (match?.kind === 'identity_conflict') return {
       ...base, status: 'identity_conflict',
-      message: '当前范围存在多个相同平台和题号的记录，请联系管理员处理；系统未自动选择',
+      message: '当前范围存在多个相同平台和题号的记录，请从题库选择具体题目',
     }
     if (!match || match.kind !== 'found') return {
       ...base, status: 'not_found', message: '当前可访问题库中未找到该题',

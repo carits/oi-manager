@@ -140,6 +140,8 @@ Dataset V2 新增 `JudgeNode` 与 `ProblemTestSetReplica`，后者沿用物理�
 | `PlatformProblemQualificationRecord` | 追加式资格历史，固定内容、图、清单、程序、Hack 执行证据；数据库拒绝修改和删除 |
 | `ProblemSemanticVerification` | 平台 Writer 或独立 Hack 资格的持久化语义执行、快照摘要、会话栅栏、租约和报告 |
 | `PlatformAdmissionCandidate` | 收录冻结资产、唯一独立目标、复制检查点与受租约保护的准备阶段 |
+| `ProblemDraftReceipt` | 个人或平台建题请求回执，按操作者与请求 UUID 防止重试重复占用名额 |
+| `ActivityEvaluationSnapshot` | 教学活动引用的版本、评测配置、文件摘要、可见题面和关联文件 |
 | `PersonalLibraryUsage` | 个人题库逻辑字节占用及事务并发控制 |
 | `ProblemAssetExportGrant` | 绑定权利依据、目标空间、版本与资产摘要的转移许可 |
 | `ProblemTransfer` | 题目转移意向、审批版本、接收账号、目标、租约、进度和按申请人预占的暂存字节 |

@@ -1,3 +1,5 @@
+import { assertNewPersonalReference, freezeActivityEvaluation, readActivityEvaluation } from '../problem/activity-evaluation-snapshot'
+import { canReferencePersonalProblem } from '../problem/problem.authorization'
 import type { Prisma, TrainingEngineTargetType, TrainingStageFormat } from '@prisma/client'
 import type { JwtPayload } from '@oi-manager/shared'
 import { publicDifficultyDto } from '../problem/problem-difficulty-policy'
@@ -475,10 +477,13 @@ async function upsertSessionProblems(
       ? tx.platformProblemAccessGrant.findMany({ where: { organizationId: session.organizationId, problemId: { in: ids } }, select: { problemId: true } })
       : Promise.resolve([]),
     tx.problem.findMany({
-      where: { id: { in: ids }, status: 'published', targetPendingTransferId: null, migratedToProblemId: null },
+      where: { id: { in: ids }, OR: [{ status: 'published' }, { libraryScope: 'personal', status: 'active' }],
+        targetPendingTransferId: null, migratedToProblemId: null, transferWriteFence: null },
       select: {
         ...problemSelect,
         libraryScope: true,
+        personalOwnerUserId: true,
+        status: true,
         visibility: true,
         organizationId: true,
         solutionMarkdown: true,
@@ -511,6 +516,13 @@ async function upsertSessionProblems(
   const existingLinkedIds = new Set(existingLinks.map(item => item.problemId))
   const grantedPlatformIds = new Set(orgGrants.map(item => item.problemId))
   for (const problem of problems) {
+    if (problem.libraryScope === 'personal') {
+      await assertNewPersonalReference(tx, problem.id, actorUserId)
+      if (!canReferencePersonalProblem(actorUserId, problem)) {
+        throw new TrainingEngineError(422, 'TRAINING_PROBLEM_UNAVAILABLE', '题目不可用或无权引用')
+      }
+      continue
+    }
     if (existingLinkedIds.has(problem.id)) continue
     if (problem.libraryScope === 'platform') {
       if (!isPlatformAdmin && problem.visibility !== 'public' && !grantedPlatformIds.has(problem.id)) {
@@ -521,7 +533,7 @@ async function upsertSessionProblems(
         throw new TrainingEngineError(422, 'TRAINING_PROBLEM_UNAVAILABLE', '题目不属于当前组织，不能用于训练')
       }
     } else {
-      throw new TrainingEngineError(422, 'TRAINING_PROBLEM_UNAVAILABLE', '个人题目不能直接加入训练计划')
+      throw new TrainingEngineError(422, 'TRAINING_PROBLEM_UNAVAILABLE', '该题目不能直接加入训练计划')
     }
   }
   const byId = new Map(problems.map(problem => [problem.id, problem]))
@@ -687,9 +699,12 @@ async function grantStageProblemAccess(tx: Prisma.TransactionClient, stageId: nu
     }),
     tx.trainingRoundProblemAssignment.findMany({
       where: { roundId: stageId, active: true },
-      select: { groupId: true, sessionProblemId: true },
+      select: { groupId: true, sessionProblemId: true, SessionProblem: { select: { problemId: true } } },
     }),
   ])
+  for (const problemId of [...new Set(assignments.map(item => item.SessionProblem.problemId))].sort((a, b) => a - b)) {
+    await freezeActivityEvaluation(tx, { activityType: 'training_engine', referenceId: stageId, problemId })
+  }
   const assignmentsByGroup = new Map<number, number[]>()
   for (const assignment of assignments) {
     assignmentsByGroup.set(assignment.groupId, [...(assignmentsByGroup.get(assignment.groupId) || []), assignment.sessionProblemId])
@@ -1753,10 +1768,11 @@ export async function submitTrainingSolution(userId: number, sessionId: number, 
     where: { problemId: sessionProblem.Problem.id },
     select: { slot: true, judgeConfig: true },
   })
-  const evaluationSlot = evaluationSlots.find(item => item.slot === 'EVOLVING') || evaluationSlots.find(item => item.slot === 'STABLE')
+  const frozen = await readActivityEvaluation(prisma, { activityType: 'training_engine', referenceId: session.currentRoundId!, problemId: sessionProblem.problemId })
+  const evaluationSlot = frozen || evaluationSlots.find(item => item.slot === 'EVOLVING') || evaluationSlots.find(item => item.slot === 'STABLE')
   const languageGate = await assertJudgeLanguage(
     sessionProblem.Problem.id,
-    sessionProblem.Problem.allowedLanguages,
+    frozen ? frozen.allowedLanguages : sessionProblem.Problem.allowedLanguages,
     language,
     evaluationSlot?.slot ?? 'STABLE',
     evaluationSlot?.judgeConfig,

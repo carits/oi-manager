@@ -4,7 +4,8 @@ import { defineApiEndpoint } from './http'
 export const ProblemSelectionItemSchema = z.object({
   clientKey: z.string().trim().min(1).max(100),
   platform: z.string().trim().min(1).max(50),
-  // Canonical platform-local problem identifier, never the internal Problem.id UUID.
+  canonicalProblemId: z.string().regex(/^[1-9]\d{0,9}$/).refine(value => Number(value) <= 2147483647).optional(),
+  // 来源题号与内部 ID 必须同时匹配。
   problemId: z.string().trim().min(1).max(128),
 })
 

@@ -1,3 +1,5 @@
+import { findAccessibleProblem } from '../../problem/problem.access'
+import { freezeAssignmentProblems } from '../../problem/activity-evaluation-snapshot'
 import { ProblemListAssignmentCreateInputSchema, ProblemListAssignmentSelectionSchema } from '@oi-manager/contracts'
 import { selectAssignmentEntries } from './problem-list-assignment-selection'
 import { getResourceScope, isPersonalContext } from '../../../middleware/auth'
@@ -71,6 +73,7 @@ export async function createAssignmentFromProblemList(user: AuthUser, problemLis
   if (!entries.length) fail(422, '所选章节没有题目，请选择其他章节')
 
   for (const entry of entries) {
+    if (!await findAccessibleProblem(user, entry.problemId, 'use')) fail(422, '题单包含不可引用的题目', 'ASSIGNMENT_PROBLEM_NOT_READY')
     const gate = evaluateProblemDataSubmission(await getProblemDataStatus(user, entry.problemId, 'practice'))
     if (!gate.ok) {
       const reasonCode = gate.reasonCodes[0] || 'UNKNOWN'
@@ -128,6 +131,7 @@ export async function createAssignmentFromProblemList(user: AuthUser, problemLis
       }
     })
     await tx.assignmentProblem.createMany({ data: problemsData })
+    await freezeAssignmentProblems(tx, assignment.id, user.userId)
     await tx.assignmentEvent.create({
       data: {
         assignmentId: assignment.id,
@@ -139,7 +143,7 @@ export async function createAssignmentFromProblemList(user: AuthUser, problemLis
       },
     })
     return { assignmentId: assignment.id, problemCount: problemsData.length, status: assignment.status }
-  })
+  }, { timeout: 60_000 })
 
   return { ...result, title: homeworkTitle }
 }
@@ -162,6 +166,7 @@ export async function preflightAssignmentFromProblemList(user: AuthUser, problem
   const entries = selectAssignmentEntries(problemList.ProblemListSection, parsed.data)
   const items = []
   for (const entry of entries) {
+    if (!await findAccessibleProblem(user, entry.problemId, 'use')) fail(422, '题单包含不可引用的题目', 'ASSIGNMENT_PROBLEM_NOT_READY')
     const dataStatus = await getProblemDataStatus(user, entry.problemId, 'practice')
     const gate = evaluateProblemDataSubmission(dataStatus)
     items.push({ problemId: entry.problemId, problemCode: entry.Problem.problemId, title: entry.Problem.title, status: gate.ok ? 'ready' : gate.transient ? 'pending' : 'not_ready', message: gate.ok ? '可用于创建作业' : gate.message, reasonCodes: gate.ok ? [] : gate.reasonCodes })

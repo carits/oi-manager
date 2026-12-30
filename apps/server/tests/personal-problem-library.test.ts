@@ -16,10 +16,8 @@ async function session(role: 'user' | 'super_admin' = 'user') {
   const token = generateTestToken({ ...actor, workspaceMode: 'personal' })
   return { actor, client: createAuthenticatedRequest(app, token) }
 }
-const payload = (number = 'P1001') => ({
-  platform: 'luogu',
-  problemId: number,
-  title: '我的题目',
+const payload = (suffix = '') => ({
+  title: '我的题目' + suffix,
   targetLibrary: { scope: 'personal' },
 })
 
@@ -30,7 +28,7 @@ describe('个人题库所有权和可运行性', () => {
     vi.unstubAllEnvs()
   })
 
-  it('账号之间可有相同外部题号，列表与直接访问均按本人归属判断', async () => {
+  it('相同标题分配独立 Carits 题号，列表与直接访问均按本人归属判断', async () => {
     const owner = await session(),
       peer = await session(),
       admin = await session('super_admin')
@@ -46,7 +44,9 @@ describe('个人题库所有权和可运行性', () => {
     const other = await peer.client.post('/api/problems').send(payload())
     expect(other.status).toBe(201)
     expect(other.body.data.id).not.toBe(id)
-    const own = await owner.client.get('/api/problems?library=personal&keyword=P1001')
+    expect(other.body.data.platform).toBe('carits')
+    expect(other.body.data.problemId).not.toBe(created.body.data.problemId)
+    const own = await owner.client.get('/api/problems?library=personal&keyword=' + created.body.data.problemId)
     expect(own.status, JSON.stringify(own.body)).toBe(200)
     expect(own.body.data.data.map((row: { id: number }) => row.id)).toEqual([id])
     for (const account of [peer, admin]) {
@@ -61,7 +61,7 @@ describe('个人题库所有权和可运行性', () => {
     ).toBe(422)
     expect(
       (await owner.client.put(`/api/problems/${id}`).send({ status: 'published', expectedUpdatedAt: updatedAt })).body.code,
-    ).toBe('PERSONAL_PROBLEM_PRIVATE')
+    ).toBe('INVALID_PROBLEM_STATUS')
     const active = await owner.client.put(`/api/problems/${id}`).send({ status: 'active', expectedUpdatedAt: updatedAt })
     expect(active.status).toBe(200)
     const detail = await owner.client.get(`/api/problems/${id}`)

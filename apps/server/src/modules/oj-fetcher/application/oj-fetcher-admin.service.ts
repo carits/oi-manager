@@ -3,7 +3,7 @@ import { getOjProblemUrl, normalizeOjPlatformKey } from '@oi-manager/shared'
 import { isKnownPlatform, type OjPlatform } from '../../../oj-adapters'
 import { parsePagination, paginatedResponse } from '../../../lib/pagination'
 import { prisma } from '../../../prisma'
-import { persistFetchedProblem } from './oj-fetcher-queue.service'
+import { OjFetcherQueueError, updateExistingOjStatement } from './oj-fetcher-queue.service'
 
 const DEFAULT_MAX_BATCH_PROBLEM_IDS = 200
 const ABSOLUTE_MAX_BATCH_PROBLEM_IDS = 1000
@@ -144,7 +144,7 @@ export async function completeManualOjFetchJob(id: string, input: {
   if (!canonicalPlatform) fail(400, '任务平台无效')
 
   const sourceUrl = input.sourceUrl || getOjProblemUrl(canonicalPlatform, job.problemId) || ('https://example.invalid/' + canonicalPlatform + '/' + job.problemId)
-  const persisted = await persistFetchedProblem(canonicalPlatform, job.problemId, {
+  const persisted = await updateExistingOjStatement(canonicalPlatform, job.problemId, {
     title: input.title.trim(),
     description: input.content,
     timeLimit: input.timeLimit,
@@ -157,6 +157,9 @@ export async function completeManualOjFetchJob(id: string, input: {
       content: input.content,
       isVisible: true,
     }],
+  }).catch(error => {
+    if (error instanceof OjFetcherQueueError) fail(error.statusCode, error.message)
+    throw error
   })
 
   const updated = await prisma.ojFetchJob.updateMany({

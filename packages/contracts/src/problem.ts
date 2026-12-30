@@ -44,14 +44,18 @@ export const ProblemLibraryTargetSchema = z.discriminatedUnion("scope", [
 ]);
 export const ProblemLibraryDirectorySchema = z.object({
   transfersEnabled: z.boolean(),
+  personalUsage: z.object({
+    count: z.number().int().nonnegative(), maxCount: z.number().int().positive(),
+    usedBytes: z.number().int().nonnegative(), maxBytes: z.number().int().positive(),
+  }).optional(),
   items: z.array(z.object({ scope: ProblemLibraryScopeSchema, organizationId: z.number().int().positive().nullable(), canCreate: z.boolean() })),
 });
 
-export const ProblemCreateInputSchema = z.object(ProblemEditorMutationShape).extend({
+export const ProblemCreateInputSchema = z.object(ProblemEditorMutationShape).omit({ problemId: true }).extend({
   targetLibrary: ProblemLibraryTargetSchema.optional(),
   draftRequestId: z.string().uuid().optional(),
   title: z.string().min(1),
-  platform: z.string().trim().min(1).max(50),
+  platform: z.literal("carits").optional(),
 }).strict();
 export const ProblemEditorMutationSchema = z.object(ProblemEditorMutationShape).extend({
   expectedUpdatedAt: z.string().datetime(),
@@ -835,6 +839,7 @@ export const ProblemStatementVersionMetadataInputSchema = z.object({
 }).refine(value => Object.keys(value).length > 0, "至少提供一个修改字段");
 
 export const ProblemAdminListItemSchema = z.object({
+  algorithmTags: z.array(z.string()).optional(),
   solveStatus: z.enum(['accepted', 'failed']).optional(),
   judgeConfigurationPresent: z.boolean().optional(),
   judgeReadiness: z.enum(['ready', 'not_ready', 'pending']).optional(),
@@ -858,6 +863,7 @@ export const ProblemAdminListItemSchema = z.object({
   ojBindings: z.string().nullable(),
   ownerId: z.coerce.number().int().positive().optional(),
   ownerName: z.string().optional(),
+  ownerAvatar: z.string().nullable().optional(),
   createdAt: DateTimeWireSchema,
 }).passthrough();
 
@@ -876,7 +882,11 @@ export const ProblemAdminListQuerySchema = PaginationQuerySchema.extend({
   tagL: z.string().regex(/^\d+(,\d+)*$/).max(600).optional(),
   includeDescendants: z.enum(['true', 'false']).optional(),
   judgeReadiness: z.enum(['ready', 'not_ready', 'pending']).optional(),
-  library: z.enum(["platform", "organization", "personal", "personal_public", "school"]).optional(),
+  library: z.enum(["platform", "organization", "personal", "personal_public", "school", "discover"]).optional(),
+  ownership: z.enum(['platform', 'organization', 'personal', 'mine']).optional(),
+  managed: z.literal('true').optional(),
+  algorithmTags: z.literal('true').optional(),
+  random: z.literal('true').optional(),
   visibility: z.enum(["public", "private"]).optional(),
   platform: z.string().optional(),
   keyword: z.string().optional(),

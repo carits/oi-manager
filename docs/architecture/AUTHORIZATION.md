@@ -7,6 +7,11 @@ source_of_truth: packages/contracts/src/identity.ts, auth middleware, authorizat
 
 # 认证与权限
 
+## 个人题目权限
+
+个人题的管理权按 personalOwnerUserId 校验，学校教师上下文可操作本人题目，组织管理权限与平台管理员身份均不授予个人题编辑权。参与者只通过所属活动及其文件引用读取私有题。
+
+
 ## 私人题库与转移
 
 个人管理和私人试评仅授予对应个人空间中的资产所有者。切换组织身份后按该组织的能力与题目范围校验。平台管理员的常规角色无法查看其他人的私人题面、程序、试评源码或试评记录。个人题单分享会逐条过滤私人题目，个人作者使用题目的权限与向其他空间交付资产的权限分别核验。转移授权绑定目标、资产版本和清单，任务执行与最终提交都复查。
@@ -60,6 +65,7 @@ Session 只持久化 `userId/sessionVersion/accountRole/username/workspaceMode`�
 - `POST /api/auth/switch-workspace` 只切换规范的 `workspaceMode` 并刷新 Cookie；响应不返回 Token。
 - 校园请求必须显式携带 `X-OI-Organization-ID`，服务端按该组织校验当前活动 Membership；账号级请求不隐式选择学校。
 - 个人工作区只输出用户名、头像、公开简介和个人 Rating，不输出实名、学校、职称或后台岗位。
+- 题库的所有者头像和用户名共用同一资料入口。组织空间保留当前组织编号，个人空间使用不带组织参数的用户资料链接，头像展示不增加资料访问权限。
 
 `organizationId` 是 `Organization.id`，用于请求头 `X-OI-Organization-ID` 和成员关系查询；
 `School.id` 仅属于学校资料模型，不参与认证、授权或组织上下文。

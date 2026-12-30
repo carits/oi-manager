@@ -408,6 +408,22 @@ class FileService {
         const problem = await prisma.problem.findUnique({ where: { id: Number(file.ownerId) } })
         if (!problem) return false
         if (canModifyProblem(user, problem)) return true
+        if (user.organizationId && ['pdf', 'attachment', 'image'].includes(file.category)) {
+          const references = await prisma.activityEvaluationSnapshot.findMany({
+            where: { activityType: 'assignment', problemId: problem.id, snapshot: { path: ['content', 'fileIds'], array_contains: [fileId] } },
+            select: { referenceId: true },
+          })
+          if (references.length) {
+            const rows = await prisma.assignmentProblem.findMany({ where: {
+              id: { in: references.map(row => row.referenceId) }, problemId: problem.id, removedAt: null,
+              Assignment: { organizationId: user.organizationId },
+            }, select: { assignmentId: true } })
+            const { requireAssignmentReadScope } = await import('../modules/assignment/assignment.policy')
+            for (const row of rows) {
+              if (await requireAssignmentReadScope(user.userId, row.assignmentId).catch(() => null)) return true
+            }
+          }
+        }
         if ((!canReadMigratedStatement(user, problem) && !await canReadProblem(user, problem)) || !['pdf', 'attachment', 'image'].includes(file.category)) return false
         // 定向协作只开放题面和公开给协作者的附件，绝不扩大到答案或评测文件。
         const url = `/api/files/${file.id}/download`

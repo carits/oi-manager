@@ -175,7 +175,8 @@ describe('题目编辑模块子组件 UI/UX 契约', () => {
         onAdd={vi.fn()}
       />,
     )
-    expect(schoolHtml).toContain('公开')
+    expect(schoolHtml).toContain('>组织内可见</button>')
+    expect(schoolHtml).not.toContain('>公开</button>')
     expect(schoolHtml).toContain('私有')
     expect(schoolHtml).toContain('仅创建者及有管理权限的组织管理员可访问。')
     expect(schoolHtml).toContain('切换组织题目可见范围')

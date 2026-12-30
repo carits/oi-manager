@@ -12,6 +12,11 @@ export async function requestFileDeletion(fileId: number, mode: 'SOFT' | 'HARD')
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(${fileId}::int, 7139) IS NULL AS locked`
     const file = await tx.file.findUnique({ where: { id: fileId } })
     if (!file) return null
+    // 原题可解除关联，活动仍引用的文件不能移入回收站。
+    if (file.ownerType === 'problem' && await tx.activityEvaluationSnapshot.findFirst({
+      where: { problemId: Number(file.ownerId), snapshot: { path: ['content', 'fileIds'], array_contains: [fileId] } },
+      select: { referenceId: true },
+    })) return null
     if (file.storageType !== 'local') throw new Error('不支持的文件存储类型')
     const existing = await tx.fileDeletionJob.findUnique({ where: { fileId } })
     const id = existing?.id || crypto.randomUUID()

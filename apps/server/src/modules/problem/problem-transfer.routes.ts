@@ -11,6 +11,10 @@ import { TransferDependencyError } from './problem-transfer-guards'
 export const problemTransferRouter = Router()
 function endpoint(handler: (req: AuthRequest, res: Response) => Promise<unknown>) {
   return asyncHandler(async (req: AuthRequest, res: Response) => {
+    // 保留历史查询、取消与撤销。平台收录走独立审核服务。
+    if (req.method === 'POST' && !/\/(cancel|revoke)$/.test(req.route.path)) {
+      return res.status(410).json({ success: false, code: 'TRANSFER_RETIRED', message: '题目转移已停止，请在活动内直接选题' })
+    }
     try {
       await handler(req, res)
     } catch (error) {

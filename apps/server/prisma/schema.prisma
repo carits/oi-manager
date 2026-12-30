@@ -6657,6 +6657,25 @@ model ProblemAssetExportGrant {
   @@index([parentGrantId])
 }
 
+model ProblemDraftReceipt {
+  actorId     Int
+  requestId   String @db.Uuid
+  fingerprint String
+  problemId   Int
+
+  @@id([actorId, requestId])
+}
+
+model ActivityEvaluationSnapshot {
+  activityType String
+  referenceId  Int
+  problemId    Int
+  snapshot     Json
+  createdAt    DateTime @default(now()) @db.Timestamptz(6)
+
+  @@id([activityType, referenceId, problemId])
+}
+
 model PersonalLibraryUsage {
   reservedBytes BigInt @default(0)
   userId    Int    @id

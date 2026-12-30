@@ -176,7 +176,11 @@ deploy_stage_release() {
   local cleanup_staging=true
   trap 'if [[ "${cleanup_staging:-false}" == true && -n "${staging_dir:-}" ]]; then rm -rf -- "$staging_dir"; fi' ERR
 
-  rsync -a --delete --exclude='.git' --exclude='node_modules' --exclude='.next' --exclude='.next-*' --exclude='apps/server/dist' --exclude='packages/*/dist' "$DEPLOY_ROOT/" "$staging_dir/"
+  if [[ "${DEPLOY_BOE_COORDINATED:-false}" == true ]]; then
+    git -C "$DEPLOY_ROOT" archive "$COMMIT" | tar -xf - -C "$staging_dir"
+  else
+    rsync -a --delete --exclude='.git' --exclude='node_modules' --exclude='.next' --exclude='.next-*' --exclude='apps/server/dist' --exclude='packages/*/dist' "$DEPLOY_ROOT/" "$staging_dir/"
+  fi
   mkdir -p "$staging_dir/apps/server" "$staging_dir/apps/web" "$staging_dir/packages/contracts" "$staging_dir/packages/shared" "$staging_dir/packages/judge-protocol"
   rsync -a "$DEPLOY_ROOT/apps/server/dist/" "$staging_dir/apps/server/dist/"
   rsync -a "$DEPLOY_ROOT/packages/contracts/dist/" "$staging_dir/packages/contracts/dist/"
@@ -196,7 +200,7 @@ deploy_stage_release() {
   done
 
   if [[ "${DEPLOY_GENERATE_MANIFESTS:-true}" == true ]]; then
-    local server_inputs=(apps/server/dist packages/contracts/dist packages/shared/dist packages/judge-protocol/dist apps/server/prisma/schema.prisma pnpm-lock.yaml)
+    local server_inputs=(apps/server/dist packages/contracts/dist packages/shared/dist packages/judge-protocol/dist packages/judge-protocol/package.json apps/server/prisma/schema.prisma pnpm-lock.yaml scripts/api-router.mjs deploy/judge-data-relay.mjs)
     local component entry
     for component in api worker executor; do
       case "$component" in

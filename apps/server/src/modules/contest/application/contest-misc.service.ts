@@ -1,3 +1,4 @@
+import { readActivityEvaluation } from '../../problem/activity-evaluation-snapshot'
 import { prisma } from '../../../prisma'
 import type { Prisma } from '@prisma/client'
 import path from 'node:path'
@@ -342,6 +343,11 @@ type AttachmentProblem = Prisma.ContestProblemGetPayload<{
 }>
 
 async function contestProblemFiles(contestId: number, problems: AttachmentProblem[], hideIdentity: boolean) {
+  problems = await Promise.all(problems.map(async item => {
+    if (!item.CanonicalProblem) return item
+    const frozen = await readActivityEvaluation(prisma, { activityType: 'contest', referenceId: contestId, problemId: item.CanonicalProblem.id })
+    return frozen ? { ...item, CanonicalProblem: { ...item.CanonicalProblem, ProblemAttachment: frozen.content.ProblemAttachment } } : item
+  }))
   const ids = problems.flatMap(problem => [
     ...problem.ContestResource.map(file => extractManagedFileId(file.fileUrl)),
     ...(problem.CanonicalProblem?.ProblemAttachment || []).map(file => extractManagedFileId(file.fileUrl)),
@@ -471,8 +477,11 @@ export async function downloadContestProblemFile(params: { contestId: number; co
     for (const pattern of managedFilePatterns) { pattern.lastIndex = 0; for (const match of content.matchAll(pattern)) if (match[1]) allowedIds.add(match[1]) }
   }
   for (const resource of item.ContestResource) if (resource.fileType !== 'solution' || showSolution) allowUrl(resource.fileUrl)
+  const frozen = item.CanonicalProblem ? await readActivityEvaluation(prisma,
+    { activityType: 'contest', referenceId: params.contestId, problemId: item.CanonicalProblem.id }) : null
   const problem = item.CanonicalProblem
-  if (problem) {
+  if (frozen) for (const fileId of frozen.content.fileIds) allowedIds.add(String(fileId))
+  if (problem && !frozen) {
     allowUrl(problem.statementPdfUrl); allowContent(problem.description)
     for (const attachment of problem.ProblemAttachment) allowUrl(attachment.fileUrl)
     for (const statement of problem.ProblemStatement) {
@@ -480,6 +489,14 @@ export async function downloadContestProblemFile(params: { contestId: number; co
       allowUrl(statement.fileUrl); allowContent(statement.content)
     }
     if (showSolution) { allowUrl(problem.solutionPdfUrl); allowContent(problem.solutionMarkdown) }
+  }
+  if (frozen && showSolution && problem) {
+    allowUrl(problem.solutionPdfUrl)
+    allowContent(problem.solutionMarkdown)
+    for (const statement of problem.ProblemStatement.filter(row => row.type === 'solution')) {
+      allowUrl(statement.fileUrl)
+      allowContent(statement.content)
+    }
   }
   if (!allowedIds.has(params.fileId)) fail(404, 'RESOURCE_NOT_FOUND', '资源不存在')
   const download = await fileService.download(Number(params.fileId))

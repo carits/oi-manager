@@ -6,5 +6,116 @@
 .listTitle { margin: 0; color: var(--text-primary); font-size: var(--text-base); font-weight: 650; }
 .listDescription { margin: 0; overflow: hidden; color: var(--text-secondary); font-size: var(--text-sm); line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .listMeta { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-top: auto; color: var(--text-muted); font-size: var(--text-xs); }
-.titleLink { color: var(--primary); font-weight: 650; }
-.titleLink:hover { text-decoration: underline; }
+.libraryPage { max-width: 76rem; margin-inline: auto; row-gap: var(--space-4); container-type: inline-size; }
+.libraryPage > header { align-items: center; }
+.viewTabs { border-bottom: 1px solid var(--border); }
+.viewTabs [role='tablist'] { border: 0; gap: var(--space-5); }
+.titleLink { color: var(--primary); font-weight: 500; width: fit-content; }
+.numberLink { color: var(--primary); font-weight: 650; }
+.practiceTitle { color: var(--text-primary); font-weight: 400; width: fit-content; }
+:is(.titleLink, .numberLink, .practiceTitle):is(:hover, :focus-visible) { color: var(--primary-hover); text-decoration: underline; }
+.filterPanel {
+  display: grid;
+  gap: var(--space-3);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4);
+  min-width: 0;
+}
+.filterGrid { display: grid; grid-template-columns: minmax(17rem, 2.5fr) repeat(3, minmax(7rem, 1fr)); align-items: end; gap: var(--space-3); }
+.searchBar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--space-2); }
+.filterOptions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2) var(--space-3); border-top: 1px solid var(--border); padding-top: var(--space-3); }
+.filterActions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); }
+.displayOptions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
+.displayOptions label { align-items: center; color: var(--text-secondary); }
+.displayOptions label strong { font-weight: 500; }
+.displayOptions input { margin: 0; }
+.filterChevron { transition: transform var(--transition-fast); }
+[aria-expanded='true'] .filterChevron { transform: rotate(180deg); }
+.advancedFilters { min-width: 0; border-top: 1px solid var(--border); padding-top: var(--space-3); }
+.advancedFilters > details { margin-block: 0; border-top: 0; padding-top: 0; }
+.moreFields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); max-width: 36rem; gap: var(--space-3); margin-bottom: var(--space-4); }
+.results { min-width: 0; }
+.results > nav { border: 1px solid var(--border); border-radius: var(--radius-md); }
+.results table { min-width: 0; table-layout: fixed; }
+.results :is(th, td) { overflow-wrap: anywhere; }
+.results td { padding-block: var(--space-2); height: 3rem; }
+.results td.identifierColumn { color: var(--text-secondary); }
+.ownerName { display: inline-flex; min-width: 0; max-width: 100%; gap: var(--space-2); align-items: center; vertical-align: middle; color: var(--text-secondary); }
+.ownerName > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.ownerName { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; }
+button.ownerName:is(:hover, :focus-visible) { color: var(--primary); }
+.manageLinks { display: flex; gap: var(--space-3); flex-wrap: wrap; }
+.personalSearch { display: grid; grid-template-columns: minmax(0, 1fr) clamp(9rem, 20%, 14rem) auto; align-items: end; gap: var(--space-3); }
+.titleCell { display: grid; gap: var(--space-1); min-width: 0; overflow-wrap: anywhere; }
+.tagList { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.muted { color: var(--text-secondary); }
+.editLink { display: inline-flex; gap: var(--space-1); align-items: center; color: var(--primary); white-space: nowrap; }
+.secondaryActions { display: flex; justify-content: flex-end; }
+
+@container (width > 55rem) {
+  .results > div:has(> table):has(+ nav) { border-bottom: 0; border-end-start-radius: 0; border-end-end-radius: 0; }
+  .results > div:has(> table) + nav { border-start-start-radius: 0; border-start-end-radius: 0; }
+}
+
+@container (max-width: 49rem) {
+  .filterGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .searchBar { grid-column: 1 / -1; }
+}
+
+@container (max-width: 55rem) {
+  .results > nav { margin-top: var(--space-2); }
+  .results > nav > div:last-child { flex-wrap: wrap; min-width: 0; }
+  .results > div:has(> table) { border: 0; background: transparent; overflow: visible; }
+  .results table { display: block; }
+  .results thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+  .results tbody { display: grid; gap: var(--space-2); }
+  .results tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: baseline;
+    gap: var(--space-2) var(--space-3);
+    padding: var(--space-3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--bg-card);
+  }
+  .results tbody tr:hover { background: var(--bg-hover); }
+  .results tbody tr:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+  .results tbody tr td, .results tbody tr:focus-visible td {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-1);
+    height: auto;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    position: static;
+    background: transparent;
+    box-shadow: none;
+  }
+  .results tr:not(:has(.practiceNumber)) td[data-label]:not(.titleColumn)::before { content: attr(data-label); color: var(--text-muted); font-size: var(--text-xs); flex: none; }
+  .results td.titleColumn { grid-row: 1; grid-column: 1 / -1; font-size: var(--text-base); }
+  .results td:not([data-label]) { justify-content: flex-end; grid-column: 1 / -1; }
+  .results td > div:empty { display: none; }
+  .results tbody tr:has(.practiceNumber) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 5rem; }
+  .results tr:has(.practiceNumber) td.titleColumn { grid-row: 2; }
+  .results td.practiceStatus, .results tr:has(.practiceNumber) td:last-child { justify-content: flex-end; }
+}
+
+@container (max-width: 34rem) {
+  .personalSearch { grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); }
+  .personalSearch > :first-child { grid-column: 1 / -1; }
+}
+
+@container (max-width: 29rem) {
+  .libraryPage > header { flex-direction: row; gap: var(--space-2); }
+  .libraryPage > header > div:nth-child(2) { width: auto; }
+  .filterPanel { padding: var(--space-3); }
+  .filterGrid { gap: var(--space-2); }
+  .filterGrid select { padding-inline-start: var(--space-2); }
+}
+
+.archive { border: 0; background: none; color: var(--text-secondary); font: inherit; cursor: pointer; padding: 0; white-space: nowrap; }
+.archive:hover { color: var(--primary); }

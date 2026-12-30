@@ -26,6 +26,8 @@
 }
 
 .identity { display: inline-flex; align-items: baseline; gap: 0.35rem; min-width: 0; }
+.withAvatar { align-items: center; max-width: 100%; vertical-align: middle; }
+.withAvatar .u1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .u3 {
   color: var(--primary);

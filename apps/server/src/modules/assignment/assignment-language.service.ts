@@ -1,3 +1,4 @@
+import { readActivityEvaluation } from '../problem/activity-evaluation-snapshot'
 import { prisma } from '../../prisma'
 import { AssignmentError } from './assignment.error'
 import { requireAssignmentReadScope } from './assignment.policy'
@@ -17,5 +18,6 @@ export async function getAssignmentProblemLanguages(userId: number, assignmentId
     where: { id: assignmentProblemId, assignmentId, removedAt: null }, select: { problemId: true, judgeConfigSnapshot: true, Problem: { select: { allowedLanguages: true } } },
   })
   if (!problem) throw new AssignmentError(404, 'ASSIGNMENT_PROBLEM_NOT_FOUND', '作业题目不存在')
-  return resolveAssignmentLanguages(problem.problemId, problem.Problem.allowedLanguages, problem.judgeConfigSnapshot)
+  const snapshot = await readActivityEvaluation(prisma, { activityType: 'assignment', referenceId: assignmentProblemId, problemId: problem.problemId })
+  return resolveAssignmentLanguages(problem.problemId, snapshot ? snapshot.allowedLanguages : problem.Problem.allowedLanguages, problem.judgeConfigSnapshot)
 }

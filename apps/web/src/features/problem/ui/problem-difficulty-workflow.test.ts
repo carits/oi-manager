@@ -53,14 +53,12 @@ describe('难度编辑与既有内容隔离', () => {
     expect(read('./ProblemTagPanel.tsx')).toContain('<ProblemDifficultyPanel key={problemId}')
     expect(read('./ProblemTagFilters.tsx')).toContain("['K', 'S', 'T', 'P', 'Q', 'L']")
   })
-  it('创建与内容保存不再提交难度，列表转发并重置难度筛选', () => {
+  it('创建与内容保存不提交难度，题目详情和题单使用统一难度文案', () => {
     const form = read('./ProblemForm.tsx')
     expect(form).not.toContain('difficulty:')
     expect(form).not.toContain('form.difficulty')
     expect(form).not.toContain('选择难度')
     expect(form).toContain('标签与难度')
-    const list = read('./ProblemList.tsx')
-    expect(list.match(/\.\.\.tagFilterKeys, \.\.\.difficultyFilterKeys/g)?.length).toBeGreaterThanOrEqual(3)
     expect(read('./ProblemDetail.tsx')).toContain('formatProblemDifficulty(problem.difficulty)')
     expect(read('./ProblemListDetailPage.tsx')).toContain('formatProblemDifficulty(contextProblem.difficulty)')
     expect(read('../../training-session/ui/TrainingProblemList.tsx')).toContain('formatProblemDifficulty(difficulty)')

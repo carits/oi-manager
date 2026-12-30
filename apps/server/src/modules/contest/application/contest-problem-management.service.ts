@@ -1,3 +1,4 @@
+import { assertNewPersonalReference } from '../../problem/activity-evaluation-snapshot'
 import { v4 as uuidv4 } from 'uuid'
 import type { SubmissionIo } from '../../judge/domain/submission-io'
 import { prisma } from '../../../prisma'
@@ -47,12 +48,15 @@ export async function addManagedContestProblem(params: {
   }
 
   try {
-    const result = await prisma.$transaction(tx => createContestProblemTx(tx, contest.id, {
-      problemId,
-      alias: params.alias || null,
-      points: params.points || null,
-      ...buildContestProblemData(problem),
-    }))
+    const result = await prisma.$transaction(async tx => {
+      await assertNewPersonalReference(tx, problemId, user.userId)
+      return createContestProblemTx(tx, contest.id, {
+        problemId,
+        alias: params.alias || null,
+        points: params.points || null,
+        ...buildContestProblemData(problem),
+      })
+    })
     if (result.conflict || !result.problem) {
       throw new ContestProblemManagementError(404, 'CONTEST_NOT_FOUND', '比赛不存在')
     }

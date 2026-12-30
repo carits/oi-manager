@@ -5,6 +5,7 @@ export type ProblemScopeLike = 'platform' | 'organization' | 'school' | 'persona
 export const visibilityLabels = {
   public: '公开',
   private: '私有',
+  organization: '组织内可见',
 } as const
 
 export const visibilityFilterOptions = [
@@ -72,7 +73,7 @@ export function getVisibilityPresentation(
   if (normalized === 'organization') {
     if (isPublic) {
       return {
-        text: visibilityLabels.public,
+        text: visibilityLabels.organization,
         variant: 'info',
         detail: isDraft
           ? '发布后，本组织符合权限的教师可搜索和使用该题目。'

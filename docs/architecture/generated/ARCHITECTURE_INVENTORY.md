@@ -13,12 +13,12 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 
 | 项目 | 数量 |
 |---|---:|
-| Prisma 模型 | 250 |
+| Prisma 模型 | 252 |
 | Prisma 枚举 | 88 |
 | Legacy route adapters | 19 |
 | Module route adapters | 67 |
 | systemd 单元 | 10 |
-| Referenced environment keys | 621 |
+| Referenced environment keys | 637 |
 
 ## HTTP 适配器归属
 
@@ -117,6 +117,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 ## Prisma 模型
 
 - `AccountRecoveryCode`
+- `ActivityEvaluationSnapshot`
 - `AiGenerationRequest`
 - `AiTokenLedgerEntry`
 - `AiTokenPool`
@@ -252,6 +253,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `ProblemDataStatusProjection`
 - `ProblemDifficultyEvaluation`
 - `ProblemDifficultyStandard`
+- `ProblemDraftReceipt`
 - `ProblemFeatureDefinition`
 - `ProblemHackAttempt`
 - `ProblemHackConfig`
@@ -574,6 +576,19 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `BLUE_GREEN_SANDBOX_PORT`
 - `BLUE_PID`
 - `BLUE_PORT`
+- `BOE_COORDINATED`
+- `BOE_JUDGE_COMMIT`
+- `BOE_JUDGE_ID`
+- `BOE_JUDGE_METRICS`
+- `BOE_JUDGE_RELEASE`
+- `BOE_JUDGE_SESSION`
+- `BOE_JUDGE_SOURCE`
+- `BOE_JUDGE_STORAGE`
+- `BOE_JUDGE_UNIT`
+- `BOE_SWITCH_COMMITTED`
+- `BOE_SWITCH_PATHS`
+- `BOE_SWITCH_STATE`
+- `BOE_SWITCH_UNITS`
 - `BOOTSTRAP_DB_CONTAINER`
 - `BOOTSTRAP_DB_USER`
 - `BROWSER_PROXY`
@@ -639,6 +654,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `DEPLOY_ACTIVATED_API_PORT`
 - `DEPLOY_ACTIVATED_WEB_PORT`
 - `DEPLOY_BACKUP_FILE`
+- `DEPLOY_BOE_COORDINATED`
 - `DEPLOY_BRANCH`
 - `DEPLOY_DRY_RUN`
 - `DEPLOY_FAST`
@@ -669,6 +685,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `EXPECTED_BUILD_ID`
 - `EXPECTED_DATABASE_SHA256`
 - `EXPECTED_SHA256`
+- `EXPECT_COMMIT`
 - `FAILED_DIR`
 - `FAST_DEPLOY`
 - `FAULT_PROXY_PORT`
@@ -677,6 +694,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `FAULT_TCP_PROXY_PORT`
 - `FAULT_TCP_UPSTREAM_PORT`
 - `FINAL_READY`
+- `FIXTURE`
 - `FIXTURE_BAD_DATABASE`
 - `FIXTURE_BAD_UNIT`
 - `FIXTURE_CLUSTER_STALE`
