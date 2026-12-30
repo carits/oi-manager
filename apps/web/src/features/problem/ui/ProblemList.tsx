@@ -63,8 +63,8 @@ export function ProblemList({ role }: ProblemListProps) {
   const context = libraryTargetForWorkspace(pathname)
   const workspace = context.scope === 'organization' && !['organization', 'school'].includes(legacyLibrary || '')
     ? { scope: 'personal' as const } : context
-  const organizationLibrary = workspace.scope === 'organization' && user?.organizationId === workspace.organizationId
-    ? user.organizationName?.trim() || libraryLabel.organization : libraryLabel.organization
+  const organizationLibrary = context.scope === 'organization' && user?.organizationId === context.organizationId
+    ? user.organizationName?.trim() || '所属组织' : null
   const pathPrefix = pathname.replace(/\/problems\/?$/, '')
   const directory = useResource<LibraryDirectory>('/api/problem-libraries', { sessionKey, dedupingInterval: 0 })
   const libraries = visibleWorkspaceLibraries(directory.data?.items || [], workspace)
@@ -104,7 +104,7 @@ export function ProblemList({ role }: ProblemListProps) {
   for (const [key, value] of Object.entries({ keyword, platform, ownerId, judgeReadiness, status, visibility })) {
     if (value) query.set(key, value)
   }
-  if (!managing && ['platform', 'personal', 'mine'].includes(ownership)) query.set('ownership', ownership)
+  if (!managing && ['platform', 'personal', 'mine', 'organization'].includes(ownership)) query.set('ownership', ownership)
   if (showTags) query.set('algorithmTags', 'true')
   for (const key of [...tagFilterKeys, ...difficultyFilterKeys, 'includeDescendants', 'tagProblemListId', 'tagTrainingRoundId']) {
     const value = searchParams.get(key)
@@ -189,7 +189,7 @@ export function ProblemList({ role }: ProblemListProps) {
 
   const libraryHint = (problem: Problem) => {
     if (managing || !problem.libraryScope) return undefined
-    if (problem.libraryScope === 'organization') return organizationLibrary
+    if (problem.libraryScope === 'organization') return organizationLibrary ?? undefined
     if (problem.libraryScope === 'platform') return libraryLabel.platform
     if (user && problem.ownerId === user.userId) return libraryLabel.personal
     return problem.ownerName ? problem.ownerName + '的个人题库' : '个人题库'
@@ -211,8 +211,15 @@ export function ProblemList({ role }: ProblemListProps) {
   }
   const identifierColumn: Column<Problem> = { key: 'problemId', label: '题号', width: '6rem', className: styles.identifierColumn }
   const ownerColumn: Column<Problem> = {
-    key: 'ownerName', label: '所有者', width: '9rem', className: styles.ownerColumn,
+    key: 'ownerName', label: managing ? '创建者' : '所有者', width: '9rem', className: styles.ownerColumn,
     render: problem => {
+      if (!managing && problem.libraryScope === 'organization') {
+        const name = organizationLibrary || '所属组织'
+        return <button type="button" className={styles.ownerName} title={name + '的题目'}
+          onClick={() => navigate({ library: null, ownership: 'organization', ownerId: null, page: null })}>
+          <UserAvatar name={name} size="xs" decorative /><span>{name}</span>
+        </button>
+      }
       const official = problem.libraryScope === 'platform'
       const name = official ? 'Carits' : problem.ownerId && problem.ownerId === user?.userId ? '我' : problem.ownerName?.trim()
       if (!name) return '—'
@@ -330,6 +337,7 @@ export function ProblemList({ role }: ProblemListProps) {
             <option value="">全部所有者</option>
             {ownerId && <option value="author">指定用户的公开题目</option>}
             <option value="platform">Carits</option>
+            {organizationLibrary && <option value="organization">{organizationLibrary}</option>}
             <option value="personal">个人</option>
             {workspace.scope === 'personal' && canManage && <option value="mine">我</option>}
           </Select></FormField>}
@@ -361,7 +369,7 @@ export function ProblemList({ role }: ProblemListProps) {
               <FormField label="可见范围"><Select value={visibility} onChange={event => navigate({ visibility: event.target.value || null, page: null })}>
                 {visibilityFilterOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
               </Select></FormField>
-              {Boolean(creators.data?.length) && <FormField label="所有者"><Select value={ownerId} onChange={event => navigate({ ownerId: event.target.value || null, page: null })}>
+              {Boolean(creators.data?.length) && <FormField label="创建者"><Select value={ownerId} onChange={event => navigate({ ownerId: event.target.value || null, page: null })}>
                 <option value="">全部所有者</option>
                 {creators.data?.map(creator => <option key={creator.id} value={creator.id}>{creator.name}</option>)}
               </Select></FormField>}

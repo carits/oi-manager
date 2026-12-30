@@ -4,8 +4,9 @@ import { promises as fs } from 'node:fs'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { JwtPayload } from '@oi-manager/shared'
 import { prisma } from '../src/prisma'
-import { createTestUser } from './helpers/testUser'
-import { createProblem, getLibraryDirectory, listProblems } from '../src/modules/problem/application/problem-crud.service'
+import { createTestSchoolWithPrincipal, createTestUser } from './helpers/testUser'
+import { findPrimaryProblemIdentities, primaryIdentityKey } from '../src/modules/problem/problem.identity'
+import { createProblem, getLibraryDirectory, getProblemDetail, listProblems } from '../src/modules/problem/application/problem-crud.service'
 import { canModifyProblem, canUseProblem } from '../src/modules/problem/problem.authorization'
 import { freezeActivityEvaluation, verifyActivityFiles, submissionEvaluation } from '../src/modules/problem/activity-evaluation-snapshot'
 
@@ -68,4 +69,35 @@ it('活动快照在原题改版后保持初始版本，文件损坏时拒绝执�
   await fs.writeFile(checker, 'changed')
   try { await expect(verifyActivityFiles(problemId, original)).rejects.toThrow('文件已变化') }
   finally { await fs.writeFile(checker, 'original') }
+})
+
+it('组织题仅在所属组织按权限可搜索和选用，切换工作区后即使是创建者也无法访问', async () => {
+  const { school, principal } = await createTestSchoolWithPrincipal()
+  const author = { ...await teacher(), organizationId: school.id, userId: principal.userId }
+  const peer = { ...await teacher(), organizationId: school.id }
+  const elsewhere = { ...author, organizationId: school.id + 1 }
+  const personal = { ...author, organizationId: undefined, organizationCapabilities: [] }
+  const create = (problemId: string, visibility: string, status = 'published') => prisma.problem.create({ data: {
+    problemId, platform: 'carits', title: '校内题' + problemId, ownerId: author.userId,
+    libraryScope: 'school', libraryKey: 'organization:' + school.id, organizationId: school.id, visibility, status,
+  } })
+  const shared = await create('7101', 'public')
+  await create('7102', 'private')
+  await create('7103', 'public', 'draft')
+  const list = (user: JwtPayload, query: Record<string, string> = {}) => listProblems({
+    user, query: { library: 'discover', ...query }, pagination: { page: 1, pageSize: 10, skip: 0 },
+  })
+  expect((await list(author)).total).toBe(2)
+  expect((await list(author, { ownership: 'mine' })).total).toBe(0)
+  expect((await list(peer, { ownership: 'organization' })).total).toBe(1)
+  expect((await list(peer, { keyword: '7102' })).total).toBe(0)
+  const identity = { platform: shared.platform, problemId: shared.problemId, canonicalProblemId: String(shared.id) }
+  const lookup = async (user: JwtPayload) => (await findPrimaryProblemIdentities(user, [identity])).get(primaryIdentityKey(identity))
+  expect(await lookup(peer)).toMatchObject({ kind: 'found', usable: true })
+  for (const user of [personal, elsewhere]) {
+    expect((await list(user)).total).toBe(0)
+    expect((await list(user, { keyword: '7101', ownership: 'organization', random: 'true' })).total).toBe(0)
+    await expect(getProblemDetail(user, String(shared.id))).rejects.toMatchObject({ code: 'PROBLEM_NOT_FOUND' })
+    expect(await lookup(user)).toEqual({ kind: 'not_found' })
+  }
 })

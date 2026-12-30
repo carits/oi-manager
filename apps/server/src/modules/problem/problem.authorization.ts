@@ -153,6 +153,10 @@ export function problemDiscoveryWhere(user: JwtPayload, ownership?: unknown): { 
   const publication: Prisma.ProblemWhereInput = {
     OR: [
       { libraryScope: 'platform', status: 'published', visibility: 'public' },
+      // 组织题的公开范围止于所属组织，私有题仍由 problemViewWhere 限制到创建者和管理员。
+      ...(user.organizationId && requestHasOrganizationCapability(user, 'problem.create')
+        ? [{ libraryScope: 'school', organizationId: user.organizationId, status: 'published' }]
+        : []),
       {
         libraryScope: 'personal',
         status: 'active',

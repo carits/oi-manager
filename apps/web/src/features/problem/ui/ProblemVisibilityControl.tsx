@@ -64,6 +64,7 @@ export function ProblemVisibilityControl({
 }: ProblemVisibilityControlProps) {
   const toast = useToast()
   const scope = normalizeProblemScope(libraryScope)
+  const publicLabel = scope === 'organization' ? visibilityLabels.organization : visibilityLabels.public
   const isPlatform = scope === 'platform'
   const copy = SCOPE_VISIBILITY_COPY[scope]
   const effectiveVisibility: ProblemVisibility = visibility === 'public' ? 'public' : 'private'
@@ -116,7 +117,7 @@ export function ProblemVisibilityControl({
         return
       }
       const nextVis: ProblemVisibility = result.data.visibility === 'public' ? 'public' : 'private'
-      toast.success(`已设为${visibilityLabels[nextVis]}`)
+      toast.success(`已设为${nextVis === 'public' ? publicLabel : visibilityLabels.private}`)
       onVisibilityChanged?.({ visibility: nextVis, updatedAt: result.data.updatedAt })
       setPendingTarget(null)
     } catch (cause) {
@@ -159,7 +160,7 @@ export function ProblemVisibilityControl({
               disabled={visibilitySaving || publicBlocked}
               onClick={() => { if (effectiveVisibility !== 'public') setPendingTarget('public') }}
             >
-              {visibilityLabels.public}
+              {publicLabel}
             </Button>
             <Button
               type="button"
@@ -232,7 +233,7 @@ export function ProblemVisibilityControl({
         isOpen={pendingTarget !== null}
         onClose={() => { if (!visibilitySaving) setPendingTarget(null) }}
         onConfirm={() => void confirmVisibilitySwitch()}
-        title={pendingTarget === 'public' ? '设为公开？' : '设为私有？'}
+        title={pendingTarget === 'public' ? '设为' + publicLabel + '？' : '设为私有？'}
         message={pendingTarget === 'public' ? copy.publicConfirmMessage : copy.privateConfirmMessage}
         confirmText="确认"
         cancelText="取消"

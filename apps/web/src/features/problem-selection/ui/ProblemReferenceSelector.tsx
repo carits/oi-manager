@@ -56,7 +56,7 @@ export function ProblemReferenceSelector(props: ProblemReferenceSelectorProps) {
   const { user, sessionKey } = useAuth()
   const pathname = usePathname()
   const scope = JSON.stringify([sessionKey, pathname, props.contextKey])
-  return <ReferenceEditor key={scope} {...props} scope={scope} accountId={user?.userId == null ? 'anonymous' : String(user.userId)} disabled={props.disabled || !sessionKey} />
+  return <ReferenceEditor key={scope} {...props} organizationName={user?.organizationName?.trim() || '所属组织'} scope={scope} accountId={user?.userId == null ? 'anonymous' : String(user.userId)} disabled={props.disabled || !sessionKey} />
 }
 
 function ReferenceEditor({
@@ -72,7 +72,8 @@ function ReferenceEditor({
   allowTextEdit = true,
   scope,
   accountId,
-}: ProblemReferenceSelectorProps & { scope: string; accountId: string }) {
+  organizationName,
+}: ProblemReferenceSelectorProps & { scope: string; accountId: string; organizationName: string }) {
   const storageKey = `problem-selection:last-platform:${accountId}`
   const [platform, setPlatform] = useState('carits')
   const [problemId, setProblemId] = useState('')
@@ -497,7 +498,7 @@ function ReferenceEditor({
         <Button type="button" variant="secondary" onClick={() => void loadProblemBank()} disabled={bankLoading}>搜索</Button>
       </div>
       {bankError && <p className={styles.error} role="alert">{bankError}</p>}
-      {bankLoading && !bankProblems.length ? <p className={styles.pickerState}>正在加载题库…</p> : bankProblems.length ? <div className={styles.bankResults} aria-label="题库题目">{bankProblems.map(problem => { const checked = bankSelected.includes(problem.id); return <label key={problem.id} className={styles.pickerEntry}><Input type="checkbox" checked={checked} onChange={event => setBankSelected(current => event.target.checked ? [...current, problem.id] : current.filter(id => id !== problem.id))} /><span><strong>{problem.title}</strong><small>{problem.platform} · {problem.problemId} · {problem.libraryScope === 'platform' ? 'Carits' : String(problem.ownerId) === accountId ? '我' : problem.ownerName} · {problem.visibility === 'public' ? '公开' : '私有'}{problem.difficulty ? ` · ${formatProblemDifficulty(problem.difficulty)}` : ''}</small></span></label> })}</div> : <p className={styles.pickerState}>暂无符合条件的可用题目</p>}
+      {bankLoading && !bankProblems.length ? <p className={styles.pickerState}>正在加载题库…</p> : bankProblems.length ? <div className={styles.bankResults} aria-label="题库题目">{bankProblems.map(problem => { const checked = bankSelected.includes(problem.id); return <label key={problem.id} className={styles.pickerEntry}><Input type="checkbox" checked={checked} onChange={event => setBankSelected(current => event.target.checked ? [...current, problem.id] : current.filter(id => id !== problem.id))} /><span><strong>{problem.title}</strong><small>{problem.platform} · {problem.problemId} · {problem.libraryScope === 'organization' ? organizationName : problem.libraryScope === 'platform' ? 'Carits' : String(problem.ownerId) === accountId ? '我' : problem.ownerName} · {problem.visibility === 'private' ? '私有' : problem.libraryScope === 'organization' ? '组织内可见' : '公开'}{problem.difficulty ? ` · ${formatProblemDifficulty(problem.difficulty)}` : ''}</small></span></label> })}</div> : <p className={styles.pickerState}>暂无符合条件的可用题目</p>}
       {bankPages > 1 && <div className={styles.bankPagination}>
         <Button variant="secondary" disabled={bankLoading || bankPage <= 1 || !!bankSelected.length} onClick={() => void loadProblemBank(bankPage - 1)}>上一页</Button>
         <span>{bankPage} / {bankPages}</span>

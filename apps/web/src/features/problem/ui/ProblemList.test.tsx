@@ -29,7 +29,7 @@ vi.mock('@/hooks/useResource', () => ({
       return { state, data: { total: 3, totalPages: 1, data: [{
         id: 79,
         platform: 'carits',
-        libraryScope: url.includes('library=organization') ? 'organization' : 'personal',
+        libraryScope: url.includes('library=organization') || url.includes('ownership=organization') ? 'organization' : 'personal',
         visibility: 'public',
         problemId: '1000',
         title: '整数查找',
@@ -140,4 +140,15 @@ it('学校内管理本人题目，展示个人额度和发布入口', () => {
   expect(page).not.toContain('随机一题')
   expect(page).not.toContain('显示练习进度')
   expect(page).not.toContain('已通过')
+})
+
+it('组织工作区按学校名称筛选，组织内公开题不链接到创建者个人题库', () => {
+  Object.assign(navigation, { pathname: '/org/42/problems', query: 'ownership=organization' })
+  const page = renderToStaticMarkup(<ProblemList role="teacher" />)
+  expect(navigation.request).toContain('ownership=organization')
+  expect(page).toContain('title="星河中学的题目"')
+  expect(page).toContain('>组织内可见</span>')
+  expect(page).not.toContain('测试教师的公开题目')
+  Object.assign(navigation, { pathname: '/personal/problems', query: '' })
+  expect(renderToStaticMarkup(<ProblemList role="student" />)).not.toContain('星河中学')
 })
