@@ -8,8 +8,6 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { ChevronDown, Pencil, Plus, RotateCcw, Search, Shuffle, SlidersHorizontal } from 'lucide-react'
 import { useAuth } from '@/features/auth'
 import { UserAvatar } from '@/components/user/UserAvatar'
-import { ConfirmDialog } from '@/components/ui/Dialogs'
-import { archiveProblem } from '../api/problemEditorApi'
 import { ProblemCreateDialog } from './ProblemCreateDialog'
 import { useResource } from '@/hooks/useResource'
 import { publicErrorMessage } from '@/lib/humanErrors'
@@ -55,9 +53,6 @@ export function ProblemList({ role }: ProblemListProps) {
   const pathname = usePathname()
   const searchParams = new URLSearchParams(useSearchParams().toString())
   const { sessionKey, user } = useAuth()
-  const [archiving, setArchiving] = useState<Problem | null>(null)
-  const [archivingBusy, setArchivingBusy] = useState(false)
-  const [archiveError, setArchiveError] = useState('')
   const [creating, setCreating] = useState(false)
   const legacyLibrary = searchParams.get('library')
   const context = libraryTargetForWorkspace(pathname)
@@ -294,18 +289,6 @@ export function ProblemList({ role }: ProblemListProps) {
     ...(canManage ? [{ value: 'manage' as const, label: manageLabel }] : []),
   ]
 
-  async function archive() {
-    if (!archiving || archivingBusy) return
-    setArchivingBusy(true)
-    try {
-      const result = await archiveProblem(String(archiving.id))
-      if (!result.ok) { setArchiveError(result.error.userMessage); return }
-      setArchiving(null)
-      await resource.retry()
-    } catch {
-      setArchiveError('归档失败，请刷新题库后重试')
-    } finally { setArchivingBusy(false) }
-  }
   const statusField = managing && <FormField label="状态"><Select value={status} onChange={event => navigate({ status: event.target.value || null, page: null })}>
     <option value="">全部状态</option>
     <option value="draft">草稿</option>
@@ -313,11 +296,6 @@ export function ProblemList({ role }: ProblemListProps) {
     {workspace.scope !== 'organization' && <option value="archived">已归档</option>}
   </Select></FormField>
   return <PageFrame className={styles.libraryPage}>
-    {archiving && <ConfirmDialog isOpen title="归档题目" confirmText="归档" danger loading={archivingBusy}
-      onConfirm={archive} onClose={() => setArchiving(null)} message={<>
-        归档《{archiving.title}》后不能再练习或新增教学引用，已有活动和成绩保留。
-        {archiveError && <p role="alert">{archiveError}</p>}
-      </>} />}
     {creating && ownLibrary?.canCreate && <ProblemCreateDialog key={sessionKey} prefix={pathPrefix}
       returnTo={returnTo} onClose={() => setCreating(false)} />}
     <PageHeader title={transferView ? '复制与迁移记录' : '题库'} actions={<ToolbarGroup>
@@ -411,8 +389,6 @@ export function ProblemList({ role }: ProblemListProps) {
                 <Pencil size={15} aria-hidden="true" />{problem.status === 'draft' ? '继续编辑' : '编辑'}
               </Link>
               <Link href={problemManagementHref(pathPrefix, String(problem.id), { returnTo, section: 'publish' })} className={styles.editLink}>检查与发布</Link>
-              {workspace.scope === 'personal' && problem.status !== 'archived' && <button type="button" className={styles.archive}
-                onClick={() => { setArchiveError(''); setArchiving(problem) }}>归档</button>}
             </div> : null : undefined}
           columns={columns}
         />

@@ -12,9 +12,6 @@ const problemPath = (problemId: string) =>
 export const createProblem = (body: ProblemCreateInput) =>
   apiClient.mutateContract(ProblemContracts.create, '/api/problems', body)
 
-export const archiveProblem = (problemId: string) =>
-  apiClient.mutateContract(ProblemContracts.archive, problemPath(problemId), {})
-
 export const getProblemEditorDetail = (problemId: string) =>
   apiClient.queryContract(ProblemContracts.getEditorDetail, problemPath(problemId))
 

@@ -5,6 +5,10 @@ last_verified: 2026-11-17
 source_of_truth: Git history, deployment records and release evidence
 ---
 
+## 题目管理
+
+- 个人和组织工作区的「我的题目」移除归档按钮，仍可按「已归档」查看历史题目。
+
 ## 组织导航
 
 - 组织工作区移除「社区」分组和「知识广场」入口，学生的团队和排名归入「学习」。旧知识广场链接转到个人工作区，保留文章链接。

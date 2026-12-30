@@ -159,6 +159,19 @@ it.each(['/personal/problems', '/org/42/problems'])('我的题目只按题号或
   expect(page).toContain('新建题目')
 })
 
+it.each(['/personal/problems', '/org/42/problems'])('我的题目不提供归档操作，保留编辑、检查与发布及历史归档筛选 %s', pathname => {
+  Object.assign(navigation, { pathname, query: 'view=manage' })
+  const role = pathname.startsWith('/org/') ? 'teacher' : 'student'
+  const page = renderToStaticMarkup(<ProblemList role={role} />)
+  expect(page).toContain('>编辑</a>')
+  expect(page).toContain('>检查与发布</a>')
+  expect(page).not.toMatch(/>归档<|归档题目/)
+  navigation.query += '&status=archived'
+  const archived = renderToStaticMarkup(<ProblemList role={role} />)
+  expect(navigation.request).toContain('status=archived')
+  expect(archived).toContain('value="archived" selected="">已归档</option>')
+})
+
 it('学校内管理本人题目，保留发布入口并隐藏额度', () => {
   Object.assign(navigation, { pathname: '/org/42/problems', query: 'view=manage&keyword=整数' })
   const page = renderToStaticMarkup(<ProblemList role="teacher" />)
