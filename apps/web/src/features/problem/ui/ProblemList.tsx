@@ -53,7 +53,7 @@ function difficultyBadge(difficulty?: string | null) {
 export function ProblemList({ role }: ProblemListProps) {
   const router = useRouter()
   const pathname = usePathname()
-  const searchParams = useSearchParams()
+  const searchParams = new URLSearchParams(useSearchParams().toString())
   const { sessionKey, user } = useAuth()
   const [archiving, setArchiving] = useState<Problem | null>(null)
   const [archivingBusy, setArchivingBusy] = useState(false)
@@ -81,6 +81,13 @@ export function ProblemList({ role }: ProblemListProps) {
   const view = directory.data && requestedView === 'manage' && !canManage ? 'find'
     : directory.data && requestedView === 'find' && !canFind && canManage ? 'manage' : requestedView
   const managing = view === 'manage'
+  const myProblems = managing && workspace.scope === 'personal'
+  // 旧链接里的高级筛选不能继续限制「我的题目」，保留另一个标签页的筛选记录。
+  if (myProblems) {
+    for (const key of filterKeys) {
+      if (key !== 'keyword' && key !== 'status') searchParams.delete(key)
+    }
+  }
   const page = Math.max(1, Number.parseInt(searchParams.get('page') || '', 10) || 1)
   const pageSize = Math.min(100, Math.max(10, Number.parseInt(searchParams.get('pageSize') || '', 10) || 20))
   const keyword = searchParams.get('keyword') || ''
@@ -299,7 +306,12 @@ export function ProblemList({ role }: ProblemListProps) {
       setArchiveError('归档失败，请刷新题库后重试')
     } finally { setArchivingBusy(false) }
   }
-  const usage = managing && workspace.scope === 'personal' && directory.data?.personalUsage
+  const statusField = managing && <FormField label="状态"><Select value={status} onChange={event => navigate({ status: event.target.value || null, page: null })}>
+    <option value="">全部状态</option>
+    <option value="draft">草稿</option>
+    <option value={myProblems ? 'active' : 'published'}>{myProblems ? '已启用' : '已发布'}</option>
+    {workspace.scope !== 'organization' && <option value="archived">已归档</option>}
+  </Select></FormField>
   return <PageFrame className={styles.libraryPage}>
     {archiving && <ConfirmDialog isOpen title="归档题目" confirmText="归档" danger loading={archivingBusy}
       onConfirm={archive} onClose={() => setArchiving(null)} message={<>
@@ -314,7 +326,6 @@ export function ProblemList({ role }: ProblemListProps) {
           disabled={randomBusy || !total} onClick={() => void pickRandom()}>
           {randomBusy ? '正在选题' : '随机一题'}
         </Button>}
-        {usage && <span className={styles.usage}>{usage.count} / {usage.maxCount} 题 · {Number((usage.usedBytes / 1048576).toFixed(1))} / {usage.maxBytes / 1048576} MiB</span>}
         {ownLibrary?.canCreate && <Button icon={<Plus size={17} />}
           onClick={() => setCreating(true)}>新建题目</Button>}
       </>}
@@ -323,15 +334,16 @@ export function ProblemList({ role }: ProblemListProps) {
       {tabItems.length > 1 && <div className={styles.viewTabs}><Tabs label="题库视图" value={view} onChange={switchView} items={tabItems} /></div>}
       {randomMessage && <p role="status" className={styles.muted}>{randomMessage}</p>}
       {canFetchProblems && <section className={styles.filterPanel} aria-label="题目筛选">
-        <form className={styles.filterGrid} onSubmit={event => { event.preventDefault(); search() }}>
-          <div className={styles.searchBar}>
-            <FormField label="题号或标题"><Input value={searchInput} onChange={event => setSearchInput(event.target.value)}
-              placeholder="输入关键词，如 P1000" /></FormField>
+        <form className={myProblems ? undefined : styles.filterGrid} onSubmit={event => { event.preventDefault(); search() }}>
+          <div className={myProblems ? styles.personalSearch : styles.searchBar}>
+            <FormField label="题号或标题"><Input type={myProblems ? 'search' : 'text'} value={searchInput} onChange={event => setSearchInput(event.target.value)}
+              placeholder={myProblems ? '搜索题号或标题' : '输入关键词，如 P1000'} /></FormField>
+            {myProblems && statusField}
             <Button type="submit" icon={<Search size={16} />}>搜索</Button>
           </div>
-          <FormField label="来源平台"><Select value={platform} onChange={event => navigate({ platform: event.target.value || null, page: null })}>
+          {!myProblems && <FormField label="来源平台"><Select value={platform} onChange={event => navigate({ platform: event.target.value || null, page: null })}>
             {OJ_PLATFORMS.map(option => <option key={option.value} value={option.value}>{option.value ? option.label : '全部来源'}</option>)}
-          </Select></FormField>
+          </Select></FormField>}
           {!managing && <FormField label="所有者"><Select value={ownerId ? 'author' : ownership}
             onChange={event => navigate({ library: null, ownerId: null, ownership: event.target.value || null, page: null })}>
             <option value="">全部所有者</option>
@@ -341,14 +353,10 @@ export function ProblemList({ role }: ProblemListProps) {
             <option value="personal">个人</option>
             {workspace.scope === 'personal' && canManage && <option value="mine">我</option>}
           </Select></FormField>}
-          {managing && <FormField label="状态"><Select value={status} onChange={event => navigate({ status: event.target.value || null, page: null })}>
-            <option value="">全部状态</option>
-            <option value="draft">草稿</option>
-            <option value={workspace.scope === 'personal' ? 'active' : 'published'}>{workspace.scope === 'personal' ? '已启用' : '已发布'}</option>
-            {workspace.scope !== 'organization' && <option value="archived">已归档</option>}
-          </Select></FormField>}
-          <ProblemDifficultyFilters compact query={searchParams.toString()} onChange={navigate} />
+          {!myProblems && statusField}
+          {!myProblems && <ProblemDifficultyFilters compact query={searchParams.toString()} onChange={navigate} />}
         </form>
+        {!myProblems && <>
         <div className={styles.filterOptions}>
           <div className={styles.filterActions}>
             <Button variant="secondary" size="sm" icon={<SlidersHorizontal size={15} aria-hidden="true" />}
@@ -384,6 +392,7 @@ export function ProblemList({ role }: ProblemListProps) {
             <ProblemTagFilters query={searchParams.toString()} onChange={navigate} />
           </>}
         </div>
+        </>}
       </section>}
       <div className={styles.results}>
         <Table<Problem>

@@ -12,7 +12,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/features/auth', () => ({ useAuth: () => ({
   sessionKey: '题库列表测试', user: { userId: 1, organizationId: 42, organizationName: '星河中学' },
 }) }))
-vi.mock('./ProblemTagFilters', () => ({ ProblemTagFilters: () => null, tagFilterKeys: [] }))
+vi.mock('./ProblemTagFilters', () => ({ ProblemTagFilters: () => null, tagFilterKeys: ['tagK'] }))
 vi.mock('./ProblemTransferCenter', () => ({ ProblemTransferCenter: () => null }))
 vi.mock('@/hooks/useResource', () => ({
   useResource: (url: string | null) => {
@@ -118,6 +118,8 @@ it('默认统一找题，按需读取并显示算法标签', () => {
   expect(navigation.request).toContain('difficultyMax=D10')
   expect(page).toContain('我的题目')
   expect(page).toContain('全部所有者')
+  expect(page).toContain('全部来源')
+  expect(page).toContain('更多筛选')
   expect(page).not.toContain('星河中学')
   expect(page).toContain('随机一题')
   expect(page).not.toContain('二分查找')
@@ -127,11 +129,30 @@ it('默认统一找题，按需读取并显示算法标签', () => {
   expect(navigation.request).toContain('algorithmTags=true')
 })
 
-it('学校内管理本人题目，展示个人额度和发布入口', () => {
+it.each(['/personal/problems', '/org/42/problems'])('我的题目只按题号或标题、状态搜索，旧筛选不影响查询 %s', pathname => {
+  Object.assign(navigation, { pathname, query: 'view=manage&keyword=整数&status=draft&page=2&platform=hdu&visibility=public&difficultyMin=D0&difficultyMax=D14&tagK=3&includeDescendants=true&find.platform=poj' })
+  const page = renderToStaticMarkup(<ProblemList role={pathname.startsWith('/org/') ? 'teacher' : 'student'} />)
+  const filters = page.match(/<section[^>]*aria-label="题目筛选"[\s\S]*?<\/section>/)?.[0] || ''
+  expect(filters).toContain('题号或标题')
+  expect(filters).toContain('全部状态')
+  expect(filters).toContain('已启用')
+  expect(filters).toContain('已归档')
+  expect(filters).toContain('type="submit"')
+  expect(filters.match(/<select\b/g)).toHaveLength(1)
+  expect(filters).not.toMatch(/来源平台|难度|更多筛选|重置筛选|可见范围|标签筛选/)
+  expect(Object.fromEntries(new URL(navigation.request, 'http://localhost').searchParams)).toEqual({
+    library: 'personal', keyword: '整数', status: 'draft', page: '2', pageSize: '20',
+  })
+  expect(page).toContain('find.platform%3Dpoj')
+  expect(page).not.toContain('MiB')
+  expect(page).toContain('新建题目')
+})
+
+it('学校内管理本人题目，保留发布入口并隐藏额度', () => {
   Object.assign(navigation, { pathname: '/org/42/problems', query: 'view=manage&keyword=整数' })
   const page = renderToStaticMarkup(<ProblemList role="teacher" />)
   expect(navigation.request).toContain('library=personal')
-  expect(page).toContain('6 / 20 题 · 86 / 256 MiB')
+  expect(page).not.toContain('6 / 20 题')
   expect(page).toContain('/org/42/problems/79/manage')
   expect(page).not.toContain('>所有者</th>')
   expect(page).toContain('检查与发布')

@@ -5,6 +5,10 @@ last_verified: 2026-11-17
 source_of_truth: Git history, deployment records and release evidence
 ---
 
+## 我的题目
+
+- 个人和学校工作区的「我的题目」仅保留题号或标题搜索和状态筛选，页头不再显示个人额度。「找题」仍可按来源、难度和标签筛选。
+
 ## BOE 协同发布
 
 - BOE 发布入口统一核对 Web、API、后台进程、Router、数据中继和本机 Judge，记录双方准确提交和协议制品。成功后自动回收已经解除引用的旧程序目录。
