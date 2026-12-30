@@ -354,7 +354,7 @@ export function ProblemList({ role }: ProblemListProps) {
             {workspace.scope === 'personal' && canManage && <option value="mine">我</option>}
           </Select></FormField>}
           {!myProblems && statusField}
-          {!myProblems && <ProblemDifficultyFilters compact query={searchParams.toString()} onChange={navigate} />}
+          {!myProblems && <ProblemDifficultyFilters query={searchParams.toString()} onChange={navigate} />}
         </form>
         {!myProblems && <>
         <div className={styles.filterOptions}>

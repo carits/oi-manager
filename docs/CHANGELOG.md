@@ -5,6 +5,10 @@ last_verified: 2026-11-17
 source_of_truth: Git history, deployment records and release evidence
 ---
 
+## 题库难度筛选
+
+- 难度下拉框按 D0 至 D14 直接列出各档名称，选中即筛选。保留「全部难度」和「待评定」。
+
 ## 我的题目
 
 - 个人和学校工作区的「我的题目」仅保留题号或标题搜索和状态筛选，页头不再显示个人额度。「找题」仍可按来源、难度和标签筛选。

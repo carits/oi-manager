@@ -109,6 +109,17 @@ it('学校工作区可按个人账号筛选公开题目', () => {
   expect(page).not.toMatch(/本组织|组织题目|组织题库/)
 })
 
+it('找题按选中的难度查询，个人管理列表忽略该条件', () => {
+  Object.assign(navigation, { pathname: '/personal/problems', query: 'difficulty=D10' })
+  const page = renderToStaticMarkup(<ProblemList role="student" />)
+  expect(page).toContain('value="D10" selected=""')
+  expect(navigation.request).toContain('difficulty=D10')
+  expect(navigation.request).not.toMatch(/difficultyMin|difficultyMax|difficultyPending/)
+  navigation.query += '&view=manage'
+  renderToStaticMarkup(<ProblemList role="student" />)
+  expect(navigation.request).not.toContain('difficulty')
+})
+
 it('默认统一找题，按需读取并显示算法标签', () => {
   Object.assign(navigation, { pathname: '/personal/problems', query: 'keyword=P3371&ownership=mine&difficultyMin=D2&difficultyMax=D10' })
   const page = renderToStaticMarkup(<ProblemList role="student" />)
