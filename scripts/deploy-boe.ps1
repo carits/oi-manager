@@ -1,73 +1,81 @@
-﻿param(
-  [string]$BoeHost = "120.48.150.34",
-  [string]$BoeUser = "root",
-  [string]$Branch = "develop",
+param(
+  [ValidateSet('120.48.150.34')][string]$BoeHost = '120.48.150.34',
+  [ValidatePattern('^[A-Za-z0-9_-]+$')][string]$BoeUser = 'root',
+  [ValidateSet('develop')][string]$Branch = 'develop',
+  [ValidatePattern('^[A-Za-z0-9_./-]+$')][string]$Ref = 'develop',
+  [ValidatePattern('^/opt/(oi-manager|oi-manager-judge)/releases/judge-[a-f0-9]{12}-[0-9]{14}$')][string]$JudgeRelease,
+  [ValidatePattern('^/data/oi-manager/[A-Za-z0-9_./-]+$')][string]$JudgeSource,
+  [ValidatePattern('^[a-f0-9]{40}$')][string]$JudgeCommit,
   [switch]$Full,
-  [switch]$Force
+  [switch]$Force,
+  [switch]$Plan,
+  [switch]$SyncOnly
 )
 
-$ErrorActionPreference = "Stop"
-$sshOpts = @("-o", "StrictHostKeyChecking=no", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "-o", "ServerAliveInterval=15")
-
-$repoRoot = (git rev-parse --show-toplevel).Trim()
-Set-Location $repoRoot
-
-$localCommit = (git rev-parse $Branch).Trim()
-$remoteCommit = (ssh @sshOpts "${BoeUser}@${BoeHost}" "git -C /data/oi-manager/develop rev-parse HEAD").Trim()
-
-if (-not $Force.IsPresent -and $localCommit -eq $remoteCommit) {
-  Write-Host "BOE 已在最新提交 $localCommit，无需部署。"
-  exit 0
+$ErrorActionPreference = 'Stop'
+$sshOpts = @('-o', 'StrictHostKeyChecking=yes', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15', '-o', 'ServerAliveInterval=15')
+$target = "${BoeUser}@${BoeHost}"
+$remoteRepo = '/data/oi-manager/develop'
+$shaPattern = '^[a-f0-9]{40}$'
+if ($Plan -and $SyncOnly) { throw '请选择演练或同步源码。' }
+if ($Force -and ($Plan -or $SyncOnly)) { throw 'Force 仅适用于发布。' }
+if (($JudgeSource -and -not $JudgeCommit) -or ($JudgeCommit -and -not $JudgeSource) -or ($JudgeRelease -and $JudgeSource)) {
+  throw '请选择已构建 Judge 制品，或同时指定 Judge 源码目录与提交。'
 }
 
-$changedFiles = if ($localCommit -eq $remoteCommit) { @() } else { git diff --name-only "$remoteCommit..$localCommit" }
-$needsAppDeploy = $Force.IsPresent -or $Full.IsPresent -or ($changedFiles | Where-Object {
-  $_ -match '^(apps/web/|apps/server/|packages/|pnpm-lock\.yaml$|package\.json$|deploy/)'
-}).Count -gt 0
-
-if ($localCommit -ne $remoteCommit) {
-  $bundlePath = Join-Path $env:TEMP "oi-manager-boe-$($localCommit.Substring(0, 8)).bundle"
-  if (Test-Path $bundlePath) { Remove-Item -Force $bundlePath }
-
-  Write-Host "打包增量提交：$($remoteCommit.Substring(0, 8))..$($localCommit.Substring(0, 8))"
-  git bundle create $bundlePath "${remoteCommit}..${Branch}"
-  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-  scp @sshOpts $bundlePath "${BoeUser}@${BoeHost}:/tmp/develop-latest.bundle"
-  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-  Remove-Item -Force $bundlePath
-}
-
-if (-not $needsAppDeploy) {
-  Write-Host "仅脚本/文档变更，按最小原则直接同步代码（不构建、不重启服务）..."
-  $syncCmd = "cd /data/oi-manager/develop && git fetch /tmp/develop-latest.bundle ${Branch}:refs/tmp/develop-latest && git merge --ff-only refs/tmp/develop-latest && git update-ref -d refs/tmp/develop-latest && rm -f /tmp/develop-latest.bundle && git rev-parse --short HEAD"
-  ssh @sshOpts "${BoeUser}@${BoeHost}" $syncCmd
-  exit $LASTEXITCODE
-}
-
-$modeFlag = if ($Full.IsPresent) { "--full" } else { "--fast" }
-$syncLines = if ($localCommit -ne $remoteCommit) {
-@"
-git fetch /tmp/develop-latest.bundle ${Branch}:refs/tmp/develop-latest
-git merge --ff-only refs/tmp/develop-latest
-git update-ref -d refs/tmp/develop-latest
-rm -f /tmp/develop-latest.bundle
+$remoteCommit = ssh @sshOpts $target "git -C $remoteRepo rev-parse --verify HEAD"
+if ($LASTEXITCODE -ne 0 -or $remoteCommit -notmatch $shaPattern) { throw '无法读取 BOE 部署源码身份。' }
+$localCommit = $remoteCommit
+$syncCommand = ''
+$bundlePath = $null
+$incoming = $null
+try {
+  if (-not $Plan) {
+    $sourceRef = git rev-parse --symbolic-full-name --verify "refs/heads/$Ref"
+    if ($LASTEXITCODE -ne 0 -or $sourceRef -ne "refs/heads/$Ref") { throw '发布来源必须是本地分支。' }
+    $localCommit = git rev-parse --verify "$sourceRef^{commit}"
+    if ($LASTEXITCODE -ne 0 -or $localCommit -notmatch $shaPattern) { throw '无法读取发布提交。' }
+    if ($localCommit -ne $remoteCommit) {
+      git merge-base --is-ancestor $remoteCommit $localCommit
+      if ($LASTEXITCODE -ne 0) { throw '目标源码遗漏 BOE 当前部署树提交，无法安全快进。' }
+      $bundlePath = Join-Path ([IO.Path]::GetTempPath()) ("oi-boe-" + [guid]::NewGuid().ToString('N') + '.bundle')
+      git bundle create $bundlePath $sourceRef "^$remoteCommit"
+      if ($LASTEXITCODE -ne 0) { throw '无法打包 BOE 源码增量。' }
+      $incoming = ssh @sshOpts $target 'mktemp -d /tmp/oi-manager-boe.XXXXXXXX'
+      if ($LASTEXITCODE -ne 0 -or $incoming -notmatch '^/tmp/oi-manager-boe\.[A-Za-z0-9]{8}$') { throw '无法建立 BOE 私有传输目录。' }
+      scp @sshOpts $bundlePath "${target}:${incoming}/source.bundle"
+      if ($LASTEXITCODE -ne 0) { throw 'BOE 源码上传失败。' }
+      $syncCommand = @"
+flock -n /run/lock/oi-manager-production-deploy.lock bash -c '
+  set -euo pipefail
+  test "`$(git branch --show-current)" = "$Branch"
+  test -z "`$(git status --porcelain --untracked-files=normal)"
+  test "`$(git rev-parse HEAD)" = "$remoteCommit"
+  git fetch "$incoming/source.bundle" "$sourceRef"
+  test "`$(git rev-parse FETCH_HEAD)" = "$localCommit"
+  git merge --ff-only "$localCommit"
+'
 "@
-} else {
-  ""
-}
-Write-Host "开始最小增量部署到 BOE（模式：$modeFlag）..."
-$remoteScript = @"
+    }
+  }
+  $options = '--boe-coordinated --expect-commit ' + $localCommit
+  $options += if ($Full) { ' --full' } else { ' --fast' }
+  if ($Plan) { $options += ' --dry-run' }
+  if ($JudgeRelease) { $options += " --boe-judge-release '$JudgeRelease'" }
+  if ($JudgeSource) { $options += " --boe-judge-source '$JudgeSource' --boe-judge-commit '$JudgeCommit'" }
+  $publish = "OI_MANAGER_ROOT=$remoteRepo OI_MANAGER_DEPLOY_BRANCH=$Branch OI_MANAGER_DB_CONTAINER=oi-postgres bash scripts/deploy-production.sh $options"
+  if ($SyncOnly) { $publish = 'git rev-parse HEAD' }
+  $remoteScript = @"
 set -euo pipefail
-REPO_DIR=/data/oi-manager/develop
-cd "`$REPO_DIR"
-$syncLines
-OI_MANAGER_ROOT="`$REPO_DIR" \
-OI_MANAGER_DEPLOY_BRANCH="${Branch}" \
-OI_MANAGER_DB_CONTAINER=oi-postgres \
-OI_MANAGER_KEEP_RELEASES=3 \
-  bash "`$REPO_DIR/scripts/deploy-production.sh" --cleanup ${modeFlag}
-"@ -replace "`r", ""
-
-$remoteScript | ssh @sshOpts "${BoeUser}@${BoeHost}" "tr -d '\r' | bash -s"
-exit $LASTEXITCODE
+cd '$remoteRepo'
+$syncCommand
+$publish
+"@ -replace "`r", ''
+  $remoteScript | ssh @sshOpts $target "tr -d '\r' | bash -s"
+  if ($LASTEXITCODE -ne 0) { throw 'BOE 操作未成功，请查看上面的阶段错误。' }
+} finally {
+  if ($bundlePath -and (Test-Path -LiteralPath $bundlePath)) { Remove-Item -LiteralPath $bundlePath -Force }
+  if ($incoming -match '^/tmp/oi-manager-boe\.[A-Za-z0-9]{8}$') {
+    ssh @sshOpts $target "rm -f -- '$incoming/source.bundle' && rmdir -- '$incoming'" | Out-Null
+  }
+}

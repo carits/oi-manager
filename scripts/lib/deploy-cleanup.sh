@@ -49,7 +49,7 @@ NODE
   # 2. 若历史记录不足 keep_count 条，按目录名倒序补充保留最新的有效 Release。
   if [[ "$kept_history" -lt "$keep_count" ]]; then
     while IFS= read -r dir; do
-      [[ "$dir" == "$base/.staging" || -n "${keep_map[$dir]:-}" ]] && continue
+      [[ "$dir" == "$base/.staging" || "${dir##*/}" == judge-* || -n "${keep_map[$dir]:-}" ]] && continue
       keep_map["$dir"]=1
       kept_history=$((kept_history + 1))
       [[ "$kept_history" -ge "$keep_count" ]] && break
@@ -58,7 +58,7 @@ NODE
 
   if [[ "$DEPLOY_DRY_RUN" == true ]]; then
     while IFS= read -r dir; do
-      [[ "$dir" == "$base/.staging" || -n "${keep_map[$dir]:-}" ]] && continue
+      [[ "$dir" == "$base/.staging" || "${dir##*/}" == judge-* || -n "${keep_map[$dir]:-}" ]] && continue
       printf '%s\n' "$dir"
     done < <(find "$base" -mindepth 1 -maxdepth 1 -type d -print | sort)
     return 0
@@ -70,7 +70,7 @@ NODE
   fi
 
   while IFS= read -r dir; do
-    [[ "$dir" == "$base/.staging" || -n "${keep_map[$dir]:-}" ]] && continue
+    [[ "$dir" == "$base/.staging" || "${dir##*/}" == judge-* || -n "${keep_map[$dir]:-}" ]] && continue
     [[ "$dir" == "$base"/* ]] || deploy_fail "清理路径越界"
     if [[ -d "$slots_dir" ]] && find "$slots_dir" -maxdepth 1 -type l -exec readlink -f {} + 2>/dev/null | grep -Fxq "$dir"; then
       deploy_log "跳过清理：发布仍被运行槽位引用：$dir"

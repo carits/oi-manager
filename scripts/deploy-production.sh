@@ -36,11 +36,13 @@ source "$ROOT_DIR/scripts/lib/deploy-artifacts.sh"
 source "$ROOT_DIR/scripts/lib/deploy-health.sh"
 source "$ROOT_DIR/scripts/lib/deploy-cleanup.sh"
 source "$ROOT_DIR/scripts/lib/deploy-switch.sh"
+source "$ROOT_DIR/scripts/lib/deploy-boe-cohort.sh"
 
 deploy_install_judge_data_relay() {
   local source_unit="$ROOT_DIR/deploy/oi-manager-judge-data-relay.service"
   local target_unit=/etc/systemd/system/oi-manager-judge-data-relay.service
   local temporary_unit="${target_unit}.next.$$"
+  local relay_root="${1:-}"
   [[ -f "$source_unit" ]] || deploy_fail "Judge 数据中继 unit 不存在：$source_unit"
   [[ -n "${OI_MANAGER_SERVER_ENV:-}" && -f "$OI_MANAGER_SERVER_ENV" ]] || deploy_fail "Judge 数据中继环境文件不存在：${OI_MANAGER_SERVER_ENV:-未配置}"
   while IFS= read -r line || [[ -n "$line" ]]; do
@@ -48,7 +50,12 @@ deploy_install_judge_data_relay() {
       User=*) printf 'User=%s\n' "$RUNTIME_USER" ;;
       Group=*) printf 'Group=%s\n' "$RUNTIME_GROUP" ;;
       EnvironmentFile=*) printf 'EnvironmentFile=%s\n' "$OI_MANAGER_SERVER_ENV" ;;
-      ExecStart=*) printf 'ExecStart=%s /opt/oi-manager/judge-data-relay/server.mjs\n' "$OI_MANAGER_NODE_BIN" ;;
+      ExecStart=*)
+        if [[ -n "$relay_root" ]]; then
+          printf 'WorkingDirectory=%s\nExecStart=%s %s/deploy/judge-data-relay.mjs\n' "$relay_root" "$OI_MANAGER_NODE_BIN" "$relay_root"
+        else
+          printf 'ExecStart=%s /opt/oi-manager/judge-data-relay/server.mjs\n' "$OI_MANAGER_NODE_BIN"
+        fi ;;
       *) printf '%s\n' "$line" ;;
     esac
   done < "$source_unit" > "$temporary_unit"
@@ -72,6 +79,11 @@ CLEANUP=false
 FAST_DEPLOY="${OI_MANAGER_FAST_DEPLOY:-true}"
 RESTART_JUDGE="${OI_MANAGER_RESTART_JUDGE:-false}"
 SYNC_COMMIT=""
+EXPECT_COMMIT=""
+BOE_COORDINATED=false
+BOE_JUDGE_RELEASE=""
+BOE_JUDGE_SOURCE=""
+BOE_JUDGE_COMMIT=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --dry-run) DRY_RUN=true; shift;;
@@ -79,6 +91,16 @@ while [[ $# -gt 0 ]]; do
     --fast) FAST_DEPLOY=true; shift;;
     --full) FAST_DEPLOY=false; shift;;
     --restart-judge) RESTART_JUDGE=true; shift;;
+    --boe-coordinated) BOE_COORDINATED=true; shift;;
+    --boe-judge-release|--boe-judge-source|--boe-judge-commit|--expect-commit)
+      [[ $# -ge 2 && -n "$2" ]] || deploy_fail "$1 需要值"
+      case "$1" in
+        --boe-judge-release) BOE_JUDGE_RELEASE="$2";;
+        --boe-judge-source) BOE_JUDGE_SOURCE="$2";;
+        --boe-judge-commit) BOE_JUDGE_COMMIT="$2";;
+        --expect-commit) EXPECT_COMMIT="$2";;
+      esac
+      shift 2;;
     --sync-commit)
       [[ $# -ge 2 && -n "$2" ]] || deploy_fail "--sync-commit 需要指定目标 Commit"
       SYNC_COMMIT="$2"
@@ -96,6 +118,7 @@ done
 export DEPLOY_DRY_RUN="$DRY_RUN"
 export DEPLOY_FAST="$FAST_DEPLOY"
 export DEPLOY_RESTART_JUDGE="$RESTART_JUDGE"
+export DEPLOY_BOE_COORDINATED="$BOE_COORDINATED"
 
 LOCK_FILE=/run/lock/oi-manager-production-deploy.lock
 mkdir -p "$(dirname "$LOCK_FILE")"
@@ -104,6 +127,9 @@ flock -n 9 || deploy_fail "已有发布或恢复正在执行"
 
 cd "$ROOT_DIR"
 DEPLOY_BRANCH="${OI_MANAGER_DEPLOY_BRANCH:-main}"
+if [[ "$ROOT_DIR" == /data/oi-manager/develop && "$DEPLOY_BRANCH" == develop && "$BOE_COORDINATED" != true ]]; then
+  deploy_fail 'BOE develop 须使用 scripts/deploy-boe.ps1 协同发布入口'
+fi
 
 # 在部署锁保护下同步目标提交，避免 CI 并发更新工作树干扰正在进行的发布。
 if [[ -n "$SYNC_COMMIT" ]]; then
@@ -136,14 +162,14 @@ CURRENT_BRANCH="$(git branch --show-current)"
 [[ "$CURRENT_BRANCH" == "$DEPLOY_BRANCH" ]] || deploy_fail "当前分支不是 $DEPLOY_BRANCH"
 [[ -z "$(git status --porcelain --untracked-files=normal)" ]] || deploy_fail "工作区不干净"
 COMMIT="$(git rev-parse HEAD)"
+[[ -z "$EXPECT_COMMIT" || "$COMMIT" == "$EXPECT_COMMIT" ]] || deploy_fail '部署树提交已变动，请按目标提交重试'
 SHORT_COMMIT="$(printf '%.12s' "$COMMIT")"
 STAMP="$(date +%Y%m%d%H%M%S)"
 export STAMP COMMIT
 RELEASE="/opt/oi-manager/releases/$DEPLOY_BRANCH-$SHORT_COMMIT-$STAMP"
-mkdir -p /opt/oi-manager/releases/.staging
 deploy_log "发布开始：commit=$COMMIT dry-run=$DRY_RUN fast=$FAST_DEPLOY keep_releases=${OI_MANAGER_KEEP_RELEASES:-3}"
 
-if [[ "$DRY_RUN" != true ]]; then
+if [[ "$DRY_RUN" != true && "$BOE_COORDINATED" != true ]]; then
   # 新候选工作树需要先安装依赖，再调用 Prisma CLI。
   pnpm install --frozen-lockfile --prefer-offline
   export DEPLOY_PNPM_INSTALLED=true
@@ -166,6 +192,27 @@ if [[ -z "${API_ACTIVE_UPSTREAM_FILE:-}" ]]; then
   fi
 fi
 export API_ACTIVE_UPSTREAM_FILE
+
+if [[ "$BOE_COORDINATED" == true ]]; then
+  [[ "$DEPLOY_BRANCH" == develop && "$ROOT_DIR" == /data/oi-manager/develop ]] || deploy_fail '协同发布仅在 BOE develop 允许'
+  if [[ -z "$BOE_JUDGE_RELEASE" && -z "$BOE_JUDGE_SOURCE" && -f /var/lib/oi-manager-runtime/deployments/boe-current.json ]]; then
+    BOE_JUDGE_RELEASE="$(node -p 'require("/var/lib/oi-manager-runtime/deployments/boe-current.json").judge')"
+  fi
+  if [[ "$DRY_RUN" == true ]]; then
+    deploy_log "BOE 演练：应用 $COMMIT，Judge ${BOE_JUDGE_RELEASE:-${BOE_JUDGE_COMMIT:-尚未固定}}"
+    if [[ -n "$BOE_JUDGE_RELEASE" ]]; then deploy_boe_precheck "$BOE_JUDGE_RELEASE"; fi
+    node "$ROOT_DIR/scripts/lib/boe-release-cleanup.mjs" plan
+    exit 0
+  fi
+  if [[ -n "$BOE_JUDGE_SOURCE" ]]; then
+    [[ -z "$BOE_JUDGE_RELEASE" && "$BOE_JUDGE_COMMIT" =~ ^[a-f0-9]{40}$ ]] || deploy_fail '必须单独指定 Judge 源码及完整提交，或指定已构建制品'
+    BOE_JUDGE_RELEASE="$(deploy_boe_build_judge "$BOE_JUDGE_SOURCE" "$BOE_JUDGE_COMMIT")"
+  fi
+  [[ -n "$BOE_JUDGE_RELEASE" ]] || deploy_fail '首次发布需要 BOE Judge 制品，或源码与确定提交'
+  deploy_boe_precheck "$BOE_JUDGE_RELEASE"
+  pnpm install --frozen-lockfile --prefer-offline
+  export DEPLOY_PNPM_INSTALLED=true
+fi
 
 if [[ "$FAST_DEPLOY" == true ]]; then
   export DEPLOY_BACKUP_FILE="skipped-fast"
@@ -200,11 +247,9 @@ fi
 if [[ -z "$REUSED_RELEASE" ]]; then
   deploy_build_artifacts
 fi
+if [[ "$BOE_COORDINATED" == true ]]; then deploy_boe_check_pair "${REUSED_RELEASE:-$ROOT_DIR}"; fi
 deploy_prisma_migrate
-if [[ "$FAST_DEPLOY" != true ]]; then
-  deploy_check_testdata
-fi
-
+if [[ "$FAST_DEPLOY" != true ]]; then deploy_check_testdata; fi
 if [[ -n "$REUSED_RELEASE" ]]; then
   deploy_log "复用同一提交已验证完整制品：$REUSED_RELEASE"
   RELEASE="$REUSED_RELEASE"
@@ -224,7 +269,7 @@ else
   fi
 fi
 
-if [[ "$DRY_RUN" != true ]]; then
+if [[ "$DRY_RUN" != true && "$BOE_COORDINATED" != true ]]; then
   if [[ -f "$ROOT_DIR/deploy/judge-data-relay.mjs" && -f "$ROOT_DIR/deploy/oi-manager-judge-data-relay.service" ]]; then
     install -d -o "$RUNTIME_USER" -g "$RUNTIME_GROUP" -m 0750 /opt/oi-manager/judge-data-relay /data/oi-judge/data
     install -o "$RUNTIME_USER" -g "$RUNTIME_GROUP" -m 0750 "$ROOT_DIR/deploy/judge-data-relay.mjs" /opt/oi-manager/judge-data-relay/server.mjs
@@ -242,15 +287,40 @@ if [[ "$DRY_RUN" == true ]]; then
 fi
 
 # 蓝绿平滑发布：双候选（API + Web）并行启动并验收 → 原子切流 → 排空旧槽 → 交接 Worker/Executor → 最终验收。
+if [[ "$BOE_COORDINATED" == true ]]; then
+  deploy_boe_check_pair "$RELEASE"
+  deploy_boe_save_switch_state
+fi
 deploy_activate_release_blue_green "$RELEASE" "$COMMIT" false
 
 mkdir -p /var/lib/oi-manager-runtime/deployments
+if [[ "$BOE_COORDINATED" == true ]]; then
+  deploy_wait_readiness http://127.0.0.1/api/readiness "$COMMIT" || deploy_fail 'BOE 对外 API 未提供本次应用'
+  deploy_wait_web_readiness http://127.0.0.1 "$COMMIT" || deploy_fail 'BOE 对外 Web 未提供本次应用'
+  cohort=""
+  for attempt in $(seq 1 30); do
+    if cohort="$(deploy_boe_verify_cohort "$RELEASE" "$DEPLOY_ACTIVATED_API_PORT" "$DEPLOY_ACTIVATED_WEB_PORT" "$STAMP" 2>/dev/null)"; then break; fi
+    sleep 2
+  done
+  if [[ -z "$cohort" ]]; then
+    deploy_boe_verify_cohort "$RELEASE" "$DEPLOY_ACTIVATED_API_PORT" "$DEPLOY_ACTIVATED_WEB_PORT" "$STAMP" >/dev/null || true
+    deploy_fail '进程版本或 Judge 重连未通过 BOE 全组件验收'
+  fi
+  node "$ROOT_DIR/scripts/lib/boe-release-nodes.cjs" "$RELEASE/apps/server" "$OI_MANAGER_SERVER_ENV" "$BOE_JUDGE_ID" "$BOE_JUDGE_SESSION" >/dev/null
+  printf '%s\n' "$cohort" > "/var/lib/oi-manager-runtime/deployments/$STAMP-boe.json.next.$$"
+  mv -f -- "/var/lib/oi-manager-runtime/deployments/$STAMP-boe.json.next.$$" "/var/lib/oi-manager-runtime/deployments/$STAMP-boe.json"
+fi
 printf '{"schemaVersion":2,"action":"deploy","status":"succeeded","commit":"%s","release":"%s","apiActive":"%s","webActive":"%s","webMode":"%s","webBuildId":"%s","backup":"%s","completedAt":"%s"}\n' \
   "$COMMIT" "$RELEASE" "$DEPLOY_ACTIVATED_API_PORT" "$DEPLOY_ACTIVATED_WEB_PORT" "$DEPLOY_WEB_MODE" \
   "$(cat "$RELEASE/apps/web/.next-current/BUILD_ID")" "$DEPLOY_BACKUP_FILE" "$(date --iso-8601=seconds)" \
   > "/var/lib/oi-manager-runtime/deployments/$STAMP.json"
 
-if [[ "$CLEANUP" == true ]]; then
+if [[ "$BOE_COORDINATED" == true ]]; then
+  ln -sfn "$STAMP-boe.json" "/var/lib/oi-manager-runtime/deployments/.boe-current.next.$$"
+  mv -Tf -- "/var/lib/oi-manager-runtime/deployments/.boe-current.next.$$" /var/lib/oi-manager-runtime/deployments/boe-current.json
+  BOE_SWITCH_COMMITTED=true
+  node "$ROOT_DIR/scripts/lib/boe-release-cleanup.mjs" apply "$RELEASE" "$BOE_JUDGE_RELEASE"
+elif [[ "$CLEANUP" == true ]]; then
   deploy_cleanup_old_artifacts "$RELEASE"
 else
   deploy_log "发布成功；如需清理超期旧制品（默认保留最近 ${OI_MANAGER_KEEP_RELEASES:-3} 个稳定版本），可加 --cleanup"

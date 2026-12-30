@@ -5,6 +5,10 @@ last_verified: 2026-11-17
 source_of_truth: Git history, deployment records and release evidence
 ---
 
+## BOE 协同发布
+
+- BOE 发布入口统一核对 Web、API、后台进程、Router、数据中继和本机 Judge，记录双方准确提交和协议制品。成功后自动回收已经解除引用的旧程序目录。
+
 ## 组织题可见范围
 
 - 已发布的历史组织题仅在所属组织按权限参与找题、随机选题和教学选题。列表显示学校名称和“组织内可见”，个人题和平台题不受影响。

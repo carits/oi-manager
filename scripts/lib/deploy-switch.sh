@@ -64,6 +64,7 @@ deploy_activate_release_blue_green() {
   mkdir -p /opt/oi-manager/slots
 
   local config_backup="/var/lib/oi-manager-runtime/deployments/$stamp-config"
+  if [[ "${DEPLOY_BOE_COORDINATED:-false}" == true ]]; then config_backup="$BOE_SWITCH_STATE/candidates"; fi
   mkdir -p "$config_backup"
   old_api_target="$(readlink -f "$api_slot" 2>/dev/null || true)"
   deploy_backup_optional_config "/etc/systemd/system/oi-manager-server@$api_candidate.service.d/runtime-identity.conf" "$config_backup/api-$api_candidate-runtime.conf"
@@ -161,6 +162,7 @@ deploy_activate_release_blue_green() {
   fi
 
   # 第三阶段：原子切流（API Router 指针 + Nginx Web 平滑 reload）。
+  if [[ "${DEPLOY_BOE_COORDINATED:-false}" == true ]]; then deploy_boe_check_idle; fi
   printf '%s\n' "$api_candidate" > "$api_active_file.next.$$"
   mv -f -- "$api_active_file.next.$$" "$api_active_file"
   if ! deploy_wait_readiness http://127.0.0.1:3002/api/readiness "$target_commit"; then
@@ -207,7 +209,10 @@ deploy_activate_release_blue_green() {
     next_router_sha="$(deploy_sha256 "$release/scripts/api-router.mjs")"
   fi
   deploy_atomic_symlink "$release" /opt/oi-manager/slots/api-router
-  if ! systemctl is-active --quiet oi-manager-api-router.service || [[ "$prev_router_sha" != "$next_router_sha" ]]; then
+  if [[ "${DEPLOY_BOE_COORDINATED:-false}" == true ]]; then
+    deploy_boe_switch_router "$release"
+    deploy_wait_readiness http://127.0.0.1:3002/api/readiness "$target_commit" || deploy_fail 'BOE Router 重启后未提供本次 API'
+  elif ! systemctl is-active --quiet oi-manager-api-router.service || [[ "$prev_router_sha" != "$next_router_sha" ]]; then
     deploy_log "API Router 脚本已变更或未运行，执行重启"
     systemctl restart oi-manager-api-router.service
     deploy_wait_readiness http://127.0.0.1:3002/api/readiness "$target_commit" || deploy_fail "Router 重启后 readiness 失败"
@@ -222,7 +227,12 @@ deploy_activate_release_blue_green() {
   systemctl restart oi-manager-executor@1.service
 
   # Judge 独立运行，仅在显式请求时重启；若主应用切槽后出现重连未完成注册的异常态，自动自愈重启。
-  if systemctl is-active --quiet oi-manager-judge.service 2>/dev/null || systemctl is-enabled --quiet oi-manager-judge.service 2>/dev/null; then
+  if [[ "${DEPLOY_BOE_COORDINATED:-false}" == true ]]; then
+    deploy_install_judge_data_relay "$release"
+    systemctl daemon-reload
+    systemctl restart oi-manager-judge-data-relay.service
+    deploy_boe_switch_judge
+  elif systemctl is-active --quiet oi-manager-judge.service 2>/dev/null || systemctl is-enabled --quiet oi-manager-judge.service 2>/dev/null; then
     if [[ "${DEPLOY_RESTART_JUDGE:-false}" == true ]]; then
       systemctl restart oi-manager-judge.service
       deploy_log "已按 --restart-judge 参数重启本地评测机 oi-manager-judge.service"
