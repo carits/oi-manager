@@ -5,6 +5,11 @@ last_verified: 2026-11-17
 source_of_truth: Git history, deployment records and release evidence
 ---
 
+## 主站与 Judge 独立验收
+
+- 发布前后逐台核对 Judge 实际上报的交叉验证能力。普通主站发布不再根据本机日志自动重启 Judge。
+- 同机 BOE 检查主站与 Judge 的数据模式和目录隔离。共享测试数据的旧环境须先单独完成数据切换。
+
 ## 题号与测试隔离
 
 - Carits 题号继续用字符串。数据库校验事务内发号、全局唯一和题号不可改。已核对的历史训练夹具隔离保存，不再出现在个人列表或占用个人额度。

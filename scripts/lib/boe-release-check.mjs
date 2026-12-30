@@ -57,15 +57,39 @@ function judgeSnapshot(file, pid) {
   return metrics;
 }
 
-function judgeStorage(pid) {
-  assert(/^[1-9][0-9]*$/.test(pid), '缺少 BOE Judge 进程');
-  const environment = new Map(readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0')
+function processEnvironment(pid) {
+  assert(/^[1-9][0-9]*$/.test(pid), '缺少 BOE 进程');
+  return new Map(readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0')
     .map(value => [value.slice(0, value.indexOf('=')), value.slice(value.indexOf('=') + 1)]));
-  return ['TESTDATA_DIR', 'JUDGE_LOCAL_DATA_ROOT'].map(key => {
-    const directory = environment.get(key);
-    assert(typeof directory === 'string' && inside('/data', directory), `Judge ${key} 未固定在数据目录`);
-    const canonical = realpathSync(directory);
-    assert(lstatSync(canonical).isDirectory() && !inside('/opt/oi-manager/releases', canonical) && !inside('/opt/oi-manager-judge/releases', canonical), `Judge ${key} 指向程序制品`);
+}
+
+export function verifyDataSeparation(server, judge, resolveDirectory = realpathSync) {
+  const mode = server.get('JUDGE_DATA_MODE') || 'legacy_local';
+  const judgeMode = judge.get('JUDGE_DATA_MODE') || 'legacy_local';
+  assert(['single_home_local', 'replicated'].includes(mode) && mode === judgeMode,
+    'BOE 主站和 Judge 必须采用一致的独立数据模式。请先核验题目归属和测试数据清单，禁止共用 legacy_local');
+  const directory = (environment, key, fallback) => {
+    const value = environment.get(key) || fallback;
+    assert(typeof value === 'string' && inside('/data', value), `${key} 未固定在数据目录`);
+    const canonical = resolveDirectory(value);
+    assert(inside('/data', canonical), `${key} 指向数据目录之外`);
+    return canonical;
+  };
+  const source = directory(server, 'TESTDATA_DIR');
+  const cache = directory(judge, 'TESTDATA_DIR');
+  const data = mode === 'replicated'
+    ? directory(judge, 'JUDGE_DATA_ROOT', '/data/oi-manager-judge-data')
+    : directory(judge, 'JUDGE_LOCAL_DATA_ROOT', '/data/oi-judge/data');
+  for (const root of [cache, data]) {
+    assert(!inside(source, root) && !inside(root, source), 'BOE 主站与 Judge 测试数据目录重叠，无法验收跨机数据交付');
+  }
+  return { mode, source, cache, data };
+}
+
+function judgeStorage(judgePid, apiPid) {
+  return verifyDataSeparation(processEnvironment(apiPid), processEnvironment(judgePid), value => {
+    const canonical = realpathSync(value);
+    assert(lstatSync(canonical).isDirectory(), 'BOE 测试数据路径不是目录');
     return canonical;
   });
 }
@@ -93,7 +117,7 @@ function main([mode, ...args]) {
   } else if (mode === 'pair') {
     console.log(JSON.stringify(verifyProtocolPair(...args)));
   } else if (mode === 'judge-storage') {
-    console.log(JSON.stringify(judgeStorage(args[0])));
+    console.log(JSON.stringify(judgeStorage(...args)));
   } else if (mode === 'cohort') {
     const [app, judge, metrics, judgeId, api, web, stamp, apiPid, webPid, workerPid, executorPid, routerPid, relayPid, judgePid] = args;
     const appManifest = component => json(path.join(app, component === 'web' ? 'apps/web' : 'apps/server', `release-identity-${component}.json`));

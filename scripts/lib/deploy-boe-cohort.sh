@@ -44,14 +44,17 @@ deploy_boe_precheck() {
   [[ "$(realpath -e -- "$judge_release")" == "$judge_release" && "$judge_release" =~ ^/opt/(oi-manager|oi-manager-judge)/releases/judge-[a-f0-9]{12}-[0-9]{14}$ ]] \
     || deploy_fail '需提供 BOE 已构建的不可变 Judge 制品目录'
   systemctl is-active --quiet "$BOE_JUDGE_UNIT" || deploy_fail 'BOE Judge 当前不可用'
-  local active_server port judge_pid
+  local active_server port judge_pid current_release api_pid phase=current
   port="$(cat "$API_ACTIVE_UPSTREAM_FILE")"
   [[ "$port" == 3302 || "$port" == 3303 ]] || deploy_fail 'BOE API 活动端口不在允许范围'
   active_server="$(systemctl show -p WorkingDirectory --value "oi-manager-server@$port.service")"
   judge_pid="$(systemctl show -p MainPID --value "$BOE_JUDGE_UNIT")"
   BOE_JUDGE_ID="$(node "$DEPLOY_ROOT/scripts/lib/boe-release-check.mjs" judge-current "$judge_release" "$BOE_JUDGE_METRICS" "$judge_pid")"
-  BOE_JUDGE_STORAGE="$(node "$DEPLOY_ROOT/scripts/lib/boe-release-check.mjs" judge-storage "$judge_pid")"
-  BOE_JUDGE_SESSION="$(node "$DEPLOY_ROOT/scripts/lib/boe-release-nodes.cjs" "$active_server" "$OI_MANAGER_SERVER_ENV" "$BOE_JUDGE_ID")"
+  current_release="$(realpath -e "/proc/$judge_pid/cwd")"
+  api_pid="$(systemctl show -p MainPID --value "oi-manager-server@$port.service")"
+  if [[ "$current_release" != "$judge_release" ]]; then phase=replace; fi
+  BOE_JUDGE_SESSION="$(node "$DEPLOY_ROOT/scripts/lib/boe-release-nodes.cjs" "$active_server" "$OI_MANAGER_SERVER_ENV" "$phase" "$BOE_JUDGE_ID")"
+  BOE_JUDGE_STORAGE="$(node "$DEPLOY_ROOT/scripts/lib/boe-release-check.mjs" judge-storage "$judge_pid" "$api_pid")"
   deploy_log "已核对 BOE Judge 拓扑：$BOE_JUDGE_ID"
 }
 
@@ -99,7 +102,8 @@ deploy_boe_verify_cohort() {
     [[ "$pid" =~ ^[1-9][0-9]*$ ]] || return 1
     pids+=("$pid")
   done
-  [[ "$(node "$DEPLOY_ROOT/scripts/lib/boe-release-check.mjs" judge-storage "$pid")" == "$BOE_JUDGE_STORAGE" ]] || return 1
+  [[ "$(node "$DEPLOY_ROOT/scripts/lib/boe-release-check.mjs" judge-storage "$pid" "${pids[0]}")" == "$BOE_JUDGE_STORAGE" ]] || return 1
+  node "$DEPLOY_ROOT/scripts/lib/boe-release-nodes.cjs" "$release/apps/server" "$OI_MANAGER_SERVER_ENV" reconnected "$BOE_JUDGE_ID" "$BOE_JUDGE_SESSION" >/dev/null || return 1
   node "$DEPLOY_ROOT/scripts/lib/boe-release-check.mjs" cohort "$release" "$BOE_JUDGE_RELEASE" "$BOE_JUDGE_METRICS" "$BOE_JUDGE_ID" "$api" "$web" "$stamp" "${pids[@]}"
 }
 

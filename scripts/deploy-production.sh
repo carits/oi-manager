@@ -251,7 +251,11 @@ fi
 if [[ -z "$REUSED_RELEASE" ]]; then
   deploy_build_artifacts
 fi
-if [[ "$BOE_COORDINATED" == true ]]; then deploy_boe_check_pair "${REUSED_RELEASE:-$ROOT_DIR}"; fi
+if [[ "$BOE_COORDINATED" == true ]]; then
+  deploy_boe_check_pair "${REUSED_RELEASE:-$ROOT_DIR}"
+elif [[ "$DRY_RUN" != true ]]; then
+  node "$ROOT_DIR/scripts/lib/boe-release-nodes.cjs" "${REUSED_RELEASE:-$ROOT_DIR}/apps/server" "$OI_MANAGER_SERVER_ENV" fleet
+fi
 deploy_prisma_migrate
 if [[ "$FAST_DEPLOY" != true ]]; then deploy_check_testdata; fi
 if [[ -n "$REUSED_RELEASE" ]]; then
@@ -310,9 +314,16 @@ if [[ "$BOE_COORDINATED" == true ]]; then
     deploy_boe_verify_cohort "$RELEASE" "$DEPLOY_ACTIVATED_API_PORT" "$DEPLOY_ACTIVATED_WEB_PORT" "$STAMP" >/dev/null || true
     deploy_fail '进程版本或 Judge 重连未通过 BOE 全组件验收'
   fi
-  node "$ROOT_DIR/scripts/lib/boe-release-nodes.cjs" "$RELEASE/apps/server" "$OI_MANAGER_SERVER_ENV" "$BOE_JUDGE_ID" "$BOE_JUDGE_SESSION" >/dev/null
   printf '%s\n' "$cohort" > "/var/lib/oi-manager-runtime/deployments/$STAMP-boe.json.next.$$"
   mv -f -- "/var/lib/oi-manager-runtime/deployments/$STAMP-boe.json.next.$$" "/var/lib/oi-manager-runtime/deployments/$STAMP-boe.json"
+else
+  # 等待独立 Judge 注册，失败时保留现场，不生成成功回执。
+  judge_since="$(date +%s%3N)"
+  for attempt in $(seq 1 30); do
+    if node "$ROOT_DIR/scripts/lib/boe-release-nodes.cjs" "$RELEASE/apps/server" "$OI_MANAGER_SERVER_ENV" fleet "$judge_since"; then break; fi
+    if [[ "$attempt" == 30 ]]; then deploy_fail '已切流，但 Judge 注册能力未通过验收，请检查各评测机'; fi
+    sleep 2
+  done
 fi
 printf '{"schemaVersion":2,"action":"deploy","status":"succeeded","commit":"%s","release":"%s","apiActive":"%s","webActive":"%s","webMode":"%s","webBuildId":"%s","backup":"%s","completedAt":"%s"}\n' \
   "$COMMIT" "$RELEASE" "$DEPLOY_ACTIVATED_API_PORT" "$DEPLOY_ACTIVATED_WEB_PORT" "$DEPLOY_WEB_MODE" \

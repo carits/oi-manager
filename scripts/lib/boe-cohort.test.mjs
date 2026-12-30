@@ -4,7 +4,8 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { verifyProtocolPair } from './boe-release-check.mjs';
+import { checkRegistrations } from './boe-release-nodes.cjs';
+import { verifyDataSeparation, verifyProtocolPair } from './boe-release-check.mjs';
 import { cleanupDecisions } from './boe-release-cleanup.mjs';
 
 const setup = t => {
@@ -65,4 +66,89 @@ test('切换失败时恢复启动配置，未运行的候选保持停止', { ski
   assert.equal(readFileSync(path.join(root, 'target'), 'utf8'), '旧配置');
   assert.equal(existsSync(path.join(root, 'new-target')), false);
   assert.match(readFileSync(path.join(root, 'actions'), 'utf8'), /stop candidate\.service\n[\s\S]*restart old\.service/);
+});
+
+const protocol = {
+  JUDGE_PROTOCOL_RANGE: { minimum: 1, maximum: 3 },
+  JUDGE_CAPABILITIES: ['data_generation', 'quality_evaluation_verification'],
+  CROSS_STANDARD_CAPABILITY: 'cross_standard_v1',
+};
+const now = 100000;
+const judge = (judgeId, changes = {}) => ({
+  judgeId, runtimeVersion: '1.2.0', protocolVersion: 3, enabled: true, connected: true,
+  draining: false, lastSeenAt: new Date(now), connectionId: 'session-' + judgeId,
+  capabilities: [...protocol.JUDGE_CAPABILITIES, 'cross_standard_v1'], ...changes,
+});
+const verify = (nodes, options) => checkRegistrations(nodes, protocol, { now, ...options });
+
+test('相同版本、同一协议、均能预检生成器，仍须每台 Judge 独立支持交叉验证', () => {
+  const old = { capabilities: protocol.JUDGE_CAPABILITIES };
+  assert.throws(() => verify([judge('a', old), judge('b', old)]), /a.*cross_standard_v1.*b.*cross_standard_v1/);
+  assert.throws(() => verify([judge('a'), judge('b', old)]), /b.*cross_standard_v1/);
+  assert.equal(verify([judge('a'), judge('b')]).length, 2);
+});
+
+test('发布后要求新心跳，旧心跳、离线、协议不兼容及空集均不能验收', () => {
+  for (const changes of [{ lastSeenAt: new Date(0) }, { connected: false }, { connectionId: null },
+    { protocolVersion: 4 }, { capabilities: null }, { lastSeenAt: new Date(now + 1) }]) {
+    assert.throws(() => verify([judge('a'), judge('b', changes)]), /b（/);
+  }
+  assert.throws(() => verify([judge('a', { lastSeenAt: new Date(now - 1) })], { since: now }), /心跳/);
+  assert.throws(() => verify([judge('a', { draining: true }), judge('b', { enabled: false })]), /没有可验收/);
+  assert.equal(verify([judge('a'), judge('b', { draining: true })]).length, 1);
+});
+
+test('BOE 替换允许旧节点缺能力，新注册必须通过完整核验', () => {
+  const target = { expected: 'a' };
+  const replaced = { ...target, previousConnection: 'old' };
+  const old = judge('a', { capabilities: protocol.JUDGE_CAPABILITIES });
+  assert.throws(() => verify([old], target), /cross_standard_v1/);
+  assert.equal(verify([old], { ...target, replacing: true }).length, 1);
+  assert.throws(() => verify([old], { ...replaced, replacing: true }), /cross_standard_v1/);
+  assert.throws(() => verify([judge('a', { connectionId: 'old' })], replaced), /重新注册/);
+  assert.throws(() => verify([judge('a'), judge('b')], replaced), /清单不匹配/);
+  assert.throws(() => verify([judge('a'), judge('b', { lastSeenAt: new Date(now - 75000) })], replaced), /清单不匹配/);
+  assert.equal(verify([judge('a')], replaced).length, 1);
+});
+
+test('同机部署也必须隔离主站数据、Judge 缓存和工作数据，检查真实路径', () => {
+  const env = (dir, mode = 'single_home_local') => new Map([['TESTDATA_DIR', dir], ['JUDGE_DATA_MODE', mode]]);
+  const resolve = value => value === '/data/alias' ? '/data/source' : value;
+  const check = (api, node) => verifyDataSeparation(api, node, resolve);
+  const server = env('/data/source');
+  assert.throws(() => check(new Map(), new Map()), /legacy_local/);
+  assert.throws(() => check(server, env('/data/cache', 'replicated')), /独立数据模式/);
+  for (const dir of ['/data/source', '/data/source/nested', '/data', '/data/alias']) {
+    assert.throws(() => check(server, env(dir)), /重叠/);
+  }
+  assert.throws(() => check(server, env('/data/cache').set('JUDGE_LOCAL_DATA_ROOT', '/data/source')), /重叠/);
+  assert.equal(check(server, env('/data/cache')).mode, 'single_home_local');
+  const replica = env('/data/cache', 'replicated').set('JUDGE_DATA_ROOT', '/data/alias');
+  assert.throws(() => check(env('/data/source', 'replicated'), replica), /重叠/);
+});
+
+test('发布命令仅查询节点清单，日志不暴露配置和连接标识', t => {
+  const root = setup(t);
+  put(root, 'server.env', 'fixture-only');
+  put(root, 'node_modules/dotenv/index.js', 'exports.parse = () => ({ DATABASE_URL: "fixture-only" });');
+  put(root, 'node_modules/@carits/oi-manager-judge-protocol/index.js', 'module.exports = ' + JSON.stringify(protocol));
+  put(root, 'node_modules/@prisma/client/index.js', `
+    exports.PrismaClient = class {
+      judgeNode = { findMany: async () => [{ ...${JSON.stringify(judge('a'))}, lastSeenAt: new Date() }] };
+      async $disconnect() {}
+    };
+  `);
+  const run = (...args) => spawnSync(process.execPath, [
+    path.join(import.meta.dirname, 'boe-release-nodes.cjs'), root, path.join(root, 'server.env'), ...args,
+  ], { encoding: 'utf8', env: { SystemRoot: process.env.SystemRoot } });
+  const fleet = run('fleet');
+  assert.equal(fleet.status, 0, fleet.stderr);
+  assert.doesNotMatch(fleet.stdout, /fixture-only|session-a/);
+  assert.equal(run('current', 'a').stdout.trim(), 'session-a');
+  assert.equal(run('reconnected', 'a', 'session-a').status, 1);
+  assert.equal(run('reconnected', 'a', 'old').status, 0);
+  put(root, 'node_modules/@prisma/client/index.js', 'throw new Error("fixture-only");');
+  const failed = run('fleet');
+  assert.equal(failed.status, 1);
+  assert.doesNotMatch(failed.stderr, /fixture-only/);
 });
