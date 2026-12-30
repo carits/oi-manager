@@ -13,6 +13,8 @@ source_of_truth: apps/server/prisma/schema.prisma, docs/architecture/generated/A
 
 版本迁移 `20261230160000_guard_carits_problem_numbers` 对已归档私有训练夹具核对时间、题号集合摘要及活动、题单、提交引用。任一不符时停止。保留原行、资产、数字主键及原所有者 ID，将命中行隔离到 `legacy:training-fixture`，解除个人额度关联。这个内部标记不提供业务入口。核对备份恢复升级与空库初始化结构签名，并复查序列高水位和个人使用量。回退数据依赖变更前的已验证备份，不重排业务题号。
 
+编号修复留下的 `ProblemJudgeProgramVersion_problemId_backup_20261113` 由版本迁移 `20261230170000_archive_legacy_judge_program_backup` 移入 `oi_manager_maintenance`。迁移核对表身份和目标，使用原表转移保留全部编号映射。该表供运维恢复使用，业务模型及空库和恢复库的 `public` 结构签名按同一范围校验。
+
 ## 建题回执和教学活动留存
 
 ProblemDraftReceipt 以账号和请求 UUID 为联合主键，同事务记录建题请求摘要和题目 ID。ActivityEvaluationSnapshot 按活动类型、引用 ID 和题目 ID 保存固定评测元数据、语言、内容及文件 ID。作业引用 ID 是作业题行，训练为阶段，比赛为比赛 ID。受管文件删除前检查快照引用。新表均不回填或迁移旧题。
