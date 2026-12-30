@@ -1,9 +1,10 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test'
-import { PrismaClient } from '@prisma/client'
+import { blockedDatabase } from '../fixtures/no-database'
 import { chatAccounts } from '../fixtures/auth'
 import { loadFixtureIds } from '../fixtures/data'
 
-const prisma = new PrismaClient()
+const prisma = blockedDatabase()
+
 const ids = loadFixtureIds()
 const chatUserIds = [ids.users.chatSender, ids.users.chatReceiver, ids.users.chatOutsider]
 

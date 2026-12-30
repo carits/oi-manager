@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { defineConfig } from 'vitest/config'
+import { defineConfig } from '../../apps/server/tests/no-database-config'
 
 // 仅验证注册和心跳，避免加载 Server 默认数据库初始化。
 export default defineConfig({

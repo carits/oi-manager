@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { defineConfig } from 'vitest/config'
+import { defineConfig } from './tests/no-database-config'
 
 // 专项纯单元测试不加载全局数据库清理，不连接共享业务库。
 export default defineConfig({

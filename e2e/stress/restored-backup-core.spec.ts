@@ -1,12 +1,11 @@
 import { loadFixtureIds } from '../fixtures/data'
 import { expect, test, type APIRequestContext } from '@playwright/test'
-import { PrismaClient } from '@prisma/client'
+import { blockedDatabase } from '../fixtures/no-database'
 import { sessionCookie, loginAs } from '../fixtures/api'
 
-const e2eUrl = process.env.E2E_DATABASE_URL!
-const restoredUrl = process.env.RESTORED_DATABASE_URL!
-const prisma = new PrismaClient({ datasources: { db: { url: e2eUrl } } })
-const restored = new PrismaClient({ datasources: { db: { url: restoredUrl } } })
+const prisma = blockedDatabase()
+
+const restored = blockedDatabase()
 
 async function submit(request: APIRequestContext, cookie: string, code: string) {
   const response = await request.post('/api/submit', {

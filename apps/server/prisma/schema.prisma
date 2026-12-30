@@ -6047,6 +6047,7 @@ model UserStatusLog {
 model carits_sequence {
   id     Int @id @default(1)
   nextId Int @default(1000)
+  pending Boolean @default(false) @ignore
 }
 
 model BlogPost {

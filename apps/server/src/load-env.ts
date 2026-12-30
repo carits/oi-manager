@@ -7,4 +7,6 @@ import path from 'path'
 const envFile = process.env.ENV_FILE
   || (process.env.NODE_ENV === 'production' ? '.env.production' : '.env')
 
-dotenv.config({ path: path.resolve(process.cwd(), envFile) })
+if (!process.env.VITEST && process.env.OI_TEST_PROCESS !== '1' && process.env.NODE_ENV !== 'test') {
+  dotenv.config({ path: path.resolve(process.cwd(), envFile) })
+}

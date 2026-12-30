@@ -6,6 +6,8 @@ source_of_truth: apps/server/src/modules/judge, apps/server/src/modules/submissi
 ---
 
 
+评测协议的 Server 单元测试使用统一的无数据库配置，通过模拟仓储验证注册和心跳。测试进程不接收数据库凭据。
+
 源码编辑器同时用于代码提交和评测程序。代码提交沿用本机草稿，评测程序使用其独立的服务端草稿。
 
 标准答案程序与本地提交共用 C、C++ 和 Python 3 运行时。标程的选定语言随任务派发，生成、预检、Checker 自检和质量验证沿用该语言。发布顺序为先更新 Judge，再更新主站。

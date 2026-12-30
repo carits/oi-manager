@@ -1,3 +1,4 @@
+import '../reject-direct-test-database'
 /**
  * Linux-only rehearsal. Use a fresh disposable database schema e2e_transfer_*,
  * TRANSFER_TRIAL_JUDGE pointing at a built, isolated oi-manager-judge checkout

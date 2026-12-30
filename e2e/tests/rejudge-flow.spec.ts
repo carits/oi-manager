@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { PrismaClient } from '@prisma/client'
+import { blockedDatabase } from '../fixtures/no-database'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -8,14 +8,10 @@ import { loadFixtureIds } from '../fixtures/data'
 import { persistOwnedSubmissionResult } from '../../apps/server/src/ws/judge'
 import { claimNextQueuedSubmission } from '../../apps/server/src/modules/judge/application/judge-run.service'
 
+const prisma = blockedDatabase()
+
 const ids = loadFixtureIds()
 const problemId = 'e2e-contest-problem-b'
-const databaseUrl = process.env.E2E_DATABASE_URL
-  || 'postgresql://oi:oi_password@127.0.0.1:5432/oi_manager?schema=e2e'
-if (new URL(databaseUrl).searchParams.get('schema') !== 'e2e') {
-  throw new Error('Rejudge concurrency test requires schema=e2e')
-}
-const prisma = new PrismaClient({ datasources: { db: { url: databaseUrl } } })
 const organizationHeaders = (cookie: string) => ({
   Cookie: cookie,
   'X-OI-Organization-ID': `${ids.school}`,

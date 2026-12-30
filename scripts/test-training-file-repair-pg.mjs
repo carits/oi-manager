@@ -1,3 +1,4 @@
+throw new Error('此旧演练需要直接写库，已禁止执行。请改用隔离服务 API 或内存模拟。')
 // 隔离 PG 演练：仅在指定 quality 数据库中新建独占 schema，不重置其他测试数据。
 import fs from 'node:fs/promises'
 import { openSync, closeSync } from 'node:fs'

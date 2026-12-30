@@ -2,9 +2,11 @@ import crypto from 'node:crypto'
 import { expect, test, type APIRequestContext } from '@playwright/test'
 import { loginAs, sessionCookie } from '../fixtures/api'
 import { accounts } from '../fixtures/auth'
-import { prisma } from '../../apps/server/src/prisma'
+import { blockedDatabase } from '../fixtures/no-database'
 import { hashQualityEvidence } from '../../apps/server/src/modules/problem/problem.quality-hash'
 import { acquireTestSetReader, ensureInitialTestSetSlots, loadPromotionCapture, reconcilePromotionWriters, releaseTestSetReader } from '../../apps/server/src/modules/problem/problem.testset-slot.service'
+
+const prisma = blockedDatabase()
 
 async function configuredProblem(request: APIRequestContext, mode: 'acm' | 'oi') {
   expect(new URL(process.env.DATABASE_URL!).searchParams.get('schema')).toBe('e2e')

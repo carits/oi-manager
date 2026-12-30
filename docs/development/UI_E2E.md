@@ -55,14 +55,13 @@ Playwright 不复用 `3000/3002` 开发服务：
 |------|--------|
 | Web | `127.0.0.1:3100` |
 | Server | `127.0.0.1:3102` |
-| 数据库 | PostgreSQL `schema=e2e` |
+| 数据库 | 测试仅访问隔离服务 API |
 | Next 构建目录 | `.next-e2e` |
 | 文件存储 | `test-results/storage` |
 | 测试数据 | `test-results/testdata` |
 | 后台任务 | `DISABLE_BACKGROUND_JOBS=true` |
 
-`test:ui:prepare` 会验证 URL 明确包含 `schema=e2e`，重建 schema，并重新创建独立文件存储与
-`test-results/testdata` 后写入确定性 fixture。它拒绝 `public` 或没有 schema 的数据库。
+浏览器测试需预先启动独立测试服务。测试只使用其提供的测试账号和资源清单，不能使用服务端环境文件或数据库连接。`test:ui:prepare` 仅读取 `test-results/e2e-runtime.json` 和 `test-results/e2e-fixtures.json`，缺失则失败。旧建库、清库和灌数据流程已停用。下文涉及旧数据库的验收记录仅作历史参考。
 
 ## 角色与数据
 
@@ -219,7 +218,7 @@ PR 冒烟在安装浏览器前先执行 Web 单测，失败即停止长时间的
 - 查看阶段和分组时题目、进度、排名同步切换，排名请求失败不能残留上一范围数据；
 - OI、IOI、ACM 返回各自排名语义；
 - `390×844` 下阶段、分组、成员、题目和排名区域无页面横向溢出；
-- 测试使用 `schema=e2e`、独立文件目录和生产式 Next 构建，不复用 3000/3002 服务。
+- 测试使用隔离服务、独立文件目录和生产式 Next 构建，不复用 3000/3002 服务。
 
 校园私有比赛的专项测试还必须覆盖显式名单、直接加入、邀请接受/拒绝/过期、比赛结束后拒绝接受、后来入队者无旧比赛访问，以及原参与者离校后的精确历史访问。
 

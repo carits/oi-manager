@@ -8,6 +8,10 @@ source_of_truth: scripts, deploy/systemd/*.service, docker-compose.yml, runtime 
 
 > 本手册面向当前开发/生产运维。TestSet 已取消历史 Revision：每道题最多有 Stable 与 Evolving 两个当前数据槽；文中“槽”均指当前数据，不代表可恢复的历史版本。
 
+## 数据库连接保管
+
+BOE 的服务环境文件由 root 持有，权限 0600。由 systemd 向需要数据库的服务加载，测试、前端和 CI 不应持有这些文件或使用业务主机作为运行器。连接串和口令不得写入仓库、日志、回执或测试结果。核验仅查看文件属主、权限及服务就绪状态。服务运行时仍需独立保护进程与操作系统账号，不能将环境变量清理当成主机隔离。
+
 ## 自动数据库备份
 
 版本化备份脚本默认将经过校验的 PostgreSQL custom-format 归档写入
