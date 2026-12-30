@@ -86,8 +86,31 @@ export function verifyDataSeparation(server, judge, resolveDirectory = realpathS
   return { mode, source, cache, data };
 }
 
-function judgeStorage(judgePid, apiPid) {
-  return verifyDataSeparation(processEnvironment(apiPid), processEnvironment(judgePid), value => {
+function judgeStorage(judgePid, apiPid, ...peers) {
+  const api = processEnvironment(apiPid);
+  const judge = processEnvironment(judgePid);
+  if (api.get('JUDGE_DATA_MODE') === 'single_home_local') {
+    const root = '/data/oi-judge/data';
+    const token = api.get('JUDGE_DATA_RELAY_TOKEN');
+    assert(api.get('JUDGE_SINGLE_HOME_ID') && /^[0-9a-f]{64}$/.test(token)
+      && api.get('JUDGE_DATA_RELAY_URL') === 'http://127.0.0.1:13003'
+      && api.get('JUDGE_FIXED_HOME_MODE') === 'strict' && api.get('TESTDATA_INVENTORY_READY_GATE') === 'enforce'
+      && (api.get('JUDGE_LOCAL_DATA_ROOT') || root) === root && (judge.get('JUDGE_LOCAL_DATA_ROOT') || root) === root,
+    'BOE 固定节点、清单门禁或中继配置不一致');
+    if (peers.length) {
+      const [relay, worker, executor] = peers.map(processEnvironment);
+      assert(!relay.has('DATABASE_URL') && relay.get('JUDGE_DATA_RELAY_TOKEN') === token
+        && relay.get('JUDGE_SINGLE_HOME_ID') === api.get('JUDGE_SINGLE_HOME_ID') && relay.get('JUDGE_LOCAL_DATA_ROOT') === root,
+      '中继配置不独立或与主站不一致');
+      for (const peer of [worker, executor]) {
+        for (const key of ['JUDGE_DATA_MODE', 'JUDGE_SINGLE_HOME_ID', 'JUDGE_FIXED_HOME_MODE', 'TESTDATA_INVENTORY_READY_GATE',
+          'JUDGE_DATA_RELAY_TOKEN', 'JUDGE_DATA_RELAY_URL', 'JUDGE_LOCAL_DATA_ROOT', 'TESTDATA_DIR']) {
+          assert(peer.get(key) === api.get(key), '后台进程与主站数据配置不一致');
+        }
+      }
+    }
+  }
+  return verifyDataSeparation(api, judge, value => {
     const canonical = realpathSync(value);
     assert(lstatSync(canonical).isDirectory(), 'BOE 测试数据路径不是目录');
     return canonical;
@@ -116,6 +139,8 @@ function main([mode, ...args]) {
     console.log(current.judgeId);
   } else if (mode === 'pair') {
     console.log(JSON.stringify(verifyProtocolPair(...args)));
+  } else if (mode === 'data-mode') {
+    console.log(processEnvironment(args[0]).get('JUDGE_DATA_MODE') || 'legacy_local');
   } else if (mode === 'judge-storage') {
     console.log(JSON.stringify(judgeStorage(...args)));
   } else if (mode === 'cohort') {

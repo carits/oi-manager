@@ -49,7 +49,12 @@ deploy_install_judge_data_relay() {
     case "$line" in
       User=*) printf 'User=%s\n' "$RUNTIME_USER" ;;
       Group=*) printf 'Group=%s\n' "$RUNTIME_GROUP" ;;
-      EnvironmentFile=*) printf 'EnvironmentFile=%s\n' "$OI_MANAGER_SERVER_ENV" ;;
+      EnvironmentFile=*)
+        if [[ "$BOE_COORDINATED" == true && "${BOE_DATA_MODE:-}" == single_home_local ]]; then
+          printf 'EnvironmentFile=/etc/oi-manager-judge-relay.env\nInaccessiblePaths=/data/oi-manager-response-refactor/apps/server/testdata\n'
+        else
+          printf 'EnvironmentFile=%s\n' "$OI_MANAGER_SERVER_ENV"
+        fi ;;
       ExecStart=*)
         if [[ -n "$relay_root" ]]; then
           printf 'WorkingDirectory=%s\nExecStart=%s %s/deploy/judge-data-relay.mjs\n' "$relay_root" "$OI_MANAGER_NODE_BIN" "$relay_root"
@@ -84,6 +89,7 @@ BOE_COORDINATED=false
 BOE_JUDGE_RELEASE=""
 BOE_JUDGE_SOURCE=""
 BOE_JUDGE_COMMIT=""
+BOE_PREPARE_DATA=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --dry-run) DRY_RUN=true; shift;;
@@ -92,9 +98,10 @@ while [[ $# -gt 0 ]]; do
     --full) FAST_DEPLOY=false; shift;;
     --restart-judge) RESTART_JUDGE=true; shift;;
     --boe-coordinated) BOE_COORDINATED=true; shift;;
-    --boe-judge-release|--boe-judge-source|--boe-judge-commit|--expect-commit)
+    --boe-prepare-data|--boe-judge-release|--boe-judge-source|--boe-judge-commit|--expect-commit)
       [[ $# -ge 2 && -n "$2" ]] || deploy_fail "$1 需要值"
       case "$1" in
+        --boe-prepare-data) BOE_PREPARE_DATA="$2";;
         --boe-judge-release) BOE_JUDGE_RELEASE="$2";;
         --boe-judge-source) BOE_JUDGE_SOURCE="$2";;
         --boe-judge-commit) BOE_JUDGE_COMMIT="$2";;
@@ -115,6 +122,9 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+if [[ -n "$BOE_PREPARE_DATA" ]]; then
+  [[ "$BOE_COORDINATED" == true && "$DRY_RUN" != true && "$BOE_PREPARE_DATA" =~ ^[a-f0-9]{64}$ && -z "$SYNC_COMMIT" ]] || deploy_fail 'BOE 数据准备参数无效'
+fi
 export DEPLOY_DRY_RUN="$DRY_RUN"
 export DEPLOY_FAST="$FAST_DEPLOY"
 export DEPLOY_RESTART_JUDGE="$RESTART_JUDGE"
@@ -199,6 +209,10 @@ export API_ACTIVE_UPSTREAM_FILE
 
 if [[ "$BOE_COORDINATED" == true ]]; then
   [[ "$DEPLOY_BRANCH" == develop && "$ROOT_DIR" == /data/oi-manager/develop ]] || deploy_fail '协同发布仅在 BOE develop 允许'
+  if [[ -n "$BOE_PREPARE_DATA" ]]; then
+    deploy_boe_prepare_data "$BOE_PREPARE_DATA"
+    exit 0
+  fi
   if [[ -z "$BOE_JUDGE_RELEASE" && -z "$BOE_JUDGE_SOURCE" && -f /var/lib/oi-manager-runtime/deployments/boe-current.json ]]; then
     BOE_JUDGE_RELEASE="$(node -p 'require("/var/lib/oi-manager-runtime/deployments/boe-current.json").judge')"
   fi

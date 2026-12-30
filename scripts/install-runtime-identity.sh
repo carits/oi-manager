@@ -92,6 +92,11 @@ if [[ "$COMPONENT" == web ]]; then
   install -d -o "$RUNTIME_USER" -g "$RUNTIME_GROUP" -m 0750 "$ROOT/apps/web/.next-current/cache"
   printf 'Environment=NEXT_DIST_DIR=.next-current\nReadWritePaths=%s/apps/web/.next-current\n' "$ROOT" >> "$DROPIN/runtime-identity.conf"
 fi
+if [[ "${DEPLOY_BOE_COORDINATED:-false}" == true && "${BOE_DATA_MODE:-}" == single_home_local ]]; then
+  case "$COMPONENT" in
+    api|worker|executor) printf 'InaccessiblePaths=/data/oi-judge/data\n' >> "$DROPIN/runtime-identity.conf" ;;
+  esac
+fi
 chmod 0644 "$DROPIN/runtime-identity.conf"
 systemctl daemon-reload
 echo "已安装 $UNIT 的启动身份；尚未重启"

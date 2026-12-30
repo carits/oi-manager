@@ -5,6 +5,11 @@ last_verified: 2026-11-17
 source_of_truth: Git history, deployment records and release evidence
 ---
 
+## BOE 固定评测节点
+
+- 增加独立单节点中继、只读迁移预览和停写后的数据交付入口。按文件核对摘要，不覆盖旧文件。
+- BOE 发布验收检查当前连接的库存和中继回读。线上双节点的首次分配规则保持不变。
+
 ## 主站与 Judge 独立验收
 
 - 发布前后逐台核对 Judge 实际上报的交叉验证能力。普通主站发布不再根据本机日志自动重启 Judge。

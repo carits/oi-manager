@@ -18,7 +18,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 | Legacy route adapters | 19 |
 | Module route adapters | 67 |
 | systemd 单元 | 10 |
-| Referenced environment keys | 617 |
+| Referenced environment keys | 622 |
 
 ## HTTP 适配器归属
 
@@ -570,6 +570,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `BLUE_PID`
 - `BLUE_PORT`
 - `BOE_COORDINATED`
+- `BOE_DATA_MODE`
 - `BOE_JUDGE_COMMIT`
 - `BOE_JUDGE_ID`
 - `BOE_JUDGE_METRICS`
@@ -578,6 +579,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `BOE_JUDGE_SOURCE`
 - `BOE_JUDGE_STORAGE`
 - `BOE_JUDGE_UNIT`
+- `BOE_PREPARE_DATA`
 - `BOE_SWITCH_COMMITTED`
 - `BOE_SWITCH_PATHS`
 - `BOE_SWITCH_STATE`
@@ -728,6 +730,8 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `JSON`
 - `JUDGE_CLUSTER_CHECK`
 - `JUDGE_DATA_MODE`
+- `JUDGE_DATA_RELAY_TOKEN`
+- `JUDGE_DATA_RELAY_URL`
 - `JUDGE_ENV_FILE`
 - `JUDGE_FIXED_HOME_MODE`
 - `JUDGE_HOME_MODE`
@@ -740,6 +744,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `JUDGE_REPLICA_STATUS_STALE_SECONDS`
 - `JUDGE_RESULT_DB_RETRY_MS`
 - `JUDGE_ROOT`
+- `JUDGE_SINGLE_HOME_ID`
 - `JUDGE_SLO_CHECK`
 - `JUDGE_TASK_ADMISSION_MODE`
 - `JUDGE_TEMPLATE_PROBE_BASE_URL`

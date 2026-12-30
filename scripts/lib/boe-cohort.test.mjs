@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { checkRegistrations } from './boe-release-nodes.cjs';
+import { once } from 'node:events';
+import { createHash } from 'node:crypto';
+import { buildPlan, transfer, verifySource } from './boe-home-migration.cjs';
+import { checkRegistrations, verifiedInventory } from './boe-release-nodes.cjs';
 import { verifyDataSeparation, verifyProtocolPair } from './boe-release-check.mjs';
 import { cleanupDecisions } from './boe-release-cleanup.mjs';
 
@@ -140,7 +143,7 @@ test('发布命令仅查询节点清单，日志不暴露配置和连接标识',
   `);
   const run = (...args) => spawnSync(process.execPath, [
     path.join(import.meta.dirname, 'boe-release-nodes.cjs'), root, path.join(root, 'server.env'), ...args,
-  ], { encoding: 'utf8', env: { SystemRoot: process.env.SystemRoot } });
+  ], { encoding: 'utf8', env: { SystemRoot: process.env['SystemRoot'] } });
   const fleet = run('fleet');
   assert.equal(fleet.status, 0, fleet.stderr);
   assert.doesNotMatch(fleet.stdout, /fixture-only|session-a/);
@@ -151,4 +154,67 @@ test('发布命令仅查询节点清单，日志不暴露配置和连接标识',
   const failed = run('fleet');
   assert.equal(failed.status, 1);
   assert.doesNotMatch(failed.stderr, /fixture-only/);
+});
+
+const entry = { id: 2, filename: '1.in', size: 3, sha256: createHash('sha256').update('abc').digest('hex') };
+const exercise = { id: 88, TestSetSlots: [], TestdataFile: [entry], TestdataObject: [], ProblemTestcase: [] };
+
+test('迁移只为有文件且未分配的题建立归属，摘要绑定原始记录', () => {
+  const fixtures = { libraryKey: 'legacy:training-fixture', libraryScope: 'legacy', status: 'archived', visibility: 'private' };
+  const original = [exercise, { ...exercise, id: 89, JudgeHome: { judgeId: 'judge-1', homeEpoch: 1n } },
+    { ...exercise, id: 90, TestdataFile: [] }, fixtures];
+  const plan = buildPlan('db', original);
+  assert.deepEqual(plan.create, [88]);
+  assert.equal(plan.summary.skipped, 1);
+  assert.equal(plan.summary.empty, 1);
+  assert.equal(plan.summary.files, 2);
+  assert.equal(plan.summary.missingObjects, 2);
+  assert.notEqual(buildPlan('other', original).summary.digest, plan.summary.digest);
+  assert.notEqual(buildPlan('db', [exercise]).summary.digest, plan.summary.digest);
+  for (const change of [{ JudgeHome: { judgeId: 'elsewhere' } }, { TestSetSlots: [{ activeReaderCount: 1 }] },
+    { TestdataFile: [{ ...entry, filename: '../1.in' }] }, { TestdataObject: [{ ...entry, size: 7 }] },
+    { ProblemTestcase: [{ inputFileId: 2, inputSha256: 'wrong' }] }, { ...fixtures, status: 'published' }]) {
+    assert.throws(() => buildPlan('db', [{ ...exercise, ...change }]));
+  }
+});
+
+test('独立中继使用临时目录，支持重复交付，拒绝覆盖、错误摘要和错误令牌', { timeout: 15000 }, async t => {
+  const root = setup(t);
+  put(root, 'source/88/1.in', 'abc');
+  const file = { ...entry, problemId: 88 };
+  const local = await verifySource(path.join(root, 'source'), file);
+  await assert.rejects(verifySource(path.join(root, 'source'), { ...file, size: 4 }), /不一致/);
+  const token = 'isolated-test';
+  const child = spawn(process.execPath, [path.resolve(import.meta.dirname, '../../deploy/judge-data-relay.mjs')], {
+    env: { SystemRoot: process.env['SystemRoot'], JUDGE_SINGLE_HOME_ID: 'judge-1',
+      JUDGE_DATA_RELAY_TOKEN: token, JUDGE_LOCAL_DATA_ROOT: path.join(root, 'judge') },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  t.after(async () => {
+    if (child.exitCode === null) { const exited = once(child, 'exit'); child.kill(); await exited; }
+  });
+  const ready = await Promise.race([once(child.stdout, 'data'), once(child, 'exit')]);
+  assert.match(String(ready[0]), /listening on 13003/);
+  await assert.rejects(transfer(file, local, 'wrong'), /拒绝/);
+  await assert.rejects(transfer({ ...file, sha256: '0'.repeat(64) }, local, token), /拒绝/);
+  assert.equal(existsSync(path.join(root, 'judge/88/1.in')), false);
+  await transfer(file, local, token);
+  await transfer(file, local, token);
+  writeFileSync(local, 'def');
+  await assert.rejects(transfer({ ...file, sha256: createHash('sha256').update('def').digest('hex') }, local, token), /冲突/);
+  assert.equal(readFileSync(path.join(root, 'judge/88/1.in'), 'utf8'), 'abc');
+});
+
+test('库存必须绑定这次连接、进程、数据卷、归属版本和文件摘要', () => {
+  const node = { judgeId: 'judge-1', connectionId: 'current', processBootId: 'boot', expectedDataVolumeId: 'volume' };
+  const snapshot = { ...node, dataVolumeId: 'volume', problemId: 88, homeEpoch: 2n, status: 'VERIFIED',
+    complete: true, inventoryManifestHash: 'hash', Entries: [entry] };
+  const home = { judgeId: 'judge-1', homeEpoch: 2n, dataState: 'READY', dataStatus: 'READY', dataManifestHash: 'hash',
+    verifiedConnectionId: 'current', verifiedProcessBootId: 'boot', verifiedDataVolumeId: 'volume', CurrentInventory: snapshot };
+  assert.equal(verifiedInventory(node, { ...exercise, JudgeHome: home }), true);
+  assert.equal(verifiedInventory(node, exercise), false);
+  for (const changes of [{ homeEpoch: 1n }, { connectionId: 'previous' }, { processBootId: 'old' },
+    { complete: false }, { dataVolumeId: 'other' }, { Entries: [{ ...entry, sha256: 'wrong' }] }]) {
+    assert.equal(verifiedInventory(node, { ...exercise, JudgeHome: { ...home, CurrentInventory: { ...snapshot, ...changes } } }), false);
+  }
 });

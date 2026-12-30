@@ -54,7 +54,18 @@ deploy_boe_precheck() {
   api_pid="$(systemctl show -p MainPID --value "oi-manager-server@$port.service")"
   if [[ "$current_release" != "$judge_release" ]]; then phase=replace; fi
   BOE_JUDGE_SESSION="$(node "$DEPLOY_ROOT/scripts/lib/boe-release-nodes.cjs" "$active_server" "$OI_MANAGER_SERVER_ENV" "$phase" "$BOE_JUDGE_ID")"
+  if [[ "$DRY_RUN" == true ]] && [[ "$(node "$DEPLOY_ROOT/scripts/lib/boe-release-check.mjs" data-mode "$api_pid")" == legacy_local ]]; then
+    deploy_log '当前仅可预览旧数据迁移，未通过独立评测发布验收'
+    node "$DEPLOY_ROOT/scripts/lib/boe-home-migration.cjs" "$active_server" preview
+    return
+  fi
   BOE_JUDGE_STORAGE="$(node "$DEPLOY_ROOT/scripts/lib/boe-release-check.mjs" judge-storage "$judge_pid" "$api_pid")"
+  export BOE_DATA_MODE
+  BOE_DATA_MODE="$(node "$DEPLOY_ROOT/scripts/lib/boe-release-check.mjs" data-mode "$api_pid")"
+  if [[ "$BOE_DATA_MODE" == single_home_local ]]; then
+    [[ ! -L /etc/oi-manager-judge-relay.env && "$(stat -c '%u:%a' /etc/oi-manager-judge-relay.env)" == 0:600 ]] || deploy_fail '中继配置权限错误'
+    cmp -s "$OI_MANAGER_SERVER_ENV" /data/oi-manager-response-refactor/apps/server/.env || deploy_fail '主站与发布配置不一致'
+  fi
   deploy_log "已核对 BOE Judge 拓扑：$BOE_JUDGE_ID"
 }
 
@@ -84,6 +95,9 @@ deploy_boe_switch_judge() {
   # 旧 BOE v2 drop-in 会覆盖运行入口，按本次已核验制品重设入口，业务环境文件继续由基准 unit 提供。
   printf '[Service]\nWorkingDirectory=%s\nExecStart=\nExecStart=%s %s/scripts/start-with-runtime-identity.mjs dist/index.js\nEnvironment=JUDGE_METRICS_SNAPSHOT_PATH=%s\n' \
     "$release" "$OI_MANAGER_NODE_BIN" "$release" "$BOE_JUDGE_METRICS" > "$dropin/zz-boe-release.conf.next"
+  if [[ "$BOE_DATA_MODE" == single_home_local ]]; then
+    printf 'InaccessiblePaths=/data/oi-manager-response-refactor/apps/server/testdata\n' >> "$dropin/zz-boe-release.conf.next"
+  fi
   mv -f -- "$dropin/zz-boe-release.conf.next" "$dropin/zz-boe-release.conf"
   systemctl daemon-reload
   systemctl restart "$BOE_JUDGE_UNIT"
@@ -102,7 +116,7 @@ deploy_boe_verify_cohort() {
     [[ "$pid" =~ ^[1-9][0-9]*$ ]] || return 1
     pids+=("$pid")
   done
-  [[ "$(node "$DEPLOY_ROOT/scripts/lib/boe-release-check.mjs" judge-storage "$pid" "${pids[0]}")" == "$BOE_JUDGE_STORAGE" ]] || return 1
+  [[ "$(node "$DEPLOY_ROOT/scripts/lib/boe-release-check.mjs" judge-storage "$pid" "${pids[0]}" "${pids[5]}" "${pids[2]}" "${pids[3]}")" == "$BOE_JUDGE_STORAGE" ]] || return 1
   node "$DEPLOY_ROOT/scripts/lib/boe-release-nodes.cjs" "$release/apps/server" "$OI_MANAGER_SERVER_ENV" reconnected "$BOE_JUDGE_ID" "$BOE_JUDGE_SESSION" >/dev/null || return 1
   node "$DEPLOY_ROOT/scripts/lib/boe-release-check.mjs" cohort "$release" "$BOE_JUDGE_RELEASE" "$BOE_JUDGE_METRICS" "$BOE_JUDGE_ID" "$api" "$web" "$stamp" "${pids[@]}"
 }
@@ -154,3 +168,28 @@ deploy_boe_finish_switch() {
   rm -rf -- "$BOE_SWITCH_STATE"
   exit "$status"
 }
+
+# 一次性离线准备。只在运维停写后单独执行，不修改服务配置或启动主站。
+deploy_boe_prepare_data() (
+  set -Eeuo pipefail
+  local digest="$1" port active_server active_units relay_env=/etc/oi-manager-judge-relay.env
+  [[ "$(hostname)" == instance-d5wdnzx2 && "$OI_MANAGER_SERVER_ENV" == /data/oi-manager/config/server.env ]] || deploy_fail '仅允许在 BOE 原配置下执行'
+  cmp -s "$OI_MANAGER_SERVER_ENV" /data/oi-manager-response-refactor/apps/server/.env || deploy_fail '发布配置与业务配置不一致'
+  port="$(cat "$API_ACTIVE_UPSTREAM_FILE")"
+  [[ "$port" == 3302 || "$port" == 3303 ]] || deploy_fail '活动槽无效'
+  active_server="$(systemctl show -p WorkingDirectory --value "oi-manager-server@$port.service")"
+  active_units="$(systemctl list-units --plain --no-legend --state=running,activating 'oi-manager-server*.service' 'oi-manager-worker*.service' 'oi-manager-executor*.service' 'oi-manager-judge*.service')"
+  [[ -z "$active_units" ]] || deploy_fail '请先停写并停止主站、后台、Judge 和原中继'
+  [[ ! -L "$relay_env" && "$(stat -c '%u:%a' "$relay_env")" == 0:600 ]] || deploy_fail '中继需要独立受保护的配置'
+  [[ "$(realpath -e /data/oi-judge/data)" == /data/oi-judge/data ]] || deploy_fail 'Judge 目标目录无效'
+  node "$DEPLOY_ROOT/scripts/lib/boe-home-migration.cjs" "$active_server" preview "$digest"
+  umask 077
+  deploy_prisma_backup
+  systemd-run --unit=oi-manager-boe-import-relay --collect --property=Type=exec \
+    --property="User=$RUNTIME_USER" --property="Group=$RUNTIME_GROUP" --property="EnvironmentFile=$relay_env" \
+    --property=ProtectSystem=strict --property=ReadWritePaths=/data/oi-judge/data --property=NoNewPrivileges=true \
+    "$OI_MANAGER_NODE_BIN" "$DEPLOY_ROOT/deploy/judge-data-relay.mjs"
+  trap 'systemctl stop oi-manager-boe-import-relay.service' EXIT
+  systemctl is-active --quiet oi-manager-boe-import-relay.service || deploy_fail '独立中继未正常启动'
+  node "$DEPLOY_ROOT/scripts/lib/boe-home-migration.cjs" "$active_server" prepare "$digest" "$DEPLOY_BACKUP_FILE"
+)
