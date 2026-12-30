@@ -90,6 +90,30 @@ export async function heartbeatReplicaNode(judgeId: string, connectionId: string
   await prisma.judgeNode.updateMany({ where: { judgeId, connectionId, connected: true }, data: { lastSeenAt: new Date() } })
 }
 
+export function registrationInventoryFilter(judgeId: string, connectionId: string): Prisma.ProblemJudgeHomeWhereInput {
+  const recover: Prisma.ProblemJudgeHomeWhereInput[] = [
+    { dataErrorCode: 'JUDGE_HOME_INVENTORY_CAPABILITY_MISSING' },
+    { dataState: 'STALE', OR: [
+      { currentInventorySnapshotId: { not: null } },
+      { dataErrorCode: 'JUDGE_OFFLINE' },
+    ] },
+  ]
+  if (judgeLocalDataMode() && process.env.JUDGE_SINGLE_HOME_ID === judgeId) {
+    // 旧 API 可能在断连回调完成前退出，留下绑定旧连接的 READY 清单。
+    recover.push({
+      Problem: { libraryKey: { not: 'legacy:training-fixture' }, TestdataFile: { some: {} } },
+      OR: [
+        { dataState: 'PENDING' },
+        { dataState: 'READY', OR: [
+          { verifiedConnectionId: null },
+          { verifiedConnectionId: { not: connectionId } },
+        ] },
+      ],
+    })
+  }
+  return { judgeId, OR: recover }
+}
+
 export type HomeInventoryRequestResult =
   | { status: 'submitted'; requestId: string; operationId: string; merged: boolean }
   | { status: 'judge_offline' | 'capability_missing' | 'home_not_owned' | 'control_plane_unreachable'; message: string; operationId?: string; requestId?: string }

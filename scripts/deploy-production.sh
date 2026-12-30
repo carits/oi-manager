@@ -323,7 +323,8 @@ if [[ "$BOE_COORDINATED" == true ]]; then
   deploy_wait_readiness http://127.0.0.1/api/readiness "$COMMIT" || deploy_fail 'BOE 对外 API 未提供本次应用'
   deploy_wait_web_readiness http://127.0.0.1 "$COMMIT" || deploy_fail 'BOE 对外 Web 未提供本次应用'
   cohort=""
-  for attempt in $(seq 1 30); do
+  # 旧连接的占用保护可持续 60 秒，另留时间给新连接逐题核对库存。
+  for attempt in $(seq 1 60); do
     if cohort="$(deploy_boe_verify_cohort "$RELEASE" "$DEPLOY_ACTIVATED_API_PORT" "$DEPLOY_ACTIVATED_WEB_PORT" "$STAMP" 2>/dev/null)"; then break; fi
     sleep 2
   done

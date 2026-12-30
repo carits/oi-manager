@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const db = vi.hoisted(() => ({
   judgeNode: { findUnique: vi.fn() },
@@ -9,7 +9,7 @@ const db = vi.hoisted(() => ({
 
 vi.mock('../src/prisma', () => ({ prisma: db }))
 
-import { dispatchPendingHomeInventoryRequests, requestHomeInventory } from '../src/modules/judge/application/judge-data-replica.service'
+import { dispatchPendingHomeInventoryRequests, requestHomeInventory, registrationInventoryFilter } from '../src/modules/judge/application/judge-data-replica.service'
 
 describe('固定 Home 库存请求 outbox', () => {
   beforeEach(() => {
@@ -41,4 +41,42 @@ describe('固定 Home 库存请求 outbox', () => {
       data: { state: 'FAILED', errorCode: 'HOME_INVENTORY_RESPONSE_TIMEOUT' },
     })
   })
+})
+
+describe('固定节点重连时的库存范围', () => {
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('断连回调未执行时重查旧连接或缺失凭证的 READY，排除空题和已隔离夹具', () => {
+    vi.stubEnv('JUDGE_DATA_MODE', 'single_home_local')
+    vi.stubEnv('JUDGE_SINGLE_HOME_ID', 'judge-a')
+    const filter = registrationInventoryFilter('judge-a', 'new-connection')
+    expect(filter.judgeId).toBe('judge-a')
+    expect(filter.OR).toContainEqual({
+      Problem: { libraryKey: { not: 'legacy:training-fixture' }, TestdataFile: { some: {} } },
+      OR: [
+        { dataState: 'PENDING' },
+        { dataState: 'READY', OR: [
+          { verifiedConnectionId: null },
+          { verifiedConnectionId: { not: 'new-connection' } },
+        ] },
+      ],
+    })
+  })
+
+  it.each([['single_home_local', 'judge-b'], ['replicated', 'judge-a']])(
+    '%s 模式下节点 %s 不匹配单节点配置时保留原恢复范围', (mode, judgeId) => {
+      vi.stubEnv('JUDGE_DATA_MODE', mode)
+      vi.stubEnv('JUDGE_SINGLE_HOME_ID', 'judge-a')
+      expect(registrationInventoryFilter(judgeId, 'new-connection')).toEqual({
+        judgeId,
+        OR: [
+          { dataErrorCode: 'JUDGE_HOME_INVENTORY_CAPABILITY_MISSING' },
+          { dataState: 'STALE', OR: [
+            { currentInventorySnapshotId: { not: null } },
+            { dataErrorCode: 'JUDGE_OFFLINE' },
+          ] },
+        ],
+      })
+    },
+  )
 })

@@ -20,7 +20,7 @@ import { JUDGE_TASK_PROGRESS_CAPABILITY, JUDGE_RESULT_PERSISTED_ACK_CAPABILITY, 
 import { executionQueueCandidates, captureExecutionHome, executionDatasetReference, executionHomePredicate, executionHomeJson, sameExecutionHome, executionSessionWhere, type JudgeExecutionSession } from '../modules/judge/application/judge-home-execution.service'
 import type { JudgeHomeTaskReference } from '@carits/oi-manager-judge-protocol'
 import { portableProblemConfig } from '../modules/judge/application/judge-portable-config'
-import { registerReplicaNode, disconnectReplicaNode, heartbeatReplicaNode, dispatchReplicaPlans, dispatchPendingHomeInventoryRequests, acceptReplicaStatus, acceptHomeDatasetQuote, reconcileReplicaInventory, judgeCanReadDataset, replicatedJudgeData, judgeLocalDataMode, judgeLocalDataPath, requestHomeInventory } from '../modules/judge/application/judge-data-replica.service'
+import { registerReplicaNode, disconnectReplicaNode, heartbeatReplicaNode, dispatchReplicaPlans, dispatchPendingHomeInventoryRequests, acceptReplicaStatus, acceptHomeDatasetQuote, reconcileReplicaInventory, judgeCanReadDataset, replicatedJudgeData, judgeLocalDataMode, judgeLocalDataPath, requestHomeInventory, registrationInventoryFilter } from '../modules/judge/application/judge-data-replica.service'
 import { singleHomeMode, acceptHomeCapacityReport, settleHomeCapacityReservation } from '../modules/judge/application/judge-home-capacity.service'
 import { parseJudgeNodeCredentials, authenticateJudgeNode } from '../modules/judge/domain/judge-node-auth.policy'
 import { logger } from '../lib/logger'
@@ -1011,20 +1011,9 @@ async function handleRegister(ws: WebSocket, payload: RegisterMessage['payload']
   // Judge remains the physical source of truth; the platform never scans its
   // own API host directory to infer readiness.
   if (capabilities.includes(SINGLE_HOME_INVENTORY_CAPABILITY)) {
-    // 单节点切换后仅向本题的固定节点索取有文件的历史清单，空题和隔离夹具不参与。
-    const initialInventory = judgeLocalDataMode() && process.env.JUDGE_SINGLE_HOME_ID === judgeId
-      ? [{ dataState: 'PENDING' as const, Problem: { libraryKey: { not: 'legacy:training-fixture' }, TestdataFile: { some: {} } } }]
-      : []
     const homes = await prisma.problemJudgeHome.findMany({
-      where: { judgeId, OR: [
-        ...initialInventory,
-        { dataErrorCode: 'JUDGE_HOME_INVENTORY_CAPABILITY_MISSING' },
-        { dataState: 'STALE', OR: [
-          { currentInventorySnapshotId: { not: null } },
-          { dataErrorCode: 'JUDGE_OFFLINE' },
-        ] },
-      ] },
-      select: { problemId: true, homeEpoch: true },
+      where: registrationInventoryFilter(judgeId, replicaConnectionId),
+      select: { problemId: true },
     })
     // Reconnects use the same durable request path as manual refreshes. This
     // keeps inventory evidence tied to a persisted operation and prevents an
