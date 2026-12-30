@@ -221,8 +221,7 @@ export async function persistFetchedProblem(platform: string, remoteProblemId: s
           libraryScope: 'platform',
           libraryKey: 'platform',
           organizationId: null,
-          status: 'published',
-          publishedAt: new Date(),
+          status: 'draft',
         },
       })
       problemId = createdProblem.id

@@ -115,6 +115,8 @@ Hack 每次领取生成独立执行 fencingToken；数据槽 baseFencingToken �
 导入同一道外部 OJ 题并独立修改。教师可将已发布的平台题复制为本校草稿；
 题面、题解、Judge 配置、附件和测试数据一并复制，后续不与平台副本同步。
 
+外部 OJ 拉取任务首次写入平台题库时保存为草稿，包括自动抓取和人工补录。刷新已有外部题目的题面时沿用当前发布状态。需要开放使用时，由平台管理员在「检查与发布」按平台发布资格执行正式发布。
+
 平台题库的用户浏览入口按主来源再次分为“Carits 平台题库”和“其他题库”。
 `GET /api/problems?library=platform&sourceGroup=carits|external` 在数据库查询和分页前完成分组；
 不传 `sourceGroup` 时保留全部来源的兼容查询。分组只依据 `Problem.platform`，不会因附加 OJ 绑定改变。

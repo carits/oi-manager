@@ -6,6 +6,12 @@ const state = vi.hoisted(() => ({
   updateCalls: 0,
   existingProblems: [] as any[],
 }))
+const fetchedProblem = vi.hoisted(() => ({
+  findFirst: vi.fn(),
+  findUnique: vi.fn(),
+  create: vi.fn(),
+  update: vi.fn(),
+}))
 
 vi.mock('../src/prisma', () => ({
   prisma: {
@@ -40,6 +46,11 @@ vi.mock('../src/prisma', () => ({
       problem.ProblemStatement?.some((statement: any) => statement.content?.trim() || statement.fileUrl),
     )) ? [{ id: 'job-1', createdProblemId: 42 }] : []),
     $transaction: vi.fn(async (callback: any) => callback({
+      $queryRaw: vi.fn(),
+      problem: fetchedProblem,
+      user: { findFirst: vi.fn(async () => ({ id: 'platform-manager' })) },
+      problemStatement: { findMany: vi.fn(async () => []), deleteMany: vi.fn() },
+      file: { findMany: vi.fn(async () => []) },
       problemAttachment: {
         findFirst: vi.fn(async () => ({ id: 'old-file', fileUrl: null })),
         delete: vi.fn(async () => undefined),
@@ -65,9 +76,41 @@ vi.mock('../src/modules/problem/problem.access', () => ({
 
 import {
   claimNextOjFetchJob,
+  persistFetchedProblem,
   reconcileExistingOjFetchJobs,
   replaceProblemAttachment,
 } from '../src/modules/oj-fetcher/application/oj-fetcher-queue.service'
+
+describe('外部 OJ 题目发布状态', () => {
+  const imported = {
+    title: '导入题目', description: '导入题面',
+    source: { platform: 'luogu' as const, problemId: 'P1000', url: 'https://www.luogu.com.cn/problem/P1000' },
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    fetchedProblem.findFirst.mockResolvedValue(null)
+    fetchedProblem.create.mockResolvedValue({ id: 42 })
+  })
+
+  it('将第一次导入的题目存为草稿，不设置发布时间', async () => {
+    await expect(persistFetchedProblem('luogu', 'P1000', imported)).resolves.toMatchObject({ problemId: 42, created: true })
+    const data = fetchedProblem.create.mock.calls[0][0].data
+    expect(data).toMatchObject({ libraryScope: 'platform', status: 'draft' })
+    expect(data).not.toHaveProperty('publishedAt')
+  })
+
+  it.each(['draft', 'published', 'archived'])('刷新题面时保留已有状态 %s', async status => {
+    const existing = { id: 42, status, description: imported.description, statementType: 'markdown', statementPdfUrl: null }
+    fetchedProblem.findFirst.mockResolvedValue(existing)
+    fetchedProblem.findUnique.mockResolvedValue(existing)
+    await expect(persistFetchedProblem('luogu', 'P1000', imported)).resolves.toMatchObject({ problemId: 42, created: false })
+    expect(fetchedProblem.create).not.toHaveBeenCalled()
+    const data = fetchedProblem.update.mock.calls[0][0].data
+    expect(data).not.toHaveProperty('status')
+    expect(data).not.toHaveProperty('publishedAt')
+  })
+})
 
 describe('OJ fetch queue database claim', () => {
   beforeEach(() => {

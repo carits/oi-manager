@@ -5,6 +5,10 @@ last_verified: 2026-11-17
 source_of_truth: Git history, deployment records and release evidence
 ---
 
+## 未发布
+
+- 外部 OJ 导入的新题保存为平台题库草稿，正式发布由平台管理员发起。
+
 ## 2026-12-29 — 固定评测节点库存恢复
 
 - 固定本地节点排空后可经管理员确认恢复已有题执行，同时继续暂停新题接纳。
