@@ -31,10 +31,9 @@ const TrainingSessionListPage = dynamic(
   { loading },
 )
 const SubmissionList = dynamic(() => import('@/features/submission').then(mod => mod.SubmissionList), { loading })
-const BlogDiscovery = dynamic(() => import('@/features/blog').then(mod => mod.BlogDiscovery), { loading })
 
 const knownModules = new Set<string>(organizationWorkspaceSections)
-const legacyModules = new Set(['carits', 'contributions', 'students', 'teachers', 'wallet'])
+const legacyModules = new Set(['carits', 'contributions', 'knowledge', 'students', 'teachers', 'wallet'])
 
 export default function OrgPage() {
   const { module, organizationId } = useParams<{ module: string; organizationId: string }>()
@@ -50,6 +49,7 @@ export default function OrgPage() {
     const legacyTarget: Record<string, string> = {
       carits: '/org/' + organizationId + '/management?tab=wallet',
       contributions: '/org/' + organizationId + '/rankings?tab=contribution',
+      knowledge: '/personal/knowledge',
       students: '/org/' + organizationId + '/management?tab=students',
       teachers: '/org/' + organizationId + '/management?tab=teachers',
       wallet: '/org/' + organizationId + '/management?tab=wallet',
@@ -73,6 +73,5 @@ export default function OrgPage() {
   if (module === 'problem-lists') return student ? <StudentProblemListsPage /> : <TeacherProblemListsPage />
   if (module === 'rankings') return student ? <StudentRankingsPage /> : <TeacherRankingsPage />
   if (module === 'submissions') return <SubmissionList viewRole={student ? 'student' : 'teacher'} />
-  if (module === 'knowledge') return <BlogDiscovery workspaceBasePath={`/org/${organizationId}/knowledge`} embedded />
   return <ContextualRecovery status="404" title={'这里没有这个' + terms.organization + '页面'} description="链接可能已失效，请返回重试。" />
 }

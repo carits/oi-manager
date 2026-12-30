@@ -57,15 +57,62 @@ function judgeSnapshot(file, pid) {
   return metrics;
 }
 
-function judgeStorage(pid) {
-  assert(/^[1-9][0-9]*$/.test(pid), '缺少 BOE Judge 进程');
-  const environment = new Map(readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0')
+function processEnvironment(pid) {
+  assert(/^[1-9][0-9]*$/.test(pid), '缺少 BOE 进程');
+  return new Map(readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0')
     .map(value => [value.slice(0, value.indexOf('=')), value.slice(value.indexOf('=') + 1)]));
-  return ['TESTDATA_DIR', 'JUDGE_LOCAL_DATA_ROOT'].map(key => {
-    const directory = environment.get(key);
-    assert(typeof directory === 'string' && inside('/data', directory), `Judge ${key} 未固定在数据目录`);
-    const canonical = realpathSync(directory);
-    assert(lstatSync(canonical).isDirectory() && !inside('/opt/oi-manager/releases', canonical) && !inside('/opt/oi-manager-judge/releases', canonical), `Judge ${key} 指向程序制品`);
+}
+
+export function verifyDataSeparation(server, judge, resolveDirectory = realpathSync) {
+  const mode = server.get('JUDGE_DATA_MODE') || 'legacy_local';
+  const judgeMode = judge.get('JUDGE_DATA_MODE') || 'legacy_local';
+  assert(['single_home_local', 'replicated'].includes(mode) && mode === judgeMode,
+    'BOE 主站和 Judge 必须采用一致的独立数据模式。请先核验题目归属和测试数据清单，禁止共用 legacy_local');
+  const directory = (environment, key, fallback) => {
+    const value = environment.get(key) || fallback;
+    assert(typeof value === 'string' && inside('/data', value), `${key} 未固定在数据目录`);
+    const canonical = resolveDirectory(value);
+    assert(inside('/data', canonical), `${key} 指向数据目录之外`);
+    return canonical;
+  };
+  const source = directory(server, 'TESTDATA_DIR');
+  const cache = directory(judge, 'TESTDATA_DIR');
+  const data = mode === 'replicated'
+    ? directory(judge, 'JUDGE_DATA_ROOT', '/data/oi-manager-judge-data')
+    : directory(judge, 'JUDGE_LOCAL_DATA_ROOT', '/data/oi-judge/data');
+  for (const root of [cache, data]) {
+    assert(!inside(source, root) && !inside(root, source), 'BOE 主站与 Judge 测试数据目录重叠，无法验收跨机数据交付');
+  }
+  return { mode, source, cache, data };
+}
+
+function judgeStorage(judgePid, apiPid, ...peers) {
+  const api = processEnvironment(apiPid);
+  const judge = processEnvironment(judgePid);
+  if (api.get('JUDGE_DATA_MODE') === 'single_home_local') {
+    const root = '/data/oi-judge/data';
+    const token = api.get('JUDGE_DATA_RELAY_TOKEN');
+    assert(api.get('JUDGE_SINGLE_HOME_ID') && /^[0-9a-f]{64}$/.test(token)
+      && api.get('JUDGE_DATA_RELAY_URL') === 'http://127.0.0.1:13003'
+      && api.get('JUDGE_FIXED_HOME_MODE') === 'strict' && api.get('TESTDATA_INVENTORY_READY_GATE') === 'enforce'
+      && (api.get('JUDGE_LOCAL_DATA_ROOT') || root) === root && (judge.get('JUDGE_LOCAL_DATA_ROOT') || root) === root,
+    'BOE 固定节点、清单门禁或中继配置不一致');
+    if (peers.length) {
+      const [relay, worker, executor] = peers.map(processEnvironment);
+      assert(!relay.has('DATABASE_URL') && relay.get('JUDGE_DATA_RELAY_TOKEN') === token
+        && relay.get('JUDGE_SINGLE_HOME_ID') === api.get('JUDGE_SINGLE_HOME_ID') && relay.get('JUDGE_LOCAL_DATA_ROOT') === root,
+      '中继配置不独立或与主站不一致');
+      for (const peer of [worker, executor]) {
+        for (const key of ['JUDGE_DATA_MODE', 'JUDGE_SINGLE_HOME_ID', 'JUDGE_FIXED_HOME_MODE', 'TESTDATA_INVENTORY_READY_GATE',
+          'JUDGE_DATA_RELAY_TOKEN', 'JUDGE_DATA_RELAY_URL', 'JUDGE_LOCAL_DATA_ROOT', 'TESTDATA_DIR']) {
+          assert(peer.get(key) === api.get(key), '后台进程与主站数据配置不一致');
+        }
+      }
+    }
+  }
+  return verifyDataSeparation(api, judge, value => {
+    const canonical = realpathSync(value);
+    assert(lstatSync(canonical).isDirectory(), 'BOE 测试数据路径不是目录');
     return canonical;
   });
 }
@@ -92,8 +139,10 @@ function main([mode, ...args]) {
     console.log(current.judgeId);
   } else if (mode === 'pair') {
     console.log(JSON.stringify(verifyProtocolPair(...args)));
+  } else if (mode === 'data-mode') {
+    console.log(processEnvironment(args[0]).get('JUDGE_DATA_MODE') || 'legacy_local');
   } else if (mode === 'judge-storage') {
-    console.log(JSON.stringify(judgeStorage(args[0])));
+    console.log(JSON.stringify(judgeStorage(...args)));
   } else if (mode === 'cohort') {
     const [app, judge, metrics, judgeId, api, web, stamp, apiPid, webPid, workerPid, executorPid, routerPid, relayPid, judgePid] = args;
     const appManifest = component => json(path.join(app, component === 'web' ? 'apps/web' : 'apps/server', `release-identity-${component}.json`));

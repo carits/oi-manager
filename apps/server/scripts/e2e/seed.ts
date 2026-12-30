@@ -1,3 +1,4 @@
+import '../reject-direct-test-database'
 import bcrypt from 'bcryptjs'
 import { Prisma, PrismaClient } from '@prisma/client'
 import { createHash } from 'node:crypto'

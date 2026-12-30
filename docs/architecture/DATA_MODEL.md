@@ -7,6 +7,12 @@ source_of_truth: apps/server/prisma/schema.prisma, docs/architecture/generated/A
 
 # 数据模型
 
+## Carits 题号
+
+`Problem.problemId` 保持文本。Carits 在所有业务题库共用从 1000 开始的十进制编号，部分唯一索引覆盖全部 Carits 行。外部来源维持各自的题号。发号事务递增 `carits_sequence.nextId`，触发器设置内部标记 `pending`。插入匹配的题目时核销，未落题不能提交，失败随事务回滚。禁止改号、重置序列和跨 Carits 来源改写。
+
+版本迁移 `20261230160000_guard_carits_problem_numbers` 对已归档私有训练夹具核对时间、题号集合摘要及活动、题单、提交引用。任一不符时停止。保留原行、资产、数字主键及原所有者 ID，将命中行隔离到 `legacy:training-fixture`，解除个人额度关联。这个内部标记不提供业务入口。核对备份恢复升级与空库初始化结构签名，并复查序列高水位和个人使用量。回退数据依赖变更前的已验证备份，不重排业务题号。
+
 ## 建题回执和教学活动留存
 
 ProblemDraftReceipt 以账号和请求 UUID 为联合主键，同事务记录建题请求摘要和题目 ID。ActivityEvaluationSnapshot 按活动类型、引用 ID 和题目 ID 保存固定评测元数据、语言、内容及文件 ID。作业引用 ID 是作业题行，训练为阶段，比赛为比赛 ID。受管文件删除前检查快照引用。新表均不回填或迁移旧题。

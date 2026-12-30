@@ -1,3 +1,4 @@
+import './reject-direct-test-database'
 import dotenv from 'dotenv'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'

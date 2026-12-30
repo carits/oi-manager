@@ -26,7 +26,6 @@ const routeCases: RouteCase[] = [
     ['题单', 'problem-lists'],
     ['排名', 'rankings'],
     ['评测记录', 'submissions'],
-    ['知识', 'knowledge'],
   ].map(([label, module]) => ({ role: 'principal' as const, label: `负责人 · ${label}`, path: `${organizationBase}/${module}` })),
   ...[
     ['首页', 'overview'],
@@ -40,7 +39,6 @@ const routeCases: RouteCase[] = [
     ['题单', 'problem-lists'],
     ['排名', 'rankings'],
     ['评测记录', 'submissions'],
-    ['知识', 'knowledge'],
   ].map(([label, module]) => ({ role: 'teacher' as const, label: `教师 · ${label}`, path: `${organizationBase}/${module}` })),
   ...[
     ['首页', 'overview'],
@@ -52,7 +50,6 @@ const routeCases: RouteCase[] = [
     ['题单', 'problem-lists'],
     ['排名', 'rankings'],
     ['评测记录', 'submissions'],
-    ['知识', 'knowledge'],
   ].map(([label, module]) => ({ role: 'campusStudent' as const, label: `学生 · ${label}`, path: `${organizationBase}/${module}` })),
 
   { role: 'principal', label: '负责人 · 团队详情', path: `${organizationBase}/teams/${ids.team}` },

@@ -35,6 +35,7 @@ export interface TableProps<T> {
   emptyText?: string
   emptyDescription?: string
   actions?: (item: T) => React.ReactNode
+  actionsWidth?: React.CSSProperties['width']
   onRowClick?: (item: T) => void
   rowKey?: (item: T) => string
   caption?: string
@@ -54,6 +55,7 @@ export function Table<T extends { id?: string | number }>({
   emptyText = '暂无数据',
   emptyDescription,
   actions,
+  actionsWidth = 156,
   onRowClick,
   rowKey,
   caption,
@@ -85,7 +87,7 @@ export function Table<T extends { id?: string | number }>({
                 {column.label}
               </th>
             ))}
-            {actions && <th className={styles.tableActionHeader} style={{ width: 156 }} scope="col">操作</th>}
+            {actions && <th className={styles.tableActionHeader} style={{ width: actionsWidth }} scope="col">操作</th>}
           </tr>
         </thead>
         <tbody role={stackOnMobile ? 'rowgroup' : undefined}>

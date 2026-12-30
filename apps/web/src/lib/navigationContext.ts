@@ -47,9 +47,6 @@ export function resolveNavigationContext(pathname: string, user?: NavigationUser
 }
 
 export function knowledgeHref(context: NavigationContext): string {
-  if (context.workspace === 'organization' && context.organizationId) {
-    return `/org/${encodeURIComponent(context.organizationId)}/knowledge`
-  }
   if (context.workspace === 'platform') return `${context.platformBasePath || '/platform-admin'}/knowledge`
   return '/personal/knowledge'
 }

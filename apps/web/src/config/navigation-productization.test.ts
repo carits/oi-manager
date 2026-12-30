@@ -49,10 +49,12 @@ describe('human navigation productization', () => {
   it('管理员旧收藏与首页统一进入账号中心', () => {
     const home = fs.readFileSync(new URL('../app/admin/page.tsx', import.meta.url), 'utf8')
     for (const page of ['security', 'platform-bindings', 'profile']) {
-      const redirect = fs.readFileSync(new URL(`../app/admin/${page}/page.tsx`, import.meta.url), 'utf8')
-      expect(redirect).toContain(`redirect('/account/${page}')`)
-      expect(home).not.toContain(`href="/admin/${page}"`)
-      if (page !== 'profile') expect(home).toContain(`href="/account/${page}"`)
+      const legacyPath = `/admin/${page}`
+      const accountPath = `/account/${page}`
+      const redirect = fs.readFileSync(new URL(`../app${legacyPath}/page.tsx`, import.meta.url), 'utf8')
+      expect(redirect).toContain(`redirect('${accountPath}')`)
+      expect(home).not.toContain(`href="${legacyPath}"`)
+      if (page !== 'profile') expect(home).toContain(`href="${accountPath}"`)
     }
   })
   it('does not silently render the dashboard for unknown or forbidden organization modules', () => {
@@ -75,9 +77,13 @@ describe('human navigation productization', () => {
     expect(shell).not.toContain('>我的钱包</Link>')
     expect(shell).not.toContain('>好友与私信</Link>')
   })
-  it('keeps knowledge browsing inside each user or administrator workspace', () => {
+  it('知识广场仅保留个人和平台管理入口，组织导航不显示社区分组', () => {
     expect(personalNav.items.find(item => item.label === '知识广场')?.href).toBe('/personal/knowledge')
-    for (const config of [studentNav, teacherNav, schoolManagerNav]) expect(config.items.find(item => item.label === '知识广场')?.href).toBe('knowledge')
+    for (const role of ['student', 'teacher', 'school_principal', 'organization_admin']) {
+      const { items } = getNavConfig(role, 'organization')
+      expect(items.some(item => item.group === '社区' || item.label === '知识广场' || item.href === 'knowledge')).toBe(false)
+      expect(items.map(item => item.href)).toEqual(expect.arrayContaining(['teams', 'rankings']))
+    }
     expect(platformAdminNav.items.find(item => item.label === '知识广场')?.href).toBe('/platform-admin/knowledge')
     expect(superAdminNav.items.find(item => item.label === '知识广场')?.href).toBe('/admin/knowledge')
   })

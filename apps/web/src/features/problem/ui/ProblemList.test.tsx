@@ -109,6 +109,17 @@ it('学校工作区可按个人账号筛选公开题目', () => {
   expect(page).not.toMatch(/本组织|组织题目|组织题库/)
 })
 
+it('找题按选中的难度查询，个人管理列表忽略该条件', () => {
+  Object.assign(navigation, { pathname: '/personal/problems', query: 'difficulty=D10' })
+  const page = renderToStaticMarkup(<ProblemList role="student" />)
+  expect(page).toContain('value="D10" selected=""')
+  expect(navigation.request).toContain('difficulty=D10')
+  expect(navigation.request).not.toMatch(/difficultyMin|difficultyMax|difficultyPending/)
+  navigation.query += '&view=manage'
+  renderToStaticMarkup(<ProblemList role="student" />)
+  expect(navigation.request).not.toContain('difficulty')
+})
+
 it('默认统一找题，按需读取并显示算法标签', () => {
   Object.assign(navigation, { pathname: '/personal/problems', query: 'keyword=P3371&ownership=mine&difficultyMin=D2&difficultyMax=D10' })
   const page = renderToStaticMarkup(<ProblemList role="student" />)
@@ -146,6 +157,28 @@ it.each(['/personal/problems', '/org/42/problems'])('我的题目只按题号或
   expect(page).toContain('find.platform%3Dpoj')
   expect(page).not.toContain('MiB')
   expect(page).toContain('新建题目')
+})
+
+it.each(['/personal/problems', '/org/42/problems'])('我的题目使用六列表格，省略来源，题号链接指向题目详情 %s', pathname => {
+  Object.assign(navigation, { pathname, query: 'view=manage' })
+  const page = renderToStaticMarkup(<ProblemList role={pathname.startsWith('/org/') ? 'teacher' : 'student'} />)
+  expect([...page.matchAll(/<th [^>]*>([^<]+)<\/th>/g)].map(match => match[1]))
+    .toEqual(['题号', '标题', '难度', '使用状态', '可见范围', '操作'])
+  expect(page).toMatch(/data-label="题号"><a [^>]*href="[^"]*problems\/79\?[^"]*"[^>]*>1000<\/a>/)
+  expect(page).not.toContain('data-label="来源"')
+})
+
+it.each(['/personal/problems', '/org/42/problems'])('我的题目不提供归档操作，保留编辑、检查与发布及历史归档筛选 %s', pathname => {
+  Object.assign(navigation, { pathname, query: 'view=manage' })
+  const role = pathname.startsWith('/org/') ? 'teacher' : 'student'
+  const page = renderToStaticMarkup(<ProblemList role={role} />)
+  expect(page).toContain('>编辑</a>')
+  expect(page).toContain('>检查与发布</a>')
+  expect(page).not.toMatch(/>归档<|归档题目/)
+  navigation.query += '&status=archived'
+  const archived = renderToStaticMarkup(<ProblemList role={role} />)
+  expect(navigation.request).toContain('status=archived')
+  expect(archived).toContain('value="archived" selected="">已归档</option>')
 })
 
 it('学校内管理本人题目，保留发布入口并隐藏额度', () => {

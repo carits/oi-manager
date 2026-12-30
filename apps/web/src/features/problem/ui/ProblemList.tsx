@@ -8,8 +8,6 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { ChevronDown, Pencil, Plus, RotateCcw, Search, Shuffle, SlidersHorizontal } from 'lucide-react'
 import { useAuth } from '@/features/auth'
 import { UserAvatar } from '@/components/user/UserAvatar'
-import { ConfirmDialog } from '@/components/ui/Dialogs'
-import { archiveProblem } from '../api/problemEditorApi'
 import { ProblemCreateDialog } from './ProblemCreateDialog'
 import { useResource } from '@/hooks/useResource'
 import { publicErrorMessage } from '@/lib/humanErrors'
@@ -55,9 +53,6 @@ export function ProblemList({ role }: ProblemListProps) {
   const pathname = usePathname()
   const searchParams = new URLSearchParams(useSearchParams().toString())
   const { sessionKey, user } = useAuth()
-  const [archiving, setArchiving] = useState<Problem | null>(null)
-  const [archivingBusy, setArchivingBusy] = useState(false)
-  const [archiveError, setArchiveError] = useState('')
   const [creating, setCreating] = useState(false)
   const legacyLibrary = searchParams.get('library')
   const context = libraryTargetForWorkspace(pathname)
@@ -204,7 +199,7 @@ export function ProblemList({ role }: ProblemListProps) {
   const titleColumn: Column<Problem> = {
     key: 'title', label: '标题', className: styles.titleColumn,
     render: problem => <div className={styles.titleCell}>
-      <Link href={problemHref(problem.id)} title={libraryHint(problem)} className={managing ? styles.titleLink : styles.practiceTitle}>{problem.title}</Link>
+      <Link href={problemHref(problem.id)} title={libraryHint(problem)} className={managing && !myProblems ? styles.titleLink : styles.practiceTitle}>{problem.title}</Link>
       {showTags && Boolean(problem.algorithmTags?.length) && <div className={styles.tagList}>
         {problem.algorithmTags?.map(tag => <StatusBadge key={tag} variant="neutral">{tag}</StatusBadge>)}
       </div>}
@@ -217,6 +212,12 @@ export function ProblemList({ role }: ProblemListProps) {
     key: 'difficulty', label: '难度', width: '7.5rem', render: problem => difficultyBadge(problem.difficulty),
   }
   const identifierColumn: Column<Problem> = { key: 'problemId', label: '题号', width: '6rem', className: styles.identifierColumn }
+  const linkedNumber: Column<Problem> = {
+    ...identifierColumn,
+    className: myProblems ? styles.personalNumber : styles.practiceNumber,
+    width: myProblems ? '9rem' : '10%',
+    render: problem => <Link className={styles.numberLink} href={problemHref(problem.id)}>{problem.problemId}</Link>,
+  }
   const ownerColumn: Column<Problem> = {
     key: 'ownerName', label: managing ? '创建者' : '所有者', width: '9rem', className: styles.ownerColumn,
     render: problem => {
@@ -247,28 +248,24 @@ export function ProblemList({ role }: ProblemListProps) {
     },
   }
   const columns: Column<Problem>[] = managing ? [
-    identifierColumn,
+    myProblems ? linkedNumber : identifierColumn,
     titleColumn,
-    difficultyColumn,
-    sourceColumn,
+    myProblems ? { ...difficultyColumn, width: '7rem', align: 'center' } : difficultyColumn,
+    ...(myProblems ? [] : [sourceColumn]),
     {
       key: 'status', label: workspace.scope === 'personal' ? '使用状态' : '发布状态', width: '7rem',
+      align: myProblems ? 'center' : undefined,
       render: problem => {
         const info = getPublishStatusPresentation(problem.status, workspace.scope)
         const label = workspace.scope === 'personal' && problem.status === 'active' ? '已启用' : info.text
         return <StatusBadge variant={info.variant}>{label}</StatusBadge>
       },
     },
-    visibilityColumn,
+    myProblems ? { ...visibilityColumn, width: '7rem', align: 'center' } : visibilityColumn,
     ...(workspace.scope === 'organization' ? [ownerColumn] : []),
   ] : [
     { ...sourceColumn, label: '来源平台', width: '12%' },
-    {
-      ...identifierColumn,
-      className: styles.practiceNumber,
-      width: '10%',
-      render: problem => <Link className={styles.numberLink} href={problemHref(problem.id)}>{problem.problemId}</Link>,
-    },
+    linkedNumber,
     {
       key: 'solveStatus', label: '做题状态', width: '110px', className: styles.practiceStatus,
       render: problem => {
@@ -294,18 +291,6 @@ export function ProblemList({ role }: ProblemListProps) {
     ...(canManage ? [{ value: 'manage' as const, label: manageLabel }] : []),
   ]
 
-  async function archive() {
-    if (!archiving || archivingBusy) return
-    setArchivingBusy(true)
-    try {
-      const result = await archiveProblem(String(archiving.id))
-      if (!result.ok) { setArchiveError(result.error.userMessage); return }
-      setArchiving(null)
-      await resource.retry()
-    } catch {
-      setArchiveError('归档失败，请刷新题库后重试')
-    } finally { setArchivingBusy(false) }
-  }
   const statusField = managing && <FormField label="状态"><Select value={status} onChange={event => navigate({ status: event.target.value || null, page: null })}>
     <option value="">全部状态</option>
     <option value="draft">草稿</option>
@@ -313,11 +298,6 @@ export function ProblemList({ role }: ProblemListProps) {
     {workspace.scope !== 'organization' && <option value="archived">已归档</option>}
   </Select></FormField>
   return <PageFrame className={styles.libraryPage}>
-    {archiving && <ConfirmDialog isOpen title="归档题目" confirmText="归档" danger loading={archivingBusy}
-      onConfirm={archive} onClose={() => setArchiving(null)} message={<>
-        归档《{archiving.title}》后不能再练习或新增教学引用，已有活动和成绩保留。
-        {archiveError && <p role="alert">{archiveError}</p>}
-      </>} />}
     {creating && ownLibrary?.canCreate && <ProblemCreateDialog key={sessionKey} prefix={pathPrefix}
       returnTo={returnTo} onClose={() => setCreating(false)} />}
     <PageHeader title={transferView ? '复制与迁移记录' : '题库'} actions={<ToolbarGroup>
@@ -354,7 +334,7 @@ export function ProblemList({ role }: ProblemListProps) {
             {workspace.scope === 'personal' && canManage && <option value="mine">我</option>}
           </Select></FormField>}
           {!myProblems && statusField}
-          {!myProblems && <ProblemDifficultyFilters compact query={searchParams.toString()} onChange={navigate} />}
+          {!myProblems && <ProblemDifficultyFilters query={searchParams.toString()} onChange={navigate} />}
         </form>
         {!myProblems && <>
         <div className={styles.filterOptions}>
@@ -394,7 +374,7 @@ export function ProblemList({ role }: ProblemListProps) {
         </div>
         </>}
       </section>}
-      <div className={styles.results}>
+      <div className={styles.results} data-personal={myProblems || undefined}>
         <Table<Problem>
           stackOnMobile
           caption={managing ? manageLabel : '可练习的题目'}
@@ -406,13 +386,12 @@ export function ProblemList({ role }: ProblemListProps) {
           emptyText={keyword ? '未找到匹配题目' : '暂无题目'}
           emptyDescription={emptyDescription}
           onRowClick={openProblem}
+          actionsWidth={myProblems ? '14rem' : undefined}
           actions={managing ? problem => problem.permissions?.canEdit
             ? <div className={styles.manageLinks}><Link href={problemManagementHref(pathPrefix, String(problem.id), { returnTo })} className={styles.editLink}>
                 <Pencil size={15} aria-hidden="true" />{problem.status === 'draft' ? '继续编辑' : '编辑'}
               </Link>
               <Link href={problemManagementHref(pathPrefix, String(problem.id), { returnTo, section: 'publish' })} className={styles.editLink}>检查与发布</Link>
-              {workspace.scope === 'personal' && problem.status !== 'archived' && <button type="button" className={styles.archive}
-                onClick={() => { setArchiveError(''); setArchiving(problem) }}>归档</button>}
             </div> : null : undefined}
           columns={columns}
         />

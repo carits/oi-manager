@@ -60,7 +60,7 @@ export function workspaceHref(workspace: WorkspaceSummary, module: string, searc
   if (workspace.type === 'platform') return '/platform-admin'
   if (workspace.type === 'personal') return personalWorkspaceModules.has(module) ? `/personal/${module}` : '/personal'
   const available = organizationModulesForRole(workspace.memberRole).includes(module)
-    && (module === 'knowledge' || workspace.availableModules.includes(module))
+    && workspace.availableModules.includes(module)
   const target = available ? module : 'overview'
   const base = `/org/${workspace.organizationId}/${target}`
   if (target !== 'management') return base

@@ -3,14 +3,14 @@ import fs from 'node:fs'
 import crypto from 'node:crypto'
 import path from 'node:path'
 import { expect, test, type APIRequestContext } from '@playwright/test'
-import { PrismaClient } from '@prisma/client'
+import { blockedDatabase } from '../fixtures/no-database'
 import WebSocket from 'ws'
 import { sessionCookie, loginAs } from '../fixtures/api'
 import { loadRuntimeSecrets } from '../fixtures/runtime'
 import { ensureInitialTestSetSlots, loadTestSetSlotSpec, replaceTestSetSlot } from '../../apps/server/src/modules/problem/problem.testset-slot.service'
 
-const databaseUrl = process.env.E2E_DATABASE_URL!
-const prisma = new PrismaClient({ datasources: { db: { url: databaseUrl } } })
+const prisma = blockedDatabase()
+
 const resultDir = path.resolve('test-results/stress')
 const judgeToken = loadRuntimeSecrets().judgeToken
 

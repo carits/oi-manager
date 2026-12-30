@@ -5,13 +5,15 @@ last_verified: 2026-10-26
 source_of_truth: Vitest configs, apps/server/tests, package scripts
 ---
 
-## 活动资料专项
+## 测试进程与数据库
 
-使用 `pnpm --filter server exec tsx scripts/test-activity-materials.ts <可信环境文件>` 验证比赛、训练资料权限与文件闭环。`apps/server/scripts/test-activity-materials-ui.ts` 创建专用隔离库并通过 `playwright.activity-materials.config.ts` 在 3110/3112 验证真实上传、下载、撤下和配套文件，保留 1440×900、390×844 截图。两个入口均自行创建和清理独立数据库；不得将正式库仅切换 schema 后用于测试。仅测试脚本变化且应用源码、依赖和配置均未改变时，可设置 `ACTIVITY_MATERIALS_REUSE_UI_BUILD=true` 复用同一隔离候选构建；否则必须重新构建。
+所有测试使用内存模拟或隔离服务的认证业务 API。禁止给测试进程挂载业务环境文件、数据库连接、数据库口令或部署权限。不得在业务主机、服务账号、root 会话或有数据库容器管理权限的运行器中执行测试。独立的运维迁移、备份与恢复只用受控运维身份执行。
+
+Server 的 Vitest 配置统一经过 `tests/no-database-config.ts` 和 `tests/setup.ts`，移除连接配置，禁止 Prisma、pg 和服务仓储直连，独立临时目录只供本轮文件操作。浏览器用例只访问独立服务。以前依赖直写、建库或清表的专项保留场景供迁移，不能通过传入连接恢复执行，也不记为通过。下文关于这些旧用例及历史验收的说明不构成直写许可。
 
 ## 训练课堂专项
 
-训练文件编号、报告范围及邀请查询通过 `vitest.pure.config.ts` 的专项用例验证，不导入数据库清理 setup；题目编辑空尾行及报告弹窗由 Web 单元测试覆盖。离线引用修复使用 `node --test scripts/lib/training-file-repair.test.mjs`，真实 PostgreSQL 演练只允许显式核对的专用库与新建独占 schema，禁止重置生产或共享数据。
+训练文件编号、报告范围及邀请查询通过 `vitest.pure.config.ts` 的专项用例验证，不导入数据库清理 setup；题目编辑空尾行及报告弹窗由 Web 单元测试覆盖。离线引用修复使用 `node --test scripts/lib/training-file-repair.test.mjs`，禁止在测试进程执行 PostgreSQL 写入。
 
 浏览器覆盖教师、参与学生与未参与用户，检查邀请接受/拒绝、阶段启停和报告阶段/分组跳转。窄屏排名矩阵不能只断言无页面溢出：必须真实点击横向滚动后的末列成绩按钮，确认姓名固定列不遮挡点击，并核对提交记录的阶段、分组。回归用例位于 `e2e/tests/training-engine-flow.spec.ts`；独立候选环境验收与整套 E2E 的执行范围应分别记录，不将新增用例等同于已执行全套。
 
@@ -23,38 +25,7 @@ source_of_truth: Vitest configs, apps/server/tests, package scripts
 
 数据库用例重复并发通过/拒绝，要求唯一成功及另一请求冲突；验证撤权后台拒绝、题面失效审计、过期预览、人工保留、程序统一分页及单人教学用途增改删与幂等。正式迁移同时通过官方 baseline 空库初始化与备份恢复升级，签名证据保留在执行记录。专项通过不代替三角色浏览器业务闭环。
 
-## Server 数据库隔离
-
-Server 数据库测试使用专用 PostgreSQL 测试库内的 `test` schema，并保持串行执行。每个测试结束后，测试框架执行一次多表
-`TRUNCATE ... RESTART IDENTITY CASCADE`，然后重新创建平台 fixture。不要恢复逐表清理的旧循环：它会沿外键图遍历 66 次，
-每个测试额外增加约 4.5 秒，即使是纯单元测试也会受影响。禁止连接生产或共享库，即使 URL 带 `schema=test` 也不允许。
-
-通用 setup 不再提供数据库默认连接。必须同时显式设置 `TEST_DATABASE_URL` 与独立核对的 `TEST_DATABASE_IDENTITY`（包含 host、port、database、account、schema 的 JSON）。仅允许 loopback、以 `oi_manager_test/quality/ci/integration` 开头的专用库及 test/e2e schema；连接后再次读取实际库、账号和 schema，存在外部 schema 外键引用时拒绝 CASCADE 清理。文件目录固定在当前工作树 `apps/server/test-results/integration/<库>/<schema>/`，不能借用正式 TESTDATA_DIR 或 STORAGE_ROOT。
-
-`authorization-boundary.test.ts` 只保留不读写数据库的边界断言；真实规范岗位回归移至 `authorization-normalized-db.test.ts` 并保留全部原断言。纯测试入口为 `vitest.pure.config.ts`，不得为运行纯测试导入通用清库 setup。
-
-`data-hack-boundaries-db.test.ts` 使用上述通用隔离守卫，覆盖贡献数据排队撤权/过期/重新授权、运行中及完成后撤权、额度释放/结算、重复终态、Hack 停用账号/归档题/失效组织关系、恢复队列 Reader 释放及后续任务不饥饿。程序和槽元数据为明确的前置夹具，执行结果注入只证明 Server 事务与权限边界，不代表真实编译、Judge 判题或成功 Hack 候选采用。对象清理仅针对核对后的隔离数字题目子目录，不触及生产或共享文件。
-
 # 单元与集成测试
-
-## 数据库隔离
-
-Server 测试使用 PostgreSQL：
-
-```text
-postgresql://<测试账号>:<测试凭据>@127.0.0.1:5432/oi_manager_test_local?schema=test
-```
-
-`apps/server/tests/setup-env.ts` 必须在 Prisma 单例导入前设置 `DATABASE_URL`。测试不
-使用 SQLite 或 `test.db`，因为事务、锁和 PostgreSQL SQL 行为需要与运行环境一致。
-
-规则：
-
-- 不在测试文件中覆盖为开发 `public` schema。
-- 不直接创建未统一清理的 PrismaClient。
-- fixture 使用唯一 ID，并按依赖顺序清理。
-- 破坏性准备脚本必须拒绝无 schema、`public` 和非测试 URL。
-- 清理或重建 fixture 前同时核对数据库主机、库名、账号和 schema 与预定隔离测试目标一致；仅看到 `schema=test` 或 `schema=e2e` 字符串不足以证明安全。
 
 ## 测试分层
 

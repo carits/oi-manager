@@ -4,16 +4,15 @@
  */
 
 import type { Prisma } from '@prisma/client'
-import { prisma } from '../../prisma'
 export { canModifyProblem } from './problem.access'
 
 /**
  * 生成 Carits 平台题号（纯数字，从 1000 开始原子递增）
  *
  * 使用 CaritsSequence 单行表做原子自增，避免并发竞争。
- * 首次调用时自动初始化序列行。
+ * 题号只能在创建事务中领取，数据库在写入题目时核销。
  */
-export async function generateCaritsProblemId(client: Prisma.TransactionClient = prisma): Promise<string> {
+export async function generateCaritsProblemId(client: Prisma.TransactionClient): Promise<string> {
   const sequence = await client.carits_sequence.upsert({
     where: { id: 1 },
     create: { id: 1, nextId: 1001 },

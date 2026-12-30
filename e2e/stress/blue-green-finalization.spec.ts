@@ -4,12 +4,13 @@ import net from 'node:net'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { expect, test } from '@playwright/test'
-import { PrismaClient } from '@prisma/client'
+import { blockedDatabase } from '../fixtures/no-database'
 import WebSocket from 'ws'
 import { ensureInitialTestSetSlots } from '../../apps/server/src/modules/problem/problem.testset-slot.service'
 import { createQueuedSubmissionWithRun } from '../../apps/server/src/modules/judge/application/judge-run.service'
 
-const prisma = new PrismaClient()
+const prisma = blockedDatabase()
+
 const resultRoot = path.resolve('test-results/blue-green')
 
 type Stack = {

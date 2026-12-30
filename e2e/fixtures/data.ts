@@ -36,7 +36,7 @@ export interface FixtureIds {
 export function loadFixtureIds(): FixtureIds {
   const fixturePath = path.resolve(__dirname, '../../test-results/e2e-fixtures.json')
   if (!fs.existsSync(fixturePath)) {
-    throw new Error(`Missing ${fixturePath}. Run pnpm test:ui:prepare first.`)
+    throw new Error(`Missing ${fixturePath}. 请使用独立测试服务提供的测试配置。`)
   }
   return JSON.parse(fs.readFileSync(fixturePath, 'utf8')) as FixtureIds
 }

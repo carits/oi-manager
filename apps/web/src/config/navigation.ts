@@ -48,7 +48,6 @@ const teachingItems: NavItem[] = [
   { label: '排名', href: 'rankings', group: '学生与团队' },
   { label: '学校信息', href: 'campus', group: '学校', capability: 'organization.view' },
   { label: '学校管理', href: 'management?tab=applications', group: '学校', capability: 'organization.settings' },
-  { label: '知识广场', href: 'knowledge', group: '社区' },
 ]
 export const schoolManagerNav: NavConfig = { role: 'school_principal', items: teachingItems }
 export const teacherNav: NavConfig = { role: 'teacher', items: teachingItems }
@@ -59,9 +58,8 @@ export const studentNav: NavConfig = { role: 'student', items: [
   { label: '训练', href: 'training-sessions', group: '学习' },
   { label: '题单', href: 'problem-lists', group: '学习' },
   { label: '评测记录', href: 'submissions', group: '学习' },
-  { label: '团队', href: 'teams', group: '社区' },
-  { label: '排名', href: 'rankings', group: '社区' },
-  { label: '知识广场', href: 'knowledge', group: '社区' },
+  { label: '团队', href: 'teams', group: '学习' },
+  { label: '排名', href: 'rankings', group: '学习' },
   { label: '学校信息', href: 'campus', group: '学校' },
 ] }
 export const personalNav: NavConfig = { role: 'user', items: [

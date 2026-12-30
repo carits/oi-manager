@@ -1,3 +1,4 @@
+import '../../scripts/lib/test-no-database'
 import path from 'node:path'
 import { defineConfig } from '@playwright/test'
 

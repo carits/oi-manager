@@ -48,6 +48,19 @@ button.ownerName { background: none; border: 0; padding: 0; cursor: pointer; fon
 button.ownerName:is(:hover, :focus-visible) { color: var(--primary); }
 .manageLinks { display: flex; gap: var(--space-3); flex-wrap: wrap; }
 .personalSearch { display: grid; grid-template-columns: minmax(0, 1fr) clamp(9rem, 20%, 14rem) auto; align-items: end; gap: var(--space-3); }
+.filterPanel:has(.personalSearch) { border-radius: var(--radius-md); padding-block: var(--space-3); }
+.personalNumber .numberLink { display: inline-block; max-width: 100%; }
+.results[data-personal] .practiceTitle { font-weight: 500; }
+.results[data-personal] .manageLinks {
+  display: grid;
+  grid-template-columns: 5.5rem auto;
+  align-items: center;
+  justify-items: center;
+  gap: var(--space-3);
+}
+.results[data-personal] .editLink + .editLink { gap: var(--space-3); }
+.results[data-personal] .editLink + .editLink::before { content: ''; height: 1em; border-inline-start: 1px solid var(--border); }
+.results[data-personal] .editLink:is(:hover, :focus-visible) { color: var(--primary-hover); text-decoration: underline; }
 .titleCell { display: grid; gap: var(--space-1); min-width: 0; overflow-wrap: anywhere; }
 .tagList { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .muted { color: var(--text-secondary); }
@@ -55,6 +68,8 @@ button.ownerName:is(:hover, :focus-visible) { color: var(--primary); }
 .secondaryActions { display: flex; justify-content: flex-end; }
 
 @container (width > 55rem) {
+  .results[data-personal] :is(th, td):last-child { position: static; }
+  .results[data-personal] tr:not(:focus-visible) > :last-child { box-shadow: none; }
   .results > div:has(> table):has(+ nav) { border-bottom: 0; border-end-start-radius: 0; border-end-end-radius: 0; }
   .results > div:has(> table) + nav { border-start-start-radius: 0; border-start-end-radius: 0; }
 }
@@ -98,6 +113,12 @@ button.ownerName:is(:hover, :focus-visible) { color: var(--primary); }
   .results tr:not(:has(.practiceNumber)) td[data-label]:not(.titleColumn)::before { content: attr(data-label); color: var(--text-muted); font-size: var(--text-xs); flex: none; }
   .results td.titleColumn { grid-row: 1; grid-column: 1 / -1; font-size: var(--text-base); }
   .results td:not([data-label]) { justify-content: flex-end; grid-column: 1 / -1; }
+  .results[data-personal] tbody tr td:not([data-label]):has(.manageLinks) {
+    border-top: 1px solid var(--border);
+    padding-top: var(--space-2);
+  }
+  .results[data-personal] .editLink { min-height: var(--control-height); }
+  .results[data-personal] td.personalNumber { min-width: 0; }
   .results td > div:empty { display: none; }
   .results tbody tr:has(.practiceNumber) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 5rem; }
   .results tr:has(.practiceNumber) td.titleColumn { grid-row: 2; }
@@ -117,5 +138,7 @@ button.ownerName:is(:hover, :focus-visible) { color: var(--primary); }
   .filterGrid select { padding-inline-start: var(--space-2); }
 }
 
-.archive { border: 0; background: none; color: var(--text-secondary); font: inherit; cursor: pointer; padding: 0; white-space: nowrap; }
-.archive:hover { color: var(--primary); }
+@container (max-width: 26rem) {
+  .filterGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .filterGrid > :last-child { grid-column: 1 / -1; }
+}

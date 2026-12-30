@@ -20,7 +20,6 @@ const NewProblemListPage = dynamic(() => import('@/features/problem/NewProblemLi
 const ContestStatementManagementPage = dynamic(() => import('@/features/contest/ContestStatementManagementPage').then(mod => mod.ContestStatementManagementPage), { loading })
 const TrainingSessionWorkspace = dynamic(() => import('@/features/training-session/TrainingSessionWorkspace').then(mod => mod.TrainingSessionWorkspace), { loading })
 const AssignmentWorkspace = dynamic(() => import('@/features/assignment').then(mod => mod.AssignmentWorkspace), { loading })
-const BlogDiscoveryDetail = dynamic(() => import('@/features/blog').then(mod => mod.BlogDiscoveryDetail), { loading })
 const OrganizationLearnerDetailPage = dynamic(() => import('@/features/organization-account').then(mod => mod.OrganizationLearnerDetailPage), { loading })
 
 export default function OrganizationResourcePage() {
@@ -32,10 +31,13 @@ export default function OrganizationResourcePage() {
   const userType = user?.organizationRole === 'student' ? 'student' : 'teacher'
   const legacyTeamContestId = module === 'teams' && parts.length >= 3 && parts[1] === 'contests' ? parts[2] : null
   const legacyTeamContestSuffix = parts[3] === 'statements' ? '/statements' : ''
+  const legacyArticle = module === 'knowledge' && parts.length === 1 ? parts[0] : null
   useEffect(() => {
+    if (legacyArticle) router.replace(`/personal/knowledge/${encodeURIComponent(legacyArticle)}`)
     if (legacyTeamContestId) router.replace(`${prefix}/contests/${legacyTeamContestId}${legacyTeamContestSuffix}`)
-  }, [legacyTeamContestId, legacyTeamContestSuffix, prefix, router])
+  }, [legacyArticle, legacyTeamContestId, legacyTeamContestSuffix, prefix, router])
 
+  if (legacyArticle) return <RouteLoadingFallback />
   if (legacyTeamContestId) return <ContextualRecovery title="正在打开比赛" description="请稍候..." />
 
   if (module === 'learners' && parts.length === 1) return <OrganizationLearnerDetailPage />
@@ -74,6 +76,5 @@ export default function OrganizationResourcePage() {
     return <NewProblemListPage />
   }
   if (module === 'problem-lists' && parts.length === 1) return <ProblemListDetailPage listIdOverride={parts[0]} />
-  if (module === 'knowledge' && parts.length === 1) return <BlogDiscoveryDetail id={parts[0]} workspaceBasePath={`${prefix}/knowledge`} embedded />
   return <ContextualRecovery status="404" title="这里没有这个学校页面" description="链接可能已失效，请返回重试。" />
 }

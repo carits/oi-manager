@@ -1,4 +1,4 @@
-import { defineConfig } from 'vitest/config'
+import { defineConfig } from './tests/no-database-config'
 
 /** No database setup, reset, seed, migration or application bootstrap. */
 export default defineConfig({

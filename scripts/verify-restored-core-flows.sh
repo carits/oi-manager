@@ -117,7 +117,6 @@ docker exec "$CONTAINER_NAME" pg_restore \
 docker exec "$CONTAINER_NAME" rm -f -- "$container_archive"
 
 restored_url="postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@127.0.0.1:${POSTGRES_PORT}/${POSTGRES_DB}?schema=public"
-e2e_url="postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@127.0.0.1:${POSTGRES_PORT}/${POSTGRES_DB}?schema=e2e"
 
 (
   cd "$ROOT_DIR/apps/server"
@@ -130,9 +129,7 @@ table_count="$(docker exec "$CONTAINER_NAME" psql -U "$POSTGRES_USER" -d "$POSTG
 migration_count="$(docker exec "$CONTAINER_NAME" psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc 'SELECT count(*) FROM public._prisma_migrations')"
 user_count="$(docker exec "$CONTAINER_NAME" psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc 'SELECT count(*) FROM public."User"')"
 
-E2E_DATABASE_URL="$e2e_url" pnpm test:ui:prepare | tee "$RESULTS_DIR/e2e-prepare.log"
-E2E_DATABASE_URL="$e2e_url" \
-RESTORED_DATABASE_URL="$restored_url" \
+pnpm test:ui:prepare | tee "$RESULTS_DIR/e2e-prepare.log"
 pnpm exec playwright test --config=playwright.restore.config.ts | tee "$RESULTS_DIR/playwright.log"
 
 finished_at="$(date --iso-8601=seconds)"

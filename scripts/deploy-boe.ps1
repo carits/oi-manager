@@ -6,6 +6,7 @@ param(
   [ValidatePattern('^/opt/(oi-manager|oi-manager-judge)/releases/judge-[a-f0-9]{12}-[0-9]{14}$')][string]$JudgeRelease,
   [ValidatePattern('^/data/oi-manager/[A-Za-z0-9_./-]+$')][string]$JudgeSource,
   [ValidatePattern('^[a-f0-9]{40}$')][string]$JudgeCommit,
+  [ValidatePattern('^[a-f0-9]{64}$')][string]$PrepareJudgeData,
   [switch]$Full,
   [switch]$Force,
   [switch]$Plan,
@@ -17,6 +18,9 @@ $sshOpts = @('-o', 'StrictHostKeyChecking=yes', '-o', 'BatchMode=yes', '-o', 'Co
 $target = "${BoeUser}@${BoeHost}"
 $remoteRepo = '/data/oi-manager/develop'
 $shaPattern = '^[a-f0-9]{40}$'
+if ($PrepareJudgeData -and ($Plan -or $SyncOnly -or $Force -or $Full -or $JudgeSource -or $JudgeRelease)) {
+  throw '数据准备须单独执行，不能同时切换制品。'
+}
 if ($Plan -and $SyncOnly) { throw '请选择演练或同步源码。' }
 if ($Force -and ($Plan -or $SyncOnly)) { throw 'Force 仅适用于发布。' }
 if (($JudgeSource -and -not $JudgeCommit) -or ($JudgeCommit -and -not $JudgeSource) -or ($JudgeRelease -and $JudgeSource)) {
@@ -30,7 +34,7 @@ $syncCommand = ''
 $bundlePath = $null
 $incoming = $null
 try {
-  if (-not $Plan) {
+  if (-not $Plan -and -not $PrepareJudgeData) {
     $sourceRef = git rev-parse --symbolic-full-name --verify "refs/heads/$Ref"
     if ($LASTEXITCODE -ne 0 -or $sourceRef -ne "refs/heads/$Ref") { throw '发布来源必须是本地分支。' }
     $localCommit = git rev-parse --verify "$sourceRef^{commit}"
@@ -61,6 +65,7 @@ flock -n /run/lock/oi-manager-production-deploy.lock bash -c '
   $options = '--boe-coordinated --expect-commit ' + $localCommit
   $options += if ($Full) { ' --full' } else { ' --fast' }
   if ($Plan) { $options += ' --dry-run' }
+  if ($PrepareJudgeData) { $options += " --boe-prepare-data '$PrepareJudgeData'" }
   if ($JudgeRelease) { $options += " --boe-judge-release '$JudgeRelease'" }
   if ($JudgeSource) { $options += " --boe-judge-source '$JudgeSource' --boe-judge-commit '$JudgeCommit'" }
   $publish = "OI_MANAGER_ROOT=$remoteRepo OI_MANAGER_DEPLOY_BRANCH=$Branch OI_MANAGER_DB_CONTAINER=oi-postgres bash scripts/deploy-production.sh $options"

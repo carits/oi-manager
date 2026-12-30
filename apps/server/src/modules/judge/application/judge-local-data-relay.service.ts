@@ -20,7 +20,22 @@ export class JudgeLocalRelayUncertainError extends Error {
   }
 }
 
+// 单节点环境也通过受认证的中继传输。配置不完整时禁止回退到其他环境。
+function singleHomeId() {
+  const id = process.env.JUDGE_SINGLE_HOME_ID
+  if (id === undefined && process.env.JUDGE_DATA_RELAY_URL === undefined && process.env.JUDGE_DATA_RELAY_TOKEN === undefined) return
+  if (!id || !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/.test(id)) throw new Error('JUDGE_DATA_RELAY_NOT_CONFIGURED')
+  return id
+}
+
 function relayUrl(judgeId: string) {
+  const single = singleHomeId()
+  if (single) {
+    const url = process.env.JUDGE_DATA_RELAY_URL
+    const token = process.env.JUDGE_DATA_RELAY_TOKEN
+    if (single !== judgeId || !url || !token) throw new Error('JUDGE_DATA_RELAY_NOT_CONFIGURED')
+    return { url: url.replace(/\/$/, ''), token }
+  }
   const key = judgeId === 'aliyun-judge-1' ? 'JUDGE_DATA_RELAY_URL_ALIYUN' : judgeId === 'tencent-judge-2' ? 'JUDGE_DATA_RELAY_URL_TENCENT' : ''
   const tokenKey = judgeId === 'aliyun-judge-1' ? 'JUDGE_DATA_RELAY_TOKEN_ALIYUN' : judgeId === 'tencent-judge-2' ? 'JUDGE_DATA_RELAY_TOKEN_TENCENT' : ''
   const url = key ? process.env[key] : undefined
@@ -97,7 +112,8 @@ export async function ensureJudgeLocalUploadHome(problemId: number, actorUserId:
     if (fileCount || objectCount || testcaseCount || occupiedSlot || replicaCount || writerCount)
       throw new Error('JUDGE_HOME_INVENTORY_IMPORT_REQUIRED')
 
-    const judgeId = problem.id % 2 === 0 ? 'aliyun-judge-1' : 'tencent-judge-2'
+    const single = singleHomeId()
+    const judgeId = single ?? (problem.id % 2 === 0 ? 'aliyun-judge-1' : 'tencent-judge-2')
     // 先核验本题固定节点；离线时拒绝，不把数据发送给另一个节点。
     const node = await tx.judgeNode.findUnique({ where: { judgeId }, select: { enabled: true, connected: true, draining: true, acceptNewProblems: true, lastSeenAt: true } })
     if (!node?.acceptNewProblems) throw new Error('JUDGE_NEW_HOME_PAUSED')
@@ -106,7 +122,7 @@ export async function ensureJudgeLocalUploadHome(problemId: number, actorUserId:
     relayUrl(judgeId)
     home = await tx.problemJudgeHome.upsert({
       where: { problemId }, update: {},
-      create: { problemId, judgeId, assignedBy: actorUserId, reason: 'authenticated_first_stream_upload_internal_id_parity', policyVersion: 'single-home-v1' },
+      create: { problemId, judgeId, assignedBy: actorUserId, reason: single ? 'authenticated_first_stream_upload_single_home' : 'authenticated_first_stream_upload_internal_id_parity', policyVersion: 'single-home-v1' },
       select: { judgeId: true, dataStatus: true },
     })
     return home

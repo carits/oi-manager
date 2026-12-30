@@ -10,7 +10,7 @@ const db = vi.hoisted(() => ({
 vi.mock('../src/prisma', () => ({ prisma: db }))
 vi.mock('../src/modules/testdata/application/testdata.service', () => ({ recordJudgeLocalTestdata: vi.fn() }))
 vi.mock('../src/modules/judge/application/judge-data-replica.service', () => ({ requestHomeInventory: vi.fn() }))
-import { ensureJudgeLocalUploadHome } from '../src/modules/judge/application/judge-local-data-relay.service'
+import { ensureJudgeLocalUploadHome, uploadJudgeLocalTestdataBytes } from '../src/modules/judge/application/judge-local-data-relay.service'
 const emptySlot = {
   mode: 'acm', datasetObjectCount: 0, datasetTotalBytes: 0n, activeReaderCount: 0, writerGateClosed: false,
   _count: { Cases: 0, Subtasks: 0, Groups: 0, GroupCases: 0 },
@@ -94,5 +94,44 @@ describe('受权流式上传首次固定归属', () => {
     db.problemJudgeHome.upsert.mockResolvedValue({ judgeId: 'tencent-judge-2', dataStatus: 'PENDING' })
     expect(await ensureJudgeLocalUploadHome(88, 'admin')).toMatchObject({ judgeId: 'tencent-judge-2' })
     expect(db.problemJudgeHome.upsert.mock.calls[0][0].update).toEqual({})
+  })
+})
+
+describe('单节点也通过独立中继交付测试数据', () => {
+  beforeEach(() => {
+    vi.stubEnv('JUDGE_SINGLE_HOME_ID', 'judge-1')
+    vi.stubEnv('JUDGE_DATA_RELAY_URL', 'http://127.0.0.1:13003')
+    vi.stubEnv('JUDGE_DATA_RELAY_TOKEN', 'single-fixture')
+  })
+  afterEach(() => vi.unstubAllGlobals())
+  it.each([88, 89])('内部 ID %s 只使用指定节点', async id => {
+    db.problem.findUnique.mockResolvedValue({ id })
+    expect(await ensureJudgeLocalUploadHome(id, 'admin')).toMatchObject({ judgeId: 'judge-1' })
+    expect(db.judgeNode.findUnique.mock.calls[0][0].where).toEqual({ judgeId: 'judge-1' })
+  })
+  it('节点离线或凭据缺失不回退到双节点', async () => {
+    db.judgeNode.findUnique.mockResolvedValueOnce({ acceptNewProblems: true, connected: false })
+    await expect(ensureJudgeLocalUploadHome(88, 'admin')).rejects.toThrow('JUDGE_OFFLINE')
+    vi.stubEnv('JUDGE_DATA_RELAY_TOKEN', '')
+    await expect(ensureJudgeLocalUploadHome(88, 'admin')).rejects.toThrow('JUDGE_DATA_RELAY_NOT_CONFIGURED')
+    vi.stubEnv('JUDGE_SINGLE_HOME_ID', '')
+    await expect(ensureJudgeLocalUploadHome(88, 'admin')).rejects.toThrow('JUDGE_DATA_RELAY_NOT_CONFIGURED')
+    expect(db.problemJudgeHome.upsert).not.toHaveBeenCalled()
+  })
+  it('不把已有其他归属的题目发送给本节点', async () => {
+    db.problemJudgeHome.findUnique.mockResolvedValue({ judgeId: 'tencent-judge-2' })
+    const send = vi.fn()
+    vi.stubGlobal('fetch', send)
+    await expect(uploadJudgeLocalTestdataBytes(88, '1.in', Buffer.from('abc'))).rejects.toThrow('JUDGE_DATA_RELAY_NOT_CONFIGURED')
+    expect(send).not.toHaveBeenCalled()
+  })
+  it('已有归属的题目仍需经中继并核对回执', async () => {
+    db.problemJudgeHome.findUnique.mockResolvedValue({ judgeId: 'judge-1' })
+    const send = vi.fn().mockResolvedValue(new Response(JSON.stringify({ size: 3, sha256: 'wrong' })))
+    vi.stubGlobal('fetch', send)
+    await expect(uploadJudgeLocalTestdataBytes(88, '1.in', Buffer.from('abc'))).rejects.toThrow('JUDGE_DATA_UPLOAD_DIGEST_MISMATCH')
+    expect(send).toHaveBeenCalledWith('http://127.0.0.1:13003/v1/files/88?filename=1.in', expect.objectContaining({
+      headers: expect.objectContaining({ 'x-judge-data-relay-token': 'single-fixture' }),
+    }))
   })
 })

@@ -1,3 +1,4 @@
+import '../reject-direct-test-database'
 /**
  * Invoked only from verify-fixed-judge-transfer's isolated two-worker rehearsal.
  * Four independent candidates start with a statement and acquire real target-side

@@ -1,3 +1,4 @@
+import './scripts/lib/test-no-database'
 import { defineConfig, devices } from '@playwright/test'
 
 export default defineConfig({

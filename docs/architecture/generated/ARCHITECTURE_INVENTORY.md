@@ -18,7 +18,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 | Legacy route adapters | 19 |
 | Module route adapters | 67 |
 | systemd 单元 | 10 |
-| Referenced environment keys | 637 |
+| Referenced environment keys | 622 |
 
 ## HTTP 适配器归属
 
@@ -481,7 +481,6 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `ACTIVE`
 - `ACTIVE_FILE`
 - `ACTIVE_RELEASE`
-- `ADMIN_DATABASE_URL`
 - `ADMIN_DIRECT_STANDARD_ACTIVATION`
 - `ADMIN_DIRECT_VALIDATOR_ACTIVATION`
 - `ADMISSION_STATUS_LABELS`
@@ -538,9 +537,6 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `ASSET_UPLOADS_DIR`
 - `ASSET_VERIFY_LOG_FILE`
 - `ASSET_VERIFY_SCHEDULE`
-- `ASSIGNMENT_BASE_SCHEMA`
-- `ASSIGNMENT_SCHEMA_SETUP`
-- `ASSIGNMENT_TEST_SCHEMA`
 - `ASSIGNMENT_TEST_SCOPE`
 - `AUDIT_DIR`
 - `AUDIT_FILE`
@@ -556,7 +552,6 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `BACKUP_SCHEDULE`
 - `BACKUP_VERIFY_LOG_FILE`
 - `BACKUP_VERIFY_SCHEDULE`
-- `BASE_SCHEMA`
 - `BASE_URL`
 - `BASH_SOURCE`
 - `BENCHMARK_BASE_URL`
@@ -568,8 +563,6 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `BENCHMARK_PASSWORD`
 - `BENCHMARK_ROUNDS`
 - `BENCHMARK_USERNAME`
-- `BLOG_DATABASE_URL`
-- `BLOG_TEST_SCHEMA`
 - `BLUE_GREEN_BLUE_PORT`
 - `BLUE_GREEN_GREEN_PORT`
 - `BLUE_GREEN_ROUTER_PORT`
@@ -577,6 +570,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `BLUE_PID`
 - `BLUE_PORT`
 - `BOE_COORDINATED`
+- `BOE_DATA_MODE`
 - `BOE_JUDGE_COMMIT`
 - `BOE_JUDGE_ID`
 - `BOE_JUDGE_METRICS`
@@ -585,6 +579,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `BOE_JUDGE_SOURCE`
 - `BOE_JUDGE_STORAGE`
 - `BOE_JUDGE_UNIT`
+- `BOE_PREPARE_DATA`
 - `BOE_SWITCH_COMMITTED`
 - `BOE_SWITCH_PATHS`
 - `BOE_SWITCH_STATE`
@@ -628,16 +623,11 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `CURRENT_BRANCH`
 - `CURRENT_DIR`
 - `DATABASE_URL`
-- `DATABASE_URL_VALUE`
 - `DATA_GENERATION_LEASE_MS`
 - `DATA_GENERATION_MAX_CASES`
 - `DB_BACKUP_DIR`
 - `DB_CONTAINER`
-- `DB_CONTROL_PORT`
 - `DB_NAME`
-- `DB_PORT`
-- `DB_PROXY_PID`
-- `DB_UPSTREAM_PORT`
 - `DB_USER`
 - `DEEPSEEK_API_KEY`
 - `DEEPSEEK_BASE_URL`
@@ -673,7 +663,6 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `DOMAIN`
 - `DROPIN`
 - `DRY_RUN`
-- `E2E_DATABASE_URL`
 - `EMAIL_TO`
 - `ENABLE_DEMO_SCENARIO_API`
 - `ENABLE_LOG_ARCHIVE`
@@ -740,8 +729,9 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `INSTANCE_ID`
 - `JSON`
 - `JUDGE_CLUSTER_CHECK`
-- `JUDGE_CONTAINER`
 - `JUDGE_DATA_MODE`
+- `JUDGE_DATA_RELAY_TOKEN`
+- `JUDGE_DATA_RELAY_URL`
 - `JUDGE_ENV_FILE`
 - `JUDGE_FIXED_HOME_MODE`
 - `JUDGE_HOME_MODE`
@@ -754,6 +744,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `JUDGE_REPLICA_STATUS_STALE_SECONDS`
 - `JUDGE_RESULT_DB_RETRY_MS`
 - `JUDGE_ROOT`
+- `JUDGE_SINGLE_HOME_ID`
 - `JUDGE_SLO_CHECK`
 - `JUDGE_TASK_ADMISSION_MODE`
 - `JUDGE_TEMPLATE_PROBE_BASE_URL`
@@ -902,6 +893,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `OI_RELEASE_COMMIT`
 - `OI_RELEASE_ID`
 - `OI_SOURCE_ROOT`
+- `OI_TEST_PROCESS`
 - `OJ_FETCH_CONCURRENCY`
 - `OJ_FETCH_MAX_ACTIVE_PLATFORMS`
 - `OJ_FETCH_MAX_BATCH_PROBLEM_IDS`
@@ -945,8 +937,6 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `QOJ_SESSION`
 - `QUIET_SUCCESS`
 - `RATE_LIMIT_MAX`
-- `RATING_SCHEMA_SETUP`
-- `RATING_TEST_SCHEMA`
 - `RATING_TEST_SCOPE`
 - `READY`
 - `READY_FILE`
@@ -957,8 +947,6 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `RELEASE_COMMIT`
 - `RELEASE_ID`
 - `RELEASE_ROOT`
-- `REMOTE_ARCHIVE_DB_CONTAINER`
-- `REMOTE_ARCHIVE_DB_USER`
 - `REMOVE_CRON`
 - `REPORT_DIR`
 - `REQUESTS`
@@ -1012,7 +1000,6 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `SANDBOX_STARTED`
 - `SCHEDULE`
 - `SCHEDULER_CHECK`
-- `SCHEMA_SETUP`
 - `SCHOOL_CREATION_LOCK`
 - `SECURITY_BASELINE_CHECK`
 - `SECURITY_BASELINE_CHECK_TIMEOUT_SECONDS`
@@ -1081,11 +1068,8 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `TESTDATA_MAX_ZIP_COMPRESSION_RATIO`
 - `TESTDATA_MAX_ZIP_DEPTH`
 - `TEST_CASES`
-- `TEST_DATABASE_URL`
-- `TEST_DB`
 - `TEST_MODE`
 - `TEST_ROOT`
-- `TEST_SCHEMA`
 - `TEST_SCOPE`
 - `TIMEOUT_SECONDS`
 - `TMP`
@@ -1100,6 +1084,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `USE_SYSTEMD`
 - `VERIFY_COMMAND`
 - `VERIFY_LOG_FILE`
+- `VITEST`
 - `WEBHOOK_FILE`
 - `WEB_ACTIVE_UPSTREAM_FILE`
 - `WEB_DIR`

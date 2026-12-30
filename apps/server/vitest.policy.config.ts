@@ -1,4 +1,4 @@
-import { defineConfig } from 'vitest/config'
+import { defineConfig } from './tests/no-database-config'
 
 export default defineConfig({
   test: {
