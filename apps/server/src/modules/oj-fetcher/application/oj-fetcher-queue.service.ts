@@ -171,10 +171,22 @@ function statementRows(problemId: number, problemData: OjProblem) {
   }))
 }
 
-/** Persist the problem and its statement set atomically. */
-export async function persistFetchedProblem(platform: string, remoteProblemId: string, problemData: OjProblem) {
+// 只有适配器抓取的结果可首次入库。人工补题面在同一事务中检查已有记录，禁止回退到创建。
+export function persistFetchedProblem(platform: string, remoteProblemId: string, problemData: OjProblem) {
+  return saveOjStatement(platform, remoteProblemId, problemData, 'sync')
+}
+
+export function updateExistingOjStatement(platform: string, remoteProblemId: string, problemData: OjProblem) {
+  return saveOjStatement(platform, remoteProblemId, problemData, 'manual')
+}
+
+async function saveOjStatement(platform: string, remoteProblemId: string, problemData: OjProblem, origin: 'sync' | 'manual') {
   const canonicalPlatform = normalizeOjPlatformKey(platform)
-  if (!canonicalPlatform) throw new Error(`不支持的 OJ 平台: ${platform}`)
+  if (!canonicalPlatform || canonicalPlatform === 'carits'
+    || normalizeOjPlatformKey(problemData.source.platform) !== canonicalPlatform
+    || problemData.source.problemId !== remoteProblemId) {
+    throw new OjFetcherQueueError(400, '外部题目来源与同步任务不一致')
+  }
   return prisma.$transaction(async tx => {
     let existing = await tx.problem.findFirst({
       where: { libraryScope: 'platform', platform: canonicalPlatform, problemId: remoteProblemId },
@@ -203,6 +215,7 @@ export async function persistFetchedProblem(platform: string, remoteProblemId: s
       await tx.problem.update({ where: { id: problemId }, data: common })
       if (existing.description !== common.description || existing.statementType !== common.statementType || existing.statementPdfUrl !== common.statementPdfUrl) await invalidateAutomaticProblemTags(tx, problemId)
     } else {
+      if (origin !== 'sync') throw new OjFetcherQueueError(409, '请先通过系统同步原题，人工补充题面不能创建外部题目')
       const owner = await tx.user.findFirst({
         where: { role: { in: ['super_admin', 'platform_admin'] }, status: 'active' },
         orderBy: { createdAt: 'asc' },

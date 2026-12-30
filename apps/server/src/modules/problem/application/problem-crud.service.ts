@@ -9,7 +9,7 @@ import { publicDifficulty, difficultyFilter, assertNoDirectDifficultyMutation } 
 import { buildProblemTagFilter, ProblemTagFilterError } from '../problem-tag-filter'
 import { buildLearningTagFilterWhere, ContextualLearningTagError } from '../contextual-learning-tags.access'
 import { exactSourceBindings, problemSourcePlatforms, problemSourceFilter } from '../problem.sources'
-import { validateRelatedSources, findPrimaryProblemIdentities, primaryIdentityKey, normalizePrimaryProblemIdentity, normalizeProblemOjBindings, assertPrimaryIdentityAvailable, canChangePrimaryIdentity } from '../problem.identity'
+import { validateRelatedSources, findPrimaryProblemIdentities, primaryIdentityKey, normalizePrimaryProblemIdentity, normalizeProblemOjBindings, assertPrimaryIdentityAvailable } from '../problem.identity'
 import crypto from 'crypto'
 import type { JwtPayload } from '@oi-manager/shared'
 import { prisma } from '../../../prisma'
@@ -504,14 +504,12 @@ export async function createProblem(user: JwtPayload, body: any) {
   }
   const organizationId = null
   const libraryKey = problemLibraryKey(libraryScope, libraryScope === 'personal' ? user.userId : organizationId)
-  const canonicalPlatform = typeof body?.platform === 'string' ? normalizeOjPlatformKey(body.platform) : null
-  if (!canonicalPlatform) fail(400, 'INVALID_OJ_PLATFORM', '必须明确选择已注册的主 OJ')
-  if (canonicalPlatform === 'carits' && body?.problemId !== undefined) {
-    fail(400, 'CARITS_PROBLEM_ID_SERVER_ASSIGNED', 'Carits 题号由服务器分配，创建时不能自行指定')
+  if (body.platform !== undefined && body.platform !== 'carits') {
+    fail(400, 'EXTERNAL_PROBLEM_CREATION_FORBIDDEN', '仅可新建 Carits 题目，外部题目由系统同步')
   }
-  const requestedIdentity = canonicalPlatform === 'carits'
-    ? null
-    : normalizePrimaryProblemIdentity(canonicalPlatform, body?.problemId)
+  if (body.problemId !== undefined) {
+    fail(400, 'CARITS_PROBLEM_ID_SERVER_ASSIGNED', '题号由系统自动分配')
+  }
   const ojBindings = normalizeProblemOjBindings(body?.ojBindings)
   let problem
   try {
@@ -534,7 +532,7 @@ export async function createProblem(user: JwtPayload, body: any) {
         }
       }
       if (libraryScope === 'personal') await reservePersonalProblemSlot(tx, user.userId)
-      const identity = requestedIdentity ?? normalizePrimaryProblemIdentity('carits', await generateCaritsProblemId(tx))
+      const identity = { platform: 'carits', problemId: await generateCaritsProblemId(tx) }
       const { platform, problemId } = identity
       await assertPrimaryIdentityAvailable(tx, libraryKey, identity)
       await validateRelatedSources(tx, user, identity, ojBindings)
@@ -762,7 +760,7 @@ export async function getProblemDetail(user: JwtPayload, problemId: string) {
       canView: true,
       canEdit,
       canApplyAdmission,
-      canEditIdentity: !transferAssets && canEdit && await canChangePrimaryIdentity(prisma, problem),
+      canEditIdentity: false,
       canSubmit: data.libraryScope === 'personal'
         ? canUseProblem(user, data, accessOptions) && practice?.local.canSubmit === true
         : canUseProblem(user, data, accessOptions) && permissions.canView,
@@ -862,6 +860,12 @@ export async function updateProblem(user: JwtPayload, problemId: string, body: a
       try { assertNoDirectDifficultyMutation(body ?? {}, existing) } catch (error) {
         fail(400, 'DIRECT_DIFFICULTY_MUTATION', (error as Error).message)
       }
+      if (identity && (identity.platform !== existing.platform || identity.problemId !== existing.problemId)) {
+        if (existing.platform === 'carits' || identity.platform === 'carits') {
+          fail(400, 'CARITS_PROBLEM_ID_IMMUTABLE', 'Carits 题号由系统分配，不能修改或切换平台')
+        }
+        fail(409, 'PROBLEM_IDENTITY_LOCKED', '题目的来源平台和题号不可修改')
+      }
       if (existing.libraryScope === 'personal' && body.status === 'published') fail(400, 'INVALID_PROBLEM_STATUS', '个人题目请使用启用练习状态')
       if (existing.libraryScope !== 'personal' && body.status === 'active') fail(400, 'INVALID_PROBLEM_STATUS', '组织及平台题目应使用发布流程')
       if (existing.updatedAt.getTime() !== expected.getTime()) fail(409, 'PROBLEM_STALE', '题目已被修改，当前草稿已保留，请重新加载并核对后保存')
@@ -884,15 +888,7 @@ export async function updateProblem(user: JwtPayload, problemId: string, body: a
           throw error
         }
       }
-      await validateRelatedSources(tx, user, identity ?? existing, bindings, existing)
-      const changedIdentity = identity && (identity.platform !== existing.platform || identity.problemId !== existing.problemId)
-      if (changedIdentity) {
-        if (existing.platform === 'carits' || identity.platform === 'carits') {
-          fail(400, 'CARITS_PROBLEM_ID_IMMUTABLE', 'Carits 题号从 1000 起由服务器递增分配，创建后不可修改，也不能从其他平台手工改入')
-        }
-        if (!await canChangePrimaryIdentity(tx, existing)) fail(409, 'PROBLEM_IDENTITY_LOCKED', '已发布或被业务引用的主身份不能在普通编辑中修改')
-        await assertPrimaryIdentityAvailable(tx, existing.libraryKey, identity, existing.id)
-      }
+      await validateRelatedSources(tx, user, existing, bindings, existing)
       const updated = await tx.problem.update({ where: { id: existing.id }, data: {
         title: body?.title === undefined ? undefined : String(body.title).trim(),
         description: body?.description, statementType: body?.statementType, solutionType: body?.solutionType,
@@ -903,7 +899,6 @@ export async function updateProblem(user: JwtPayload, problemId: string, body: a
         // Preserve the fact that an identity has been published, including after archival.
         publishedAt: body?.status === 'published' ? existing.publishedAt || new Date() : existing.publishedAt,
         // 普通编辑与发布/撤回操作不得覆盖可见范围；可见范围统一通过独立接口修改。
-        ...(changedIdentity ? identity : {}),
         ...(bindings !== undefined ? { ojBindings: JSON.stringify(bindings) } : {}),
         updatedAt: new Date(Math.max(Date.now(), existing.updatedAt.getTime() + 1)),
       } })
@@ -921,7 +916,7 @@ export async function updateProblem(user: JwtPayload, problemId: string, body: a
     throw error
   }
   logger.audit('problem_updated', { userId: String(user.userId), action: 'update_problem', target: String(problem.id),
-    metadata: { organizationId: problem.organizationId, status: problem.status, identityChanged: identityRequested } })
+    metadata: { organizationId: problem.organizationId, status: problem.status, identityChanged: false } })
   return { id: problem.id, platform: problem.platform, problemId: problem.problemId, title: problem.title, libraryScope: wireScope(problem.libraryScope), visibility: problem.visibility, status: problem.status, publishedAt: problem.publishedAt, updatedAt: problem.updatedAt, permissions: problemPermissions(user, problem) }
 }
 

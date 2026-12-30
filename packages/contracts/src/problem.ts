@@ -51,11 +51,11 @@ export const ProblemLibraryDirectorySchema = z.object({
   items: z.array(z.object({ scope: ProblemLibraryScopeSchema, organizationId: z.number().int().positive().nullable(), canCreate: z.boolean() })),
 });
 
-export const ProblemCreateInputSchema = z.object(ProblemEditorMutationShape).extend({
+export const ProblemCreateInputSchema = z.object(ProblemEditorMutationShape).omit({ problemId: true }).extend({
   targetLibrary: ProblemLibraryTargetSchema.optional(),
   draftRequestId: z.string().uuid().optional(),
   title: z.string().min(1),
-  platform: z.string().trim().min(1).max(50),
+  platform: z.literal("carits").optional(),
 }).strict();
 export const ProblemEditorMutationSchema = z.object(ProblemEditorMutationShape).extend({
   expectedUpdatedAt: z.string().datetime(),

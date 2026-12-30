@@ -4,13 +4,17 @@ import { promises as fs } from 'node:fs'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { JwtPayload } from '@oi-manager/shared'
 import { prisma } from '../src/prisma'
+import { cleanupTestdataFixtures, prepareFixtureDirectory } from './helpers/testdataFixture'
 import { createTestSchoolWithPrincipal, createTestUser } from './helpers/testUser'
 import { findPrimaryProblemIdentities, primaryIdentityKey } from '../src/modules/problem/problem.identity'
 import { createProblem, getLibraryDirectory, getProblemDetail, listProblems } from '../src/modules/problem/application/problem-crud.service'
 import { canModifyProblem, canUseProblem } from '../src/modules/problem/problem.authorization'
 import { freezeActivityEvaluation, verifyActivityFiles, submissionEvaluation } from '../src/modules/problem/activity-evaluation-snapshot'
 
-afterEach(() => vi.unstubAllEnvs())
+afterEach(async () => {
+  vi.unstubAllEnvs()
+  await cleanupTestdataFixtures()
+})
 
 async function teacher(): Promise<JwtPayload> {
   vi.stubEnv('OI_PERSONAL_LIBRARY_ENABLED', '1')
@@ -49,7 +53,7 @@ it('活动快照在原题改版后保持初始版本，文件损坏时拒绝执�
   const { id: problemId } = await createProblem(actor, { title: '评测快照', platform: 'carits' })
   const spec = { mode: 'acm', cases: [] }
   const graphHash = createHash('sha256').update(JSON.stringify(spec)).digest('hex')
-  const root = path.join(process.env.TESTDATA_DIR!, String(problemId))
+  const root = await prepareFixtureDirectory(problemId)
   const dir = path.join(root, 'isolated-stable')
   await fs.mkdir(dir, { recursive: true })
   await fs.writeFile(path.join(dir, 'checker'), 'original')

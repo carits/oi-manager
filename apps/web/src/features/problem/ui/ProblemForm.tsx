@@ -74,9 +74,6 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
   const manualSaveRef = useRef(false)
   const fingerprintRef = useRef('')
   const [primaryIdentity, setPrimaryIdentity] = useState<ProblemPrimaryIdentityValue>({ platform: '', problemId: '' })
-  const [identityDraft, setIdentityDraft] = useState<ProblemPrimaryIdentityValue>({ platform: '', problemId: '' })
-  const [editingIdentity, setEditingIdentity] = useState(false)
-  const [identityEditable, setIdentityEditable] = useState(false)
   const [stableReady, setStableReady] = useState(false)
   const [editorError, setEditorError] = useState('')
   const [bindingsError, setBindingsError] = useState('')
@@ -157,10 +154,6 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
         ...binding, platform: normalizeOjPlatformKey(binding.platform) || binding.platform, problemId: binding.problemId.trim(),
       }))
     }
-    if (editingIdentity && (identityDraft.platform !== primaryIdentity.platform || identityDraft.problemId.trim() !== primaryIdentity.problemId)) {
-      data.platform = identityDraft.platform
-      data.problemId = identityDraft.problemId.trim()
-    }
     return data
   }
 
@@ -209,15 +202,6 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
         contentBasisRef.current = { ...contentBasisRef.current, ...savedContentBasis(contentBasisRef.current, { ...draft, expectedUpdatedAt: result.data.updatedAt }, result.data), updatedAt: result.data.updatedAt }
       }
       savedFingerprintRef.current = fingerprint
-      if (draft.platform !== undefined && fingerprintRef.current === fingerprint) {
-        const identity = { platform: result.data.platform, problemId: result.data.problemId }
-        setPrimaryIdentity(identity)
-        setIdentityDraft(identity)
-        setEditingIdentity(false)
-        const { platform: _platform, problemId: _number, ...content } = draft
-        savedFingerprintRef.current = JSON.stringify(content)
-      }
-      if (draft.status === 'published' || draft.status === 'archived') setIdentityEditable(false)
       setEditorError('')
       setAutoSaveStatus(fingerprintRef.current === fingerprint ? 'saved' : 'dirty')
       return result
@@ -244,9 +228,6 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
       contentBasisRef.current = p
       const identity = { platform: p.platform, problemId: p.problemId }
       setPrimaryIdentity(identity)
-      setIdentityDraft(identity)
-      setEditingIdentity(false)
-      setIdentityEditable(p.permissions.canEditIdentity)
       setLibraryScope(p.libraryScope)
       setCanPublish(p.permissions.canPublish)
       setCanChangeVisibility(Boolean(p.permissions.canChangeVisibility))
@@ -563,7 +544,6 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
       editorVersionRef.current = result.data.updatedAt
       if (contentBasisRef.current) contentBasisRef.current = { ...contentBasisRef.current, status, updatedAt: result.data.updatedAt }
       setForm(current => ({ ...current, status }))
-      setIdentityEditable(false)
       judgeSettingsRef.current?.acceptContentVersion(result.data.updatedAt)
       setEditorError('')
       toast.success(status === 'active' || status === 'published' ? '题目已发布' : '题目已撤回发布，当前为草稿')
@@ -668,17 +648,7 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
           <div className={unifiedStyles.managementContent}>
             <section hidden={activeTab !== 'content'} aria-label="题目内容" className={unifiedStyles.contentStack}>
               <div className={unifiedStyles.metaPanel} id="problem-manage-identity" tabIndex={-1}>
-                <ProblemPrimaryIdentity
-                  current={primaryIdentity}
-                  value={identityDraft}
-                  editing={editingIdentity}
-                  editable={identityEditable}
-                  disabled={saving}
-                  stable={stableReady}
-                  published={form.status === 'published' || form.status === 'active'}
-                  onEditing={setEditingIdentity}
-                  onChange={setIdentityDraft}
-                />
+                <ProblemPrimaryIdentity current={primaryIdentity} />
 
                 <section className={unifiedStyles.metaSection} aria-label="题目基本信息">
                   <div className={unifiedStyles.metaSectionHeader}>
@@ -717,7 +687,7 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
                   onManagePublication={() => handleTabChange('publish')}
                   bindings={ojBindings}
                   bindingsError={bindingsError}
-                  primary={editingIdentity ? identityDraft : primaryIdentity}
+                  primary={primaryIdentity}
                   pathPrefix={pathPrefix}
                   onStatusChange={value => handleChange('status', value)}
                   onRemove={index => setOjBindings(current => current.filter((_, i) => i !== index))}

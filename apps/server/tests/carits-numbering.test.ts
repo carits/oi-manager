@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-const database = { upsert: vi.fn(), findUnique: vi.fn(), count: vi.fn() }
+const database = { upsert: vi.fn() }
 const sequenceClient = { carits_sequence: { upsert: database.upsert } } as unknown as Parameters<typeof generateCaritsProblemId>[0]
 import { generateCaritsProblemId } from '../src/modules/problem/problem.helpers'
-import { canChangePrimaryIdentity } from '../src/modules/problem/problem.identity'
+import { ProblemCreateInputSchema } from '@oi-manager/contracts'
 
 beforeEach(() => vi.clearAllMocks())
 describe('Carits 服务端题号规则', () => {
@@ -24,10 +24,12 @@ describe('Carits 服务端题号规则', () => {
     database.upsert.mockResolvedValue({ id: 1, nextId: 999 })
     await expect(generateCaritsProblemId(sequenceClient)).rejects.toThrow('题号分配状态异常')
   })
-  it('Carits 草稿也不能修改主身份，不依赖提交或引用数量', async () => {
-    const client = { problem: { findUnique: database.findUnique }, submission: { count: database.count } } as unknown as Parameters<typeof canChangePrimaryIdentity>[0]
-    expect(await canChangePrimaryIdentity(client, { id: 'problem', platform: 'carits', status: 'draft', publishedAt: null })).toBe(false)
-    expect(database.findUnique).not.toHaveBeenCalled()
-    expect(database.count).not.toHaveBeenCalled()
+  it('建题可以只传标题，兼容显式 Carits，拒绝外部 OJ 和自定义题号', () => {
+    const draft = { title: '自动编号' }
+    expect(ProblemCreateInputSchema.safeParse(draft).success).toBe(true)
+    expect(ProblemCreateInputSchema.safeParse({ ...draft, platform: 'carits' }).success).toBe(true)
+    for (const identity of [{ platform: 'hdu' }, { platform: 'hdu', problemId: '1000' }, { problemId: '1000' }, { platform: 'carits', problemId: '1000' }]) {
+      expect(ProblemCreateInputSchema.safeParse({ ...draft, ...identity }).success).toBe(false)
+    }
   })
 })

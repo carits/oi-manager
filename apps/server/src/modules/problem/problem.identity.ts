@@ -120,18 +120,6 @@ export async function assertPrimaryIdentityAvailable(client: Prisma.TransactionC
   }
 }
 
-export async function canChangePrimaryIdentity(client: Prisma.TransactionClient, problem: { id: number; platform: string; status: string; publishedAt: Date | null }) {
-  if (normalizeOjPlatformKey(problem.platform) === 'carits' || problem.status !== 'draft' || problem.publishedAt) return false
-  const [references, submissions] = await Promise.all([
-    client.problem.findUnique({ where: { id: problem.id }, select: { _count: { select: {
-      ProblemListEntry: true, AssignmentProblem: true, ContestProblems: true,
-      TrainingSessionProblem: true, CopiedProblems: true, BlogReferences: true,
-    } } } }),
-    client.submission.count({ where: { problemInternalId: String(problem.id) } }),
-  ])
-  return Boolean(references) && submissions === 0 && Object.values(references!._count).every(count => count === 0)
-}
-
 type Binding = NonNullable<ReturnType<typeof normalizeProblemOjBindings>>[number]
 
 /** 仅校验新加入的来源。未改动的旧记录即使已下架也不应阻断题面保存。 */
