@@ -9,7 +9,7 @@ describe('navigation context', () => {
       workspace: 'organization', accountRole: 'user', organizationRole: 'teacher', organizationId: 'school-1',
       basePath: '/org/school-1', homeHref: '/org/school-1/overview',
     })
-    expect(knowledgeHref(organization)).toBe('/org/school-1/knowledge')
+    expect(knowledgeHref(organization)).toBe('/personal/knowledge')
     expect(navigationHome(organization)).toBe('/org/school-1/overview')
     expect(knowledgeHref(resolveNavigationContext('/personal/knowledge', { accountRole: 'user' }))).toBe('/personal/knowledge')
     expect(resolveNavigationContext('/account/profile', { accountRole: 'super_admin' })).toEqual({ workspace: 'platform', accountRole: 'super_admin', basePath: '/admin', homeHref: '/admin', platformBasePath: '/admin' })

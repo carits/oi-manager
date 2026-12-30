@@ -44,7 +44,8 @@ describe('组织路由能力', () => {
       relationLabel: '本校学生', availableModules: [],
     }
     expect(workspaceHref(personal, 'knowledge')).toBe('/personal/knowledge')
-    expect(workspaceHref(campus, 'knowledge')).toBe('/org/1/knowledge')
+    expect(workspaceHref(campus, 'knowledge')).toBe('/org/1/overview')
+    expect(workspaceHref({ ...campus, availableModules: ['knowledge'] }, 'knowledge')).toBe('/org/1/overview')
     expect(workspaceHref({ ...campus, availableModules: ['submissions'] }, 'submissions')).toBe('/org/1/submissions')
     expect(workspaceHref({ ...campus, memberRole: 'school_principal', relationLabel: '学校负责人', availableModules: ['management'] }, 'management', 'tab=wallet')).toBe('/org/1/management?tab=wallet')
     expect(workspaceHref({ ...campus, relationLabel: '学校负责人', availableModules: ['management'] }, 'management', 'tab=teachers')).toBe('/org/1/overview')

@@ -35,8 +35,6 @@ async function openNavigation(page: Page, name: string) {
 }
 
 const workspaceCases: Array<{ role: AuthRole; start: string; expected: string; navigation: string }> = [
-  { role: 'teacher', start: `${organizationBase}/overview`, expected: `${organizationBase}/knowledge`, navigation: '教师主导航' },
-  { role: 'campusStudent', start: `${organizationBase}/overview`, expected: `${organizationBase}/knowledge`, navigation: '学生主导航' },
   { role: 'personalStudent', start: '/personal', expected: '/personal/knowledge', navigation: '个人主导航' },
   { role: 'superAdmin', start: '/admin', expected: '/admin/knowledge', navigation: '超级管理员主导航' },
   { role: 'platformAdmin', start: '/platform-admin', expected: '/platform-admin/knowledge', navigation: '平台管理员主导航' },
@@ -58,28 +56,39 @@ test.describe('知识广场跨工作区一致性 @smoke @compact', () => {
     })
   }
 
-  test('知识广场切换个人与校园工作区时保留当前模块', async ({ browser }) => {
+  for (const [role, name] of [['teacher', '教师主导航'], ['campusStudent', '学生主导航']] as const) {
+    test(`${name}不显示知识广场和社区分组`, async ({ browser }) => {
+      const context = await browser.newContext({ storageState: accounts[role].storageState })
+      const page = await context.newPage()
+      await page.goto(`${organizationBase}/overview`)
+      await waitForPageReady(page)
+      const navigation = await openNavigation(page, name)
+      await expect(navigation.getByRole('link', { name: '知识广场' })).toHaveCount(0)
+      await expect(navigation.getByText('社区', { exact: true })).toHaveCount(0)
+      await context.close()
+    })
+  }
+
+  test('旧知识广场链接转到个人工作区，切换至校园时进入概览', async ({ browser }) => {
     const context = await browser.newContext({ storageState: accounts.teacher.storageState })
     const page = await context.newPage()
     await page.goto(`${organizationBase}/knowledge`)
-    await page.getByRole('button', { name: '切换工作区' }).click()
-    await page.getByRole('region', { name: '切换工作区' }).getByRole('button', { name: /^个人/ }).click()
     await expect(page).toHaveURL(/\/personal\/knowledge$/)
     await page.getByRole('button', { name: '切换工作区' }).click()
     await page.getByRole('region', { name: '切换工作区' }).getByRole('button', { name: /^E2E School\s*教师/ }).click()
-    await expect(page).toHaveURL(new RegExp(`${organizationBase.replaceAll('/', '\\/')}\/knowledge$`))
+    await expect(page).toHaveURL(`${organizationBase}/overview`)
     await context.close()
   })
 
-  test('真实文章在校园工作区可互动且不会跳回身份选择', async ({ browser, request }) => {
+  test('旧校园文章链接在个人工作区打开原文并可互动', async ({ browser, request }) => {
     const post = await createPublicPost(request)
     const context = await browser.newContext({ storageState: accounts.teacher.storageState })
     const page = await context.newPage()
     await page.goto(`${organizationBase}/knowledge/${post.slug}`)
+    await expect(page).toHaveURL(`/personal/knowledge/${post.slug}`)
     await waitForPageReady(page)
-    await openNavigation(page, '教师主导航')
     await page.getByRole('button', { name: /^喜欢/ }).click()
-    await expect(page).toHaveURL(`${organizationBase}/knowledge/${post.slug}`)
+    await expect(page).toHaveURL(`/personal/knowledge/${post.slug}`)
     await expect(page).not.toHaveURL(/\/identity|\/login/)
     await context.close()
   })

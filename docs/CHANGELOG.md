@@ -5,6 +5,10 @@ last_verified: 2026-11-17
 source_of_truth: Git history, deployment records and release evidence
 ---
 
+## 组织导航
+
+- 组织工作区移除「社区」分组和「知识广场」入口，学生的团队和排名归入「学习」。旧知识广场链接转到个人工作区，保留文章链接。
+
 ## 题库难度筛选
 
 - 难度下拉框按 D0 至 D14 直接列出各档名称，选中即筛选。保留「全部难度」和「待评定」。
