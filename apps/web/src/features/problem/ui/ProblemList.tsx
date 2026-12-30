@@ -199,7 +199,7 @@ export function ProblemList({ role }: ProblemListProps) {
   const titleColumn: Column<Problem> = {
     key: 'title', label: '标题', className: styles.titleColumn,
     render: problem => <div className={styles.titleCell}>
-      <Link href={problemHref(problem.id)} title={libraryHint(problem)} className={managing ? styles.titleLink : styles.practiceTitle}>{problem.title}</Link>
+      <Link href={problemHref(problem.id)} title={libraryHint(problem)} className={managing && !myProblems ? styles.titleLink : styles.practiceTitle}>{problem.title}</Link>
       {showTags && Boolean(problem.algorithmTags?.length) && <div className={styles.tagList}>
         {problem.algorithmTags?.map(tag => <StatusBadge key={tag} variant="neutral">{tag}</StatusBadge>)}
       </div>}
@@ -212,6 +212,12 @@ export function ProblemList({ role }: ProblemListProps) {
     key: 'difficulty', label: '难度', width: '7.5rem', render: problem => difficultyBadge(problem.difficulty),
   }
   const identifierColumn: Column<Problem> = { key: 'problemId', label: '题号', width: '6rem', className: styles.identifierColumn }
+  const linkedNumber: Column<Problem> = {
+    ...identifierColumn,
+    className: myProblems ? styles.personalNumber : styles.practiceNumber,
+    width: myProblems ? '9rem' : '10%',
+    render: problem => <Link className={styles.numberLink} href={problemHref(problem.id)}>{problem.problemId}</Link>,
+  }
   const ownerColumn: Column<Problem> = {
     key: 'ownerName', label: managing ? '创建者' : '所有者', width: '9rem', className: styles.ownerColumn,
     render: problem => {
@@ -242,28 +248,24 @@ export function ProblemList({ role }: ProblemListProps) {
     },
   }
   const columns: Column<Problem>[] = managing ? [
-    identifierColumn,
+    myProblems ? linkedNumber : identifierColumn,
     titleColumn,
-    difficultyColumn,
-    sourceColumn,
+    myProblems ? { ...difficultyColumn, width: '7rem', align: 'center' } : difficultyColumn,
+    ...(myProblems ? [] : [sourceColumn]),
     {
       key: 'status', label: workspace.scope === 'personal' ? '使用状态' : '发布状态', width: '7rem',
+      align: myProblems ? 'center' : undefined,
       render: problem => {
         const info = getPublishStatusPresentation(problem.status, workspace.scope)
         const label = workspace.scope === 'personal' && problem.status === 'active' ? '已启用' : info.text
         return <StatusBadge variant={info.variant}>{label}</StatusBadge>
       },
     },
-    visibilityColumn,
+    myProblems ? { ...visibilityColumn, width: '7rem', align: 'center' } : visibilityColumn,
     ...(workspace.scope === 'organization' ? [ownerColumn] : []),
   ] : [
     { ...sourceColumn, label: '来源平台', width: '12%' },
-    {
-      ...identifierColumn,
-      className: styles.practiceNumber,
-      width: '10%',
-      render: problem => <Link className={styles.numberLink} href={problemHref(problem.id)}>{problem.problemId}</Link>,
-    },
+    linkedNumber,
     {
       key: 'solveStatus', label: '做题状态', width: '110px', className: styles.practiceStatus,
       render: problem => {
@@ -372,7 +374,7 @@ export function ProblemList({ role }: ProblemListProps) {
         </div>
         </>}
       </section>}
-      <div className={styles.results}>
+      <div className={styles.results} data-personal={myProblems || undefined}>
         <Table<Problem>
           stackOnMobile
           caption={managing ? manageLabel : '可练习的题目'}
@@ -384,6 +386,7 @@ export function ProblemList({ role }: ProblemListProps) {
           emptyText={keyword ? '未找到匹配题目' : '暂无题目'}
           emptyDescription={emptyDescription}
           onRowClick={openProblem}
+          actionsWidth={myProblems ? '14rem' : undefined}
           actions={managing ? problem => problem.permissions?.canEdit
             ? <div className={styles.manageLinks}><Link href={problemManagementHref(pathPrefix, String(problem.id), { returnTo })} className={styles.editLink}>
                 <Pencil size={15} aria-hidden="true" />{problem.status === 'draft' ? '继续编辑' : '编辑'}

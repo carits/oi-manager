@@ -7,6 +7,7 @@ source_of_truth: Git history, deployment records and release evidence
 
 ## 题目管理
 
+- 「我的题目」去掉来源列，题号和标题可打开详情，编辑与检查发布入口在桌面同排、手机卡片底部显示。
 - 个人和组织工作区的「我的题目」移除归档按钮，仍可按「已归档」查看历史题目。
 
 ## 组织导航

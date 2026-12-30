@@ -159,6 +159,15 @@ it.each(['/personal/problems', '/org/42/problems'])('我的题目只按题号或
   expect(page).toContain('新建题目')
 })
 
+it.each(['/personal/problems', '/org/42/problems'])('我的题目使用六列表格，省略来源，题号链接指向题目详情 %s', pathname => {
+  Object.assign(navigation, { pathname, query: 'view=manage' })
+  const page = renderToStaticMarkup(<ProblemList role={pathname.startsWith('/org/') ? 'teacher' : 'student'} />)
+  expect([...page.matchAll(/<th [^>]*>([^<]+)<\/th>/g)].map(match => match[1]))
+    .toEqual(['题号', '标题', '难度', '使用状态', '可见范围', '操作'])
+  expect(page).toMatch(/data-label="题号"><a [^>]*href="[^"]*problems\/79\?[^"]*"[^>]*>1000<\/a>/)
+  expect(page).not.toContain('data-label="来源"')
+})
+
 it.each(['/personal/problems', '/org/42/problems'])('我的题目不提供归档操作，保留编辑、检查与发布及历史归档筛选 %s', pathname => {
   Object.assign(navigation, { pathname, query: 'view=manage' })
   const role = pathname.startsWith('/org/') ? 'teacher' : 'student'
