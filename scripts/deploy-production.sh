@@ -167,7 +167,11 @@ SHORT_COMMIT="$(printf '%.12s' "$COMMIT")"
 STAMP="$(date +%Y%m%d%H%M%S)"
 export STAMP COMMIT
 RELEASE="/opt/oi-manager/releases/$DEPLOY_BRANCH-$SHORT_COMMIT-$STAMP"
-deploy_log "发布开始：commit=$COMMIT dry-run=$DRY_RUN fast=$FAST_DEPLOY keep_releases=${OI_MANAGER_KEEP_RELEASES:-3}"
+if [[ "$BOE_COORDINATED" == true ]]; then
+  deploy_log "BOE 发布开始：commit=$COMMIT dry-run=$DRY_RUN fast=$FAST_DEPLOY，验收成功后清理无引用旧程序"
+else
+  deploy_log "发布开始：commit=$COMMIT dry-run=$DRY_RUN fast=$FAST_DEPLOY keep_releases=${OI_MANAGER_KEEP_RELEASES:-3}"
+fi
 
 if [[ "$DRY_RUN" != true && "$BOE_COORDINATED" != true ]]; then
   # 新候选工作树需要先安装依赖，再调用 Prisma CLI。
