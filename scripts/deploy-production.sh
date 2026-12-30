@@ -335,11 +335,11 @@ if [[ "$BOE_COORDINATED" == true ]]; then
   printf '%s\n' "$cohort" > "/var/lib/oi-manager-runtime/deployments/$STAMP-boe.json.next.$$"
   mv -f -- "/var/lib/oi-manager-runtime/deployments/$STAMP-boe.json.next.$$" "/var/lib/oi-manager-runtime/deployments/$STAMP-boe.json"
 else
-  # 等待独立 Judge 注册，失败时保留现场，不生成成功回执。
+  # 预留旧会话的 60 秒保护期及 Judge 后续重连和心跳时间。
   judge_since="$(date +%s%3N)"
-  for attempt in $(seq 1 30); do
+  for attempt in $(seq 1 60); do
     if node "$ROOT_DIR/scripts/lib/boe-release-nodes.cjs" "$RELEASE/apps/server" "$OI_MANAGER_SERVER_ENV" fleet "$judge_since"; then break; fi
-    if [[ "$attempt" == 30 ]]; then deploy_fail '已切流，但 Judge 注册能力未通过验收，请检查各评测机'; fi
+    if [[ "$attempt" == 60 ]]; then deploy_fail '已切流，但 Judge 注册能力未通过验收，请检查各评测机'; fi
     sleep 2
   done
 fi

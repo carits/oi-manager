@@ -868,7 +868,15 @@ async function handleMessage(ws: WebSocket, msg: any) {
       break
     }
     case 'register':
-      await handleRegister(ws, msg.payload)
+      try {
+        await handleRegister(ws, msg.payload)
+      } catch (error) {
+        // 旧 API 的会话占用尚未过期时，让 Judge 断开并按原有重连节奏重新注册。
+        if (!judges.has(ws) && ws.readyState === WebSocket.OPEN) {
+          ws.close(1013, 'Judge registration temporarily unavailable')
+        }
+        throw error
+      }
       break
     case 'start':
       await handleStart(ws, msg.payload)

@@ -4,6 +4,17 @@ import { WebSocket } from 'ws'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { JUDGE_CAPABILITIES, JUDGE_PROTOCOL_VERSION } from '@carits/oi-manager-judge-protocol'
 
+const replicaRegistration = vi.hoisted(() => vi.fn())
+vi.mock('../src/modules/judge/application/judge-data-replica.service', async importOriginal => ({
+  ...await importOriginal<typeof import('../src/modules/judge/application/judge-data-replica.service')>(),
+  registerReplicaNode: replicaRegistration,
+  disconnectReplicaNode: vi.fn().mockResolvedValue(undefined),
+}))
+vi.mock('../src/modules/testdata/application/testdata-inventory.service', async importOriginal => ({
+  ...await importOriginal<typeof import('../src/modules/testdata/application/testdata-inventory.service')>(),
+  markHomesStaleForJudgeConnection: vi.fn().mockResolvedValue(undefined),
+}))
+
 let server: Server
 let url: string
 let runtime: typeof import('../src/ws/judge')
@@ -49,7 +60,7 @@ async function register(payload: unknown) {
   const closed = new Promise<number>(resolve => socket.on('close', code => resolve(code)))
   await once(socket, 'open')
   socket.send(JSON.stringify({ type: 'auth', payload: { token: 'registration-test-only' } }))
-  return { socket, response: await response, closed, messages }
+  return { socket, response, closed, messages }
 }
 
 const valid = {
@@ -63,7 +74,7 @@ const valid = {
 describe('independent Judge registration boundary', () => {
   it('rejects old clients before adding them to the registry', async () => {
     const { response, closed } = await register({ judgeId: 'old', languages: ['cpp17'] })
-    expect(response.payload?.code).toBe('JUDGE_PROTOCOL_INCOMPATIBLE')
+    expect((await response).payload?.code).toBe('JUDGE_PROTOCOL_INCOMPATIBLE')
     expect(await closed).toBe(1002)
     expect(runtime.getJudgeStatus()).toMatchObject({ totalJudges: 0, activeConsumers: 0 })
   })
@@ -74,15 +85,16 @@ describe('independent Judge registration boundary', () => {
       { ...valid, capabilities: ['judge'] },
     ]) {
       const { response, closed } = await register(payload)
-      expect(response.payload?.code).toBe('JUDGE_PROTOCOL_INCOMPATIBLE')
+      expect((await response).payload?.code).toBe('JUDGE_PROTOCOL_INCOMPATIBLE')
       expect(await closed).toBe(1002)
     }
     expect(runtime.getJudgeStatus().totalJudges).toBe(0)
   })
 
   it('accepts the versioned runtime without starting database consumption', async () => {
+    replicaRegistration.mockResolvedValueOnce('b737a31b-8e69-4f39-805a-8baab1781a82')
     const { response, socket, closed } = await register(valid)
-    expect(response).toEqual({ type: 'registered', payload: {
+    expect(await response).toEqual({ type: 'registered', payload: {
       judgeId: valid.judgeId,
       connectionId: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/),
       processBootId: null,
@@ -91,6 +103,20 @@ describe('independent Judge registration boundary', () => {
     expect(runtime.getJudgeStatus()).toMatchObject({ totalJudges: 1, activeConsumers: 0 })
     socket.close()
     await closed
+    await vi.waitFor(() => expect(runtime.getJudgeStatus().totalJudges).toBe(0))
+  })
+
+  it('关闭暂时被旧会话占用的连接，让同一个 Judge 可以重新注册', async () => {
+    replicaRegistration.mockRejectedValueOnce(new Error('JUDGE_ID_ALREADY_CONNECTED'))
+    const rejected = await register(valid)
+    expect(await rejected.closed).toBe(1013)
+    expect(runtime.getJudgeStatus().totalJudges).toBe(0)
+
+    replicaRegistration.mockResolvedValueOnce('67b30643-d60b-4088-9bf6-80091fdbe189')
+    const retry = await register(valid)
+    expect(await retry.response).toMatchObject({ type: 'registered', payload: { judgeId: valid.judgeId } })
+    retry.socket.close()
+    await retry.closed
     await vi.waitFor(() => expect(runtime.getJudgeStatus().totalJudges).toBe(0))
   })
 })
