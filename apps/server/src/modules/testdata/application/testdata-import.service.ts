@@ -686,7 +686,7 @@ export async function commitTestdataImport(user: JwtPayload, problemId: string, 
       // formal selection as its base and lets the API append the newly
       // registered samples; it must not be rejected just because the batch
       // itself contains no scored pair.
-      let formalPairs = refreshed.pairs.filter(pair => pair.source !== 'sample')
+      let formalPairs: Array<Pick<typeof refreshed.pairs[number], 'input' | 'output' | 'source'>> = refreshed.pairs.filter(pair => pair.source !== 'sample')
       const pkg = meta.packageManifest
       if (judgeLocalDataMode() && meta.source === 'official' && pkg?.cases.length
         && pkg.cases.every(item => !item.source || item.source === 'official')) {
