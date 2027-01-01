@@ -1,4 +1,5 @@
 import { matchesEvaluation, submissionEvaluation } from '../../problem/activity-evaluation-snapshot'
+import { lockClaimSession, ownsClaim } from './judge-session.service'
 import crypto from 'node:crypto'
 import yaml from 'js-yaml'
 import { resolveSubmissionIoSnapshot } from '../domain/submission-io'
@@ -227,6 +228,8 @@ export async function claimNextQueuedSubmission(judgeId: string, session?: Judge
       configText: queued.judgeConfigSnapshot ?? queued.Submission.judgeConfigSnapshot,
     })
     if (home === null) continue
+    const snapshot = await lockClaimSession(tx, judgeId, session)
+    if (!snapshot) return null
     const now = new Date()
     assertJudgeAttemptTransition('QUEUED', 'CLAIMED')
     const claimed = await tx.judgeAttempt.updateMany({
@@ -240,6 +243,7 @@ export async function claimNextQueuedSubmission(judgeId: string, session?: Judge
         state: 'CLAIMED',
         homeIdentity: executionHomeJson(home), executionDeadlineAt: null,
         judgeId,
+        ...snapshot,
         claimedAt: now,
         leaseUntil: new Date(now.getTime() + 5 * 60_000),
       },
@@ -329,7 +333,7 @@ export async function finalizeOwnedJudgeAttempt(input: {
       where: { id: input.judgeAttemptId, judgeRunId: input.judgeRunId, fencingToken: input.fencingToken, judgeId: input.judgeId, state: 'RUNNING' },
       include: { JudgeRun: { include: { Submission: true } } },
     })
-    if (!owned || !await executionResultOwned(tx, {
+    if (!owned || !await ownsClaim(tx, owned, input.session) || !await executionResultOwned(tx, {
       problemId: owned.JudgeRun.Submission.problemInternalId!, judgeId: input.judgeId,
       storedHome: owned.homeIdentity, executionDeadlineAt: owned.executionDeadlineAt, executionLeaseUntil: owned.leaseUntil, resultHome: input.home, session: input.session,
     })) return null
@@ -369,6 +373,7 @@ export async function finalizeOwnedJudgeAttempt(input: {
       where: { id: input.judgeAttemptId },
       data: {
         state: terminalState,
+        resultReceivedAt: input.performance?.resultReceivedAt ?? null,
         result: input.projection.result,
         score: input.projection.score ?? null,
         cases: input.projection.cases ?? null,
@@ -448,6 +453,7 @@ async function retryAttemptTransaction(
   if (input.judgeAttemptId && attempt.id !== input.judgeAttemptId) return false
   if (input.judgeId && attempt.judgeId !== input.judgeId) return false
   if (!ACTIVE_ATTEMPT_STATES.includes(attempt.state)) return false
+  if (input.session && !await ownsClaim(tx, attempt, input.session)) return false
   if (input.session && !await executionResultOwned(tx, {
     problemId: submission.problemInternalId!, judgeId: input.judgeId || '',
     storedHome: attempt.homeIdentity, resultHome: input.home, session: input.session,

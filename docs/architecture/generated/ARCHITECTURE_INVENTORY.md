@@ -13,12 +13,12 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 
 | 项目 | 数量 |
 |---|---:|
-| Prisma 模型 | 252 |
+| Prisma 模型 | 253 |
 | Prisma 枚举 | 88 |
 | Legacy route adapters | 19 |
 | Module route adapters | 67 |
 | systemd 单元 | 10 |
-| Referenced environment keys | 622 |
+| Referenced environment keys | 621 |
 
 ## HTTP 适配器归属
 
@@ -207,6 +207,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `Friendship`
 - `GuardianLink`
 - `JudgeAttempt`
+- `JudgeConnectionEvent`
 - `JudgeNode`
 - `JudgeRun`
 - `LoginLog`
@@ -736,7 +737,6 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `JUDGE_FIXED_HOME_MODE`
 - `JUDGE_HOME_MODE`
 - `JUDGE_LOCAL_DATA_ROOT`
-- `JUDGE_NODE_TOKENS_JSON`
 - `JUDGE_PID`
 - `JUDGE_PROGRAM_VERIFICATION_MIN_CREATED_AT`
 - `JUDGE_PROGRAM_VERIFICATION_REQUIRES_HOME`

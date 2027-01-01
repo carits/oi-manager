@@ -407,3 +407,17 @@ CI 宿主实际 ImageOS/ImageVersion、glibc runtime、Node/pnpm/协议与锁摘
 可信自动启动器已经验证并冻结的运行清单，可通过进程内固定 Symbol 传给 Web 的启动身份捕获；捕获必须同时匹配当前 PID、web组件及正式身份契约。可变对象、错误PID、错误组件或不受支持清单均闭合为不可用，不退回另一个来源冒充成功。没有进程桥时保留原受保护文件路径；每个进程只在启动时捕获一次，不按请求刷新或从环境变量伪造提交。
 
 单元回归不能代替部署验收。正式发布后应同时核对 /ops-version、实际 systemd PID、发布清单提交和 BUILD_ID，缺失仍视为未接线；不得手工复制其他组件身份使接口转绿。
+
+## 评测机身份登记
+
+先应用 20261231120000_judge_claim_trace 增量迁移。服务端 JUDGE_NODE_TOKENS_JSON 按节点配置独立随机凭据，JUDGE_HOSTS_JSON 使用相同节点键，值包含唯一 hostId、label 和可选 publicIp、privateIp。示例仅展示登记结构：
+
+```json
+{"judge-a":{"hostId":"host-a","label":"东区","privateIp":"192.0.2.10"}}
+```
+
+每台独立机只安装它自己的凭据并发送带 judgeId 的认证和带 processBootId 的注册。切换时轮换并撤销旧节点凭据，清除非评测机上的旧配置，检查挂载和新会话核验，再开放调度。生产缺少登记、重复主机、复用节点凭据或无效地址会阻止接入。保留 JUDGE_TOKEN 供原有受控服务使用，不能用于生产 WebSocket 注册。仅本机开发兼容无登记模式。注册凭据本身不能证明机器硬件归属，凭据复制时应立即轮换。回退应用保留证据表及独立身份校验。
+
+### 程序验证队列切换
+
+临时止损可在确认严格归属生效后通过受控配置设置 JUDGE_PROGRAM_VERIFICATION_REQUIRES_HOME=true 并滚动重启 API。无归属任务继续等待。切换新调度前核对独立节点登记、身份和能力；严格单归属执行端须具备 program_verification_fixtures_v1。配置 false 后按节点核对领取耗时、旧队列最早时间、异常断连与最近一小时事件。对照 judge_consumer_failed 和 judge_claim_timeout 日志时间，区分连接故障、查询回滚和事务启动失败。切换前排空运行中的程序验证；回退前停止新领取并等待在途租约完成，避免旧服务误认独立会话绑定。

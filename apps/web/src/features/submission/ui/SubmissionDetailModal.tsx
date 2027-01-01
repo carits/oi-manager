@@ -7,6 +7,7 @@ import {
   SubmissionDetailErrorState,
   submissionDetailTitle,
 } from './SubmissionDetailContent'
+import { JudgeHistory } from './JudgeTrace'
 import { useSubmissionDetail } from '../model/useSubmissionDetail'
 import type { SubmissionActivityRef } from '../api/submissionApi'
 
@@ -42,7 +43,10 @@ export function SubmissionDetailModal({
       ) : error && !detail ? (
         <SubmissionDetailErrorState error={error} onRetry={retry} onBack={onClose} />
       ) : detail ? (
-        <SubmissionDetailContent detail={detail} />
+        <>
+          <JudgeHistory id={detail.id} />
+          <SubmissionDetailContent detail={detail} />
+        </>
       ) : null}
     </DetailDialog>
   )

@@ -34,6 +34,7 @@ export default function PlatformAdminPage() {
             <Link prefetch={false} className={styles.actionLink} href="/platform-admin/problems"><span className={styles.actionIcon}><Library size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>题库管理</span></span><ArrowRight size={16} /></Link>
             <Link prefetch={false} className={styles.actionLink} href="/platform-admin/data-market"><span className={styles.actionIcon}><Database size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>数据商品</span></span><ArrowRight size={16} /></Link>
             <Link prefetch={false} className={styles.actionLink} href="/platform-admin/submissions"><span className={styles.actionIcon}><BookOpenCheck size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>评测记录</span></span><ArrowRight size={16} /></Link>
+            <Link prefetch={false} className={styles.actionLink} href="/platform-admin/judges"><span className={styles.actionIcon}><ServerCog size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>评测机</span></span><ArrowRight size={16} /></Link>
           </div>
         </section>
         <section className={styles.section}>

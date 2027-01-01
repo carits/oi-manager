@@ -1,3 +1,4 @@
+import type { JudgeHost } from '../domain/judge-host.policy'
 import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -53,7 +54,7 @@ export function replicaFreshAfter(now = new Date()) {
   return new Date(now.getTime() - seconds * 1000)
 }
 
-export async function registerReplicaNode(payload: RegisterMessage['payload'], send: Sender, database: PrismaClient = prisma) {
+export async function registerReplicaNode(payload: RegisterMessage['payload'], send: Sender, database: PrismaClient = prisma, identity?: { host?: JudgeHost; peerIp: string | null }) {
   if (!isCompatibleJudgeRegistration(payload)) throw new Error('JUDGE_PROTOCOL_INCOMPATIBLE')
   if (payload.capabilities.includes(SINGLE_HOME_INVENTORY_CAPABILITY) && !supportsSingleHomeInventory(payload)) throw new Error('JUDGE_HOME_INVENTORY_CAPABILITY_INVALID')
   if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/.test(payload.judgeId)) throw new Error('JUDGE_ID_INVALID')
@@ -65,6 +66,9 @@ export async function registerReplicaNode(payload: RegisterMessage['payload'], s
     if (node?.connected && node.connectionId && node.lastSeenAt && node.lastSeenAt.getTime() >= now.getTime() - 60_000)
       throw new Error('JUDGE_ID_ALREADY_CONNECTED')
     const data = {
+      hostId: identity?.host?.hostId ?? null, hostLabel: identity?.host?.hostLabel ?? null,
+      hostPublicIp: identity?.host?.hostPublicIp ?? null, hostPrivateIp: identity?.host?.hostPrivateIp ?? null,
+      peerIp: identity?.peerIp ?? null,
       connectionId, connected: true, processBootId: payload.processBootId ?? null,
       runtimeVersion: payload.judgeVersion, protocolVersion: payload.protocolVersion, capabilities: payload.capabilities, lastSeenAt: now,
       executionProfile: PrismaValues.DbNull,
@@ -76,9 +80,17 @@ export async function registerReplicaNode(payload: RegisterMessage['payload'], s
     if (!node) await tx.judgeNode.create({ data: { judgeId: payload.judgeId, ...data } })
     else {
       // 比较旧会话身份；多个 API 实例不能同时取得同一 Judge。
-      const changed = await tx.judgeNode.updateMany({ where: { judgeId: payload.judgeId, connectionId: node.connectionId }, data })
+      const changed = await tx.judgeNode.updateMany({ where: {
+        judgeId: payload.judgeId, connectionId: node.connectionId, connected: node.connected,
+        lastSeenAt: node.lastSeenAt,
+      }, data })
       if (changed.count !== 1) throw new Error('JUDGE_ID_ALREADY_CONNECTED')
     }
+    if (identity) await tx.judgeConnectionEvent.create({ data: {
+      judgeId: payload.judgeId, kind: node ? 'RECONNECTED' : 'REGISTERED', connectionId,
+      hostId: data.hostId, hostLabel: data.hostLabel, publicIp: data.hostPublicIp, privateIp: data.hostPrivateIp,
+      peerIp: data.peerIp, processBootId: data.processBootId, version: data.runtimeVersion, lastSeenAt: now,
+    } })
   }, database)
   connections.set(payload.judgeId, { connectionId, send, replicates: supportsDatasetReplication(payload),
     references: payload.capabilities.includes(DATASET_REFERENCES_CAPABILITY), referenceSequence: 0 })
@@ -87,7 +99,10 @@ export async function registerReplicaNode(payload: RegisterMessage['payload'], s
 }
 
 export async function heartbeatReplicaNode(judgeId: string, connectionId: string) {
-  await prisma.judgeNode.updateMany({ where: { judgeId, connectionId, connected: true }, data: { lastSeenAt: new Date() } })
+  const now = new Date()
+  const changed = await prisma.judgeNode.updateMany({ where: { judgeId, connectionId, connected: true,
+    lastSeenAt: { gte: new Date(now.getTime() - 60_000) } }, data: { lastSeenAt: now } })
+  return changed.count === 1
 }
 
 export function registrationInventoryFilter(judgeId: string, connectionId: string): Prisma.ProblemJudgeHomeWhereInput {
@@ -169,7 +184,7 @@ export async function requestHomeInventory(judgeId: string, problemId: number): 
       where: { problemId, kind: 'RECONCILE', homeEpoch: home.homeEpoch, state: { in: [...homeInventoryPendingStates] } },
       orderBy: { updatedAt: 'desc' },
       take: 20,
-      select: { id: true, metadata: true },
+      select: { id: true, metadata: true, state: true, source: true },
     })
     const existing = pending.find(item => {
       const metadata = item.metadata && typeof item.metadata === 'object' && !Array.isArray(item.metadata)
@@ -179,6 +194,19 @@ export async function requestHomeInventory(judgeId: string, problemId: number): 
     })
     if (existing) {
       const metadata = existing.metadata as Record<string, unknown>
+      // 旧连接的回执已不能生效。仅重排同一题、同一归属版本的只读请求，保留原请求身份。
+      const dispatched = metadata.dispatchedConnectionId
+      if (existing.source === 'judge-home-inventory' && existing.state === 'VERIFYING'
+        && typeof dispatched === 'string' && dispatched && node.connectionId && dispatched !== node.connectionId) {
+        await tx.testdataOperation.updateMany({
+          where: {
+            id: existing.id, problemId, homeEpoch: home.homeEpoch, kind: 'RECONCILE',
+            source: 'judge-home-inventory', state: 'VERIFYING',
+            metadata: { path: ['dispatchedConnectionId'], equals: dispatched },
+          },
+          data: { state: 'REQUESTED', metadata: { requestId: String(metadata.requestId), judgeId, homeEpoch: home.homeEpoch.toString(), phase: 'queued' } },
+        })
+      }
       return { id: existing.id, requestId: String(metadata.requestId), merged: true }
     }
     const requestId = crypto.randomUUID()
@@ -272,10 +300,19 @@ export async function dispatchPendingHomeInventoryRequests(limit = 200) {
   return { scanned: pending.length, submitted, skipped, failed, expired: expired.count }
 }
 
-export async function disconnectReplicaNode(judgeId: string, connectionId: string) {
+export async function disconnectReplicaNode(judgeId: string, connectionId: string, unexpected = false) {
   if (connections.get(judgeId)?.connectionId === connectionId) connections.delete(judgeId)
   if (runtimeLanguages.get(judgeId)?.connectionId === connectionId) runtimeLanguages.delete(judgeId)
-  await prisma.judgeNode.updateMany({ where: { judgeId, connectionId }, data: { connected: false, connectionId: null } })
+  await prisma.$transaction(async tx => {
+    const node = await tx.judgeNode.findFirst({ where: { judgeId, connectionId } })
+    if (!node) return
+    const changed = await tx.judgeNode.updateMany({ where: { judgeId, connectionId }, data: { connected: false, connectionId: null } })
+    if (changed.count) await tx.judgeConnectionEvent.create({ data: {
+      judgeId, kind: unexpected ? 'ABNORMAL_CLOSE' : 'DISCONNECTED', connectionId, hostId: node.hostId, hostLabel: node.hostLabel,
+      publicIp: node.hostPublicIp, privateIp: node.hostPrivateIp, peerIp: node.peerIp,
+      processBootId: node.processBootId, version: node.runtimeVersion, lastSeenAt: node.lastSeenAt,
+    } })
+  })
 }
 
 export async function planDatasetReplicas(manifest: JudgeDatasetManifest, writerId?: string) {

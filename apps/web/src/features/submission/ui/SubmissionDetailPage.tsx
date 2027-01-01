@@ -11,6 +11,7 @@ import {
   SubmissionDetailErrorState,
   submissionDetailTitle,
 } from './SubmissionDetailContent'
+import { JudgeHistory } from './JudgeTrace'
 import { useSubmissionDetail } from '../model/useSubmissionDetail'
 
 interface SubmissionDetailPageProps {
@@ -38,7 +39,10 @@ export function SubmissionDetailPage({ submissionId }: SubmissionDetailPageProps
       ) : error && !detail ? (
         <SubmissionDetailErrorState error={error} onRetry={retry} onBack={() => router.push(listPath)} />
       ) : detail ? (
-        <SubmissionDetailContent detail={detail} />
+        <>
+          <JudgeHistory id={detail.id} />
+          <SubmissionDetailContent detail={detail} />
+        </>
       ) : null}
     </PageFrame>
   )

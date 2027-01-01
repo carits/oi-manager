@@ -1,11 +1,14 @@
 import { canManageTransferAssets } from './problem-transfer-candidate'
+import { verificationFilter } from './problem.verification-filter'
+import { pollVerificationQueue, type VerificationPoll } from './problem.verification-claim'
+import { recoverVerificationTasks, verificationClaimLimit } from './problem.verification-recovery'
 import { canExecuteContributorJob, contributorExecutionAuthority } from './problem-contributor-background'
 import crypto from 'crypto'
 import path from 'node:path'
 import yaml from 'js-yaml'
 import { Prisma } from '@prisma/client'
 import { INTERACTIVE_STD_PREFLIGHT_CAPABILITY, STD_FIXTURE_CHECKER_CAPABILITY, type ProblemConfig } from '@carits/oi-manager-judge-protocol'
-import { executionQueueCandidates, captureExecutionHome, executionHomePredicate, executionHomeJson, executionResultOwned, executionSessionWhere, type JudgeExecutionSession } from '../judge/application/judge-home-execution.service'
+import { verificationHomeRequired, verificationAdmissionRequired, captureFixtureSession, verificationResultOwned, type VerificationScan, executionQueueCandidates, captureExecutionHome, executionHomeJson, executionSessionWhere, type JudgeExecutionSession } from '../judge/application/judge-home-execution.service'
 import { portableProblemConfig } from '../judge/application/judge-portable-config'
 import type { JwtPayload, JudgeProgramKind, JudgeProgramLanguage, JudgeProgramProtocol, LocalJudgeLanguage } from '@oi-manager/shared'
 import {
@@ -853,18 +856,13 @@ async function activeVersionForKind(tx: Prisma.TransactionClient, problemId: num
   return tx.problemJudgeProgramVersion.findFirst({ where: { id: Number(program.currentVersionId), programId: program.id, problemId: String(problemId), lifecycleStatus: 'active', compileStatus: 'passed' } })
 }
 
-export async function claimJudgeProgramVerificationJob(judgeId: string, session?: JudgeExecutionSession) {
-  return prisma.$transaction(async tx => {
-    // Compile/protocol preflight consumes only immutable source plus the
-    // fixture snapshot. It does not read problem test-data Homes. Keep the
-    // legacy gate opt-in so fixed-home deployments cannot strand versions
-    // that have no dataset assignment.
-    const requiresHome = process.env.JUDGE_PROGRAM_VERIFICATION_REQUIRES_HOME === 'true'
-    // Operators may temporarily prioritize a bounded import batch without
-    // cancelling older verification jobs. Remove this after the batch drains.
-    const minCreatedAtText = process.env.JUDGE_PROGRAM_VERIFICATION_MIN_CREATED_AT?.trim()
-    const minCreatedAt = minCreatedAtText ? new Date(minCreatedAtText) : null
-    if (minCreatedAtText && Number.isNaN(minCreatedAt?.getTime())) throw new Error('JUDGE_PROGRAM_VERIFICATION_MIN_CREATED_AT_INVALID')
+export async function claimJudgeProgramVerificationJob(judgeId: string, session?: JudgeExecutionSession,
+  scan: VerificationScan & VerificationPoll = {}) {
+  const requiresHome = verificationHomeRequired(session)
+  if ((verificationAdmissionRequired() || session) && (!session || session.judgeId !== judgeId || !session.languages.length)) return null
+  return pollVerificationQueue(scan, inside => prisma.$transaction(tx => inside(async () => {
+    // 每条查询也受限，避免单个慢查询耗尽整个交互事务。
+    await tx.$queryRaw`SELECT set_config('statement_timeout', '3500ms', true)`
     const supportsInteractivePreflight = session?.capabilities?.includes(INTERACTIVE_STD_PREFLIGHT_CAPABILITY)
     const supportsFixtureChecker = session?.capabilities?.includes(STD_FIXTURE_CHECKER_CAPABILITY)
     // Do not claim exhausted historical jobs: the database caps attemptCount
@@ -872,108 +870,110 @@ export async function claimJudgeProgramVerificationJob(judgeId: string, session?
     for await (const row of executionQueueCandidates<{ id: number; queueId: number; queueTime: Date }>(tx, Prisma.sql`
       SELECT job.id, job.id AS "queueId", job."createdAt" AS "queueTime" FROM "ProblemJudgeProgramVerificationJob" job
       JOIN "ProblemJudgeProgramVersion" version ON version.id = job."versionId"
-      WHERE job.status = 'queued'
-        AND job."attemptCount" < 10
-      ${supportsInteractivePreflight ? Prisma.empty : Prisma.sql`AND (job.report #>> '{verificationEvidence,interactiveConfigSha256}') IS NULL`}
-      ${supportsFixtureChecker ? Prisma.empty : Prisma.sql`AND (job.report #>> '{verificationEvidence,checkerConfigSha256}') IS NULL`}
-      ${requiresHome ? executionHomePredicate({ problem: Prisma.sql`job."problemId"`, judgeId, session, language: Prisma.sql`version.language` }) : Prisma.empty}
-      ${minCreatedAt ? Prisma.sql`AND job."createdAt" >= ${minCreatedAt}` : Prisma.empty}
-    `, { time: Prisma.sql`job."createdAt"`, id: Prisma.sql`job.id`, lock: Prisma.sql`job` })) {
-    const job = await tx.problemJudgeProgramVerificationJob.findUnique({ where: { id: row.id }, include: { Program: true, Version: true, FixtureSet: true } })
-    if (!job || (job.mode === 'compile' ? job.Version.lifecycleStatus !== 'draft' : job.Version.lifecycleStatus !== 'compiled')) {
-      if (job) await tx.problemJudgeProgramVerificationJob.update({ where: { id: job.id }, data: { status: 'cancelled', errorCode: 'PROGRAM_VERSION_STATE_CONFLICT', errorMessage: '版本状态已变化', finishedAt: new Date() } })
-      return null
-    }
-    const evidence = (job.report && typeof job.report === 'object' && !Array.isArray(job.report) ? (job.report as any).verificationEvidence : null) as VerificationEvidenceSnapshot | null
-    if (!await canExecuteContributorJob(tx, Number(job.createdBy), job.problemId, 'program.verify', (job.report as any)?.executionAuthority)) {
-      await tx.problemJudgeProgramVerificationJob.update({ where: { id: job.id }, data: { status: 'cancelled',
-        errorCode: 'CONTRIBUTOR_ACCESS_REVOKED', errorMessage: '程序贡献权限已失效，请重新获取授权后提交', finishedAt: new Date() } })
-      return null
-    }
-    const fixtureSnapshot = evidence?.fixtureSnapshot
-    if (!fixtureSnapshot || fixtureSnapshot.fixtureSetId !== job.fixtureSetId || crypto.createHash('sha256').update(canonical(normalizeFixtures(fixtureSnapshot.fixtures))).digest('hex') !== fixtureSnapshot.fixtureHash) {
-      await tx.problemJudgeProgramVerificationJob.update({ where: { id: job.id }, data: { status: 'failed', errorCode: 'PROGRAM_VERIFICATION_EVIDENCE_INVALID', errorMessage: '验证证据快照缺失或已损坏', finishedAt: new Date() } })
-      return null
-    }
-    const loadDependency = async (snapshot: VerificationVersionSnapshot | null) => {
-      if (!snapshot) return null
-      const version = await tx.problemJudgeProgramVersion.findFirst({ where: { id: snapshot.versionId, programId: snapshot.programId, problemId: String(job.problemId) }, include: { Program: true } })
-      if (!version || version.Program.kind !== snapshot.kind || version.sourceSha256 !== snapshot.sourceSha256) return null
-      return version
-    }
-    const validator = await loadDependency(evidence.dependencySnapshot.validator)
-    const standard = await loadDependency(evidence.dependencySnapshot.standard)
-    if ((evidence.dependencySnapshot.validator && !validator) || (evidence.dependencySnapshot.standard && !standard)) {
-      await tx.problemJudgeProgramVerificationJob.update({ where: { id: job.id }, data: { status: 'failed', errorCode: 'PROGRAM_VERIFICATION_EVIDENCE_INVALID', errorMessage: '验证依赖版本已不存在或哈希不匹配', finishedAt: new Date() } })
-      return null
-    }
-    const selection = await loadProgramProblemConfig(tx, job.problemId)
-    let problemConfig = selection.config
-    if (job.mode === 'preflight' && job.Program.kind === 'standard') {
-      const interactive = problemConfig?.type === 'interactive'
-      const expected = evidence.interactiveConfigSha256
-      if (interactive || expected) {
-        const snapshot = await snapshotInteractiveConfig(job.problemId, selection)
-        if (!expected || !snapshot || snapshot.sha256 !== expected) {
-          await tx.problemJudgeProgramVerificationJob.update({ where: { id: job.id }, data: {
-            status: 'failed', errorCode: 'INTERACTIVE_PREFLIGHT_CONFIG_CHANGED', errorMessage: '交互预检配置已变化，请重新提交预检', finishedAt: new Date(),
-          } })
-          continue
+      ${verificationFilter(judgeId, session)}
+    `, { time: Prisma.sql`job."createdAt"`, id: Prisma.sql`job.id`, lock: Prisma.sql`job`, window: scan })) {
+      const job = await tx.problemJudgeProgramVerificationJob.findUnique({ where: { id: row.id }, include: { Program: true, Version: true } })
+      if (!job || (job.mode === 'compile' ? job.Version.lifecycleStatus !== 'draft' : job.Version.lifecycleStatus !== 'compiled')) {
+        if (job) await tx.problemJudgeProgramVerificationJob.update({ where: { id: job.id }, data: { status: 'cancelled', errorCode: 'PROGRAM_VERSION_STATE_CONFLICT', errorMessage: '版本状态已变化', finishedAt: new Date() } })
+        return null
+      }
+      const evidence = (job.report && typeof job.report === 'object' && !Array.isArray(job.report) ? (job.report as any).verificationEvidence : null) as VerificationEvidenceSnapshot | null
+      if (!await canExecuteContributorJob(tx, Number(job.createdBy), job.problemId, 'program.verify', (job.report as any)?.executionAuthority)) {
+        await tx.problemJudgeProgramVerificationJob.update({ where: { id: job.id }, data: { status: 'cancelled',
+          errorCode: 'CONTRIBUTOR_ACCESS_REVOKED', errorMessage: '程序贡献权限已失效，请重新获取授权后提交', finishedAt: new Date() } })
+        return null
+      }
+      const fixtureSnapshot = evidence?.fixtureSnapshot
+      if (!fixtureSnapshot || !evidence?.dependencySnapshot || !Array.isArray(fixtureSnapshot.fixtures)
+        || !Object.prototype.hasOwnProperty.call(evidence.dependencySnapshot, 'validator')
+        || !Object.prototype.hasOwnProperty.call(evidence.dependencySnapshot, 'standard')
+        || fixtureSnapshot.fixtureSetId !== job.fixtureSetId || crypto.createHash('sha256').update(canonical(normalizeFixtures(fixtureSnapshot.fixtures))).digest('hex') !== fixtureSnapshot.fixtureHash) {
+        await tx.problemJudgeProgramVerificationJob.update({ where: { id: job.id }, data: { status: 'failed', errorCode: 'PROGRAM_VERIFICATION_EVIDENCE_INVALID', errorMessage: '验证证据快照缺失或已损坏', finishedAt: new Date() } })
+        return null
+      }
+      const loadDependency = async (snapshot: VerificationVersionSnapshot | null) => {
+        if (!snapshot) return null
+        const version = await tx.problemJudgeProgramVersion.findFirst({ where: { id: snapshot.versionId, programId: snapshot.programId, problemId: String(job.problemId) }, include: { Program: true } })
+        if (!version || version.Program.kind !== snapshot.kind || version.sourceSha256 !== snapshot.sourceSha256
+          || version.language !== snapshot.language || version.protocol !== snapshot.protocol) return null
+        return version
+      }
+      const validator = await loadDependency(evidence.dependencySnapshot.validator)
+      const standard = await loadDependency(evidence.dependencySnapshot.standard)
+      if ((evidence.dependencySnapshot.validator && !validator) || (evidence.dependencySnapshot.standard && !standard)) {
+        await tx.problemJudgeProgramVerificationJob.update({ where: { id: job.id }, data: { status: 'failed', errorCode: 'PROGRAM_VERIFICATION_EVIDENCE_INVALID', errorMessage: '验证依赖版本已不存在或哈希不匹配', finishedAt: new Date() } })
+        return null
+      }
+      // 编译无需加载题目的正式测试数据、校验器或交互配置。
+      const selection = job.mode === 'compile' ? { config: {} as ProblemConfig, slot: undefined }
+        : await loadProgramProblemConfig(tx, job.problemId)
+      let problemConfig = selection.config
+      if (job.mode === 'preflight' && job.Program.kind === 'standard') {
+        const interactive = problemConfig?.type === 'interactive'
+        const expected = evidence.interactiveConfigSha256
+        if (interactive || expected) {
+          const snapshot = await snapshotInteractiveConfig(job.problemId, selection)
+          if (!expected || !snapshot || snapshot.sha256 !== expected) {
+            await tx.problemJudgeProgramVerificationJob.update({ where: { id: job.id }, data: {
+              status: 'failed', errorCode: 'INTERACTIVE_PREFLIGHT_CONFIG_CHANGED', errorMessage: '交互预检配置已变化，请重新提交预检', finishedAt: new Date(),
+            } })
+            continue
+          }
+          if (!supportsInteractivePreflight) continue
+          problemConfig = snapshot.config
+        } else if (usesCustomChecker(problemConfig) || evidence.checkerConfigSha256) {
+          const snapshot = await snapshotCheckerConfig(job.problemId, selection)
+          if (!snapshot || snapshot.sha256 !== evidence.checkerConfigSha256) {
+            await tx.problemJudgeProgramVerificationJob.update({ where: { id: job.id }, data: {
+              status: 'failed', errorCode: 'STANDARD_PREFLIGHT_CHECKER_CHANGED', errorMessage: 'STD 预检的 Checker 或配置已变化，请重新提交预检', finishedAt: new Date(),
+            } })
+            continue
+          }
+          if (!supportsFixtureChecker) continue
+          problemConfig = snapshot.config
         }
-        if (!supportsInteractivePreflight) continue
-        problemConfig = snapshot.config
-      } else if (usesCustomChecker(problemConfig) || evidence.checkerConfigSha256) {
+      } else if (job.mode === 'preflight' && standard && usesCustomChecker(problemConfig)) {
         const snapshot = await snapshotCheckerConfig(job.problemId, selection)
-        if (!snapshot || snapshot.sha256 !== evidence.checkerConfigSha256) {
+        if (!snapshot) {
           await tx.problemJudgeProgramVerificationJob.update({ where: { id: job.id }, data: {
-            status: 'failed', errorCode: 'STANDARD_PREFLIGHT_CHECKER_CHANGED', errorMessage: 'STD 预检的 Checker 或配置已变化，请重新提交预检', finishedAt: new Date(),
+            status: 'failed', errorCode: 'STANDARD_CHECKER_REQUIRED', errorMessage: '联调缺少可用的 Checker 源码', finishedAt: new Date(),
           } })
           continue
         }
-        if (!supportsFixtureChecker) continue
         problemConfig = snapshot.config
       }
-    } else if (job.mode === 'preflight' && standard && usesCustomChecker(problemConfig)) {
-      const snapshot = await snapshotCheckerConfig(job.problemId, selection)
-      if (!snapshot) {
-        await tx.problemJudgeProgramVerificationJob.update({ where: { id: job.id }, data: {
-          status: 'failed', errorCode: 'STANDARD_CHECKER_REQUIRED', errorMessage: '联调缺少可用的 Checker 源码', finishedAt: new Date(),
-        } })
-        continue
+      const admission = {
+        problemId: String(job.problemId), judgeId, session, config: problemConfig,
+        languages: [job.Version.language, ...[validator?.language, standard?.language].filter((language): language is string => Boolean(language))],
       }
-      problemConfig = snapshot.config
-    }
-    const home = await captureExecutionHome(tx, {
-      problemId: String(job.problemId), judgeId, session,
-      config: problemConfig,
-      languages: [job.Version.language, ...[validator?.language, standard?.language].filter((language): language is string => Boolean(language))],
-    })
-    if (home === null) continue
-    const fencingToken = crypto.randomUUID()
-    const changed = await tx.problemJudgeProgramVerificationJob.updateMany({
-      where: { id: job.id, status: 'queued' },
-      data: { status: 'running', homeIdentity: executionHomeJson(home), executionDeadlineAt: null, judgeId, fencingToken, leaseExpiresAt: new Date(Date.now() + 10 * 60_000), startedAt: new Date(), attemptCount: { increment: 1 } },
-    })
-    if (!changed.count) return null
-    return {
-      home,
-      taskType: 'judge_program_verification' as const,
-      jobId: String(job.id), problemId: String(job.problemId), programId: String(job.programId), versionId: String(job.versionId), fixtureSetId: String(job.fixtureSetId), fencingToken,
-      mode: job.mode as 'compile' | 'preflight', kind: job.Program.kind as JudgeProgramKind, language: job.Version.language as LocalJudgeLanguage, protocol: job.Version.protocol,
-      source: job.Version.source, fixtures: fixtureSnapshot.fixtures,
-      knownSubtaskIds: (problemConfig?.subtasks || []).map((item: any, index: number) => Number(item.id || index + 1)), problemConfig,
-      standardFileIo: job.Program.kind === 'standard' ? standardProgramFileIo(job.Version.protocolConfig) : undefined,
-      integration: { validator: validator ? { language: validator.language, source: validator.source } : undefined, standard: standard ? { language: standard.language as LocalJudgeLanguage, source: standard.source, fileIo: standardProgramFileIo(standard.protocolConfig) } : undefined },
-    }
+      const home = requiresHome ? await captureExecutionHome(tx, { ...admission, requireHome: true }) : undefined
+      const binding = requiresHome ? undefined : await captureFixtureSession(tx, admission)
+      if (home === null || binding === null) continue
+      const fencingToken = crypto.randomUUID()
+      const changed = await tx.problemJudgeProgramVerificationJob.updateMany({
+        where: { id: job.id, status: 'queued' },
+        data: { status: 'running', homeIdentity: binding ?? executionHomeJson(home), executionDeadlineAt: null, judgeId, fencingToken, leaseExpiresAt: new Date(Date.now() + 10 * 60_000), startedAt: new Date(), attemptCount: { increment: 1 } },
+      })
+      if (!changed.count) return null
+      return {
+        home,
+        taskType: 'judge_program_verification' as const,
+        jobId: String(job.id), problemId: String(job.problemId), programId: String(job.programId), versionId: String(job.versionId), fixtureSetId: String(job.fixtureSetId), fencingToken,
+        mode: job.mode as 'compile' | 'preflight', kind: job.Program.kind as JudgeProgramKind, language: job.Version.language as LocalJudgeLanguage, protocol: job.Version.protocol,
+        source: job.Version.source, fixtures: fixtureSnapshot.fixtures,
+        knownSubtaskIds: (problemConfig?.subtasks || []).map((item: any, index: number) => Number(item.id || index + 1)), problemConfig,
+        standardFileIo: job.Program.kind === 'standard' ? standardProgramFileIo(job.Version.protocolConfig) : undefined,
+        integration: { validator: validator ? { language: validator.language, source: validator.source } : undefined, standard: standard ? { language: standard.language as LocalJudgeLanguage, source: standard.source, fileIo: standardProgramFileIo(standard.protocolConfig) } : undefined },
+      }
     }
     return null
-  }, { timeout: 30_000 })
+  }), { timeout: 8_000 }))
 }
 
 export async function finalizeJudgeProgramVerificationJob(judgeId: string, payload: any, session?: JudgeExecutionSession) {
   return prisma.$transaction(async tx => {
     const job = await tx.problemJudgeProgramVerificationJob.findFirst({ where: { id: Number(payload?.jobId), judgeId, fencingToken: String(payload?.fencingToken || ''), status: 'running' }, include: { Version: true, Program: true } })
-    if (!job || !await executionResultOwned(tx, {
+    if (!job || !await verificationResultOwned(tx, {
       problemId: String(job.problemId), judgeId, storedHome: job.homeIdentity, executionDeadlineAt: job.executionDeadlineAt, executionLeaseUntil: job.leaseExpiresAt, resultHome: payload?.home, session,
     })) return { stale: true }
     const authority=(job.report as {executionAuthority?:{transferId?:string}}|null)?.executionAuthority
@@ -1011,7 +1011,11 @@ export async function finalizeJudgeProgramVerificationJob(judgeId: string, paylo
 }
 
 export async function recoverJudgeProgramVerificationJobs(judgeId: string, session?: JudgeExecutionSession) {
-  return prisma.problemJudgeProgramVerificationJob.updateMany({ where: { judgeId, status: 'running', ...executionSessionWhere(session) }, data: { status: 'queued', judgeId: null, fencingToken: null, leaseExpiresAt: null, startedAt: null } })
+  return prisma.$transaction(tx => recoverVerificationTasks(tx, { kind: 'session', judgeId, sessionWhere: executionSessionWhere(session, Boolean(session?.connectionId)) }))
+}
+
+export async function sweepJudgeProgramVerificationJobs(expiredBefore?: Date) {
+  return prisma.$transaction(tx => recoverVerificationTasks(tx, { kind: 'sweep', expiredBefore }))
 }
 
 export async function updateJudgeProgram(input: { user: JwtPayload; problemId: string; programId: string; currentVersionId?: string; name?: string; status?: string; expectedRevision?: number }) {

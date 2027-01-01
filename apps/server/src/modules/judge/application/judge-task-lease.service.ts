@@ -1,6 +1,7 @@
+import { ownsClaim } from './judge-session.service'
 import { Prisma } from '@prisma/client'
 import type { JudgeTaskProgress, JudgeExecutionTaskType, JudgeHomeTaskReference } from '@carits/oi-manager-judge-protocol'
-import { executionResultOwned, type JudgeExecutionSession } from './judge-home-execution.service'
+import { executionResultOwned, verificationResultOwned, type JudgeExecutionSession } from './judge-home-execution.service'
 import { recordDatasetExecutionClaim } from './judge-task-pin-recovery.service'
 
 const LEASE_MS = 120_000
@@ -84,13 +85,19 @@ async function row(tx: Prisma.TransactionClient, task: ExecutionTask, judgeId: s
 }
 async function owned(tx: Prisma.TransactionClient, task: ExecutionTask, judgeId: string, session?: JudgeExecutionSession) {
   const value = await row(tx, task, judgeId)
-  return value && await executionResultOwned(tx, {
+  const check = task.taskType === 'judge_program_verification' ? verificationResultOwned : executionResultOwned
+  return value && await check(tx, {
     problemId: value.problemId, judgeId, storedHome: value.homeIdentity, resultHome: task.home, session,
   }) ? value : null
 }
 export async function initializeExecutionLease(tx: Prisma.TransactionClient, task: ExecutionTask,
   judgeId: string, session: JudgeExecutionSession | undefined, budgetMs: number, now = new Date()) {
   if (!task.fencingToken || !lanes[task.taskType]) return null
+  if (task.taskType === 'submission') {
+    if (!/^[1-9][0-9]{0,9}$/.test(task.judgeAttemptId!) || Number(task.judgeAttemptId) > 2147483647) return null
+    const attempt = await tx.judgeAttempt.findUnique({ where: { id: Number(task.judgeAttemptId) }, select: { claimConnectionId: true } })
+    if (!attempt || !await ownsClaim(tx, attempt, session)) return null
+  }
   const current = await owned(tx, task, judgeId, session)
   if (!current?.lease || current.lease <= now) return null
   if (task.home && ['submission', 'hack', 'candidate_evaluation', 'quality_evaluation_verification'].includes(task.taskType)) {
@@ -119,10 +126,17 @@ export function validTaskProgress(value: unknown): value is JudgeTaskProgress {
 export async function renewExecutionLease(tx: Prisma.TransactionClient, progress: JudgeTaskProgress,
   judgeId: string, session?: JudgeExecutionSession, now = new Date()) {
   if (!validTaskProgress(progress)) return false
+  if (progress.taskType === 'submission') {
+    if (!/^[1-9][0-9]{0,9}$/.test(progress.judgeAttemptId!) || Number(progress.judgeAttemptId) > 2147483647) return false
+    const attempt = await tx.judgeAttempt.findUnique({ where: { id: Number(progress.judgeAttemptId) }, select: { claimConnectionId: true } })
+    if (!attempt || !await ownsClaim(tx, attempt, session)) return false
+  }
   const current = await owned(tx, progress, judgeId, session)
   if (!current?.deadline || current.deadline <= now || !current.lease || current.lease <= now) return false
   const lane = taskLane(progress)
+  const evidence = progress.taskType === 'submission'
+    ? Prisma.sql`, "progressReceivedAt" = COALESCE(t."progressReceivedAt", ${now})` : Prisma.empty
   return await tx.$executeRaw`UPDATE ${column(lane.table)} t
-    SET ${column(lane.lease)} = LEAST(t."executionDeadlineAt", ${new Date(now.getTime() + LEASE_MS)})
+    SET ${column(lane.lease)} = LEAST(t."executionDeadlineAt", ${new Date(now.getTime() + LEASE_MS)})${evidence}
     WHERE ${where(progress, judgeId)} AND t."executionDeadlineAt" > ${now} AND t.${column(lane.lease)} > ${now}` === 1
 }

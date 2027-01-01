@@ -22,8 +22,11 @@ import type { JudgeHomeTaskReference } from '@carits/oi-manager-judge-protocol'
 import { portableProblemConfig } from '../modules/judge/application/judge-portable-config'
 import { registerReplicaNode, disconnectReplicaNode, heartbeatReplicaNode, dispatchReplicaPlans, dispatchPendingHomeInventoryRequests, acceptReplicaStatus, acceptHomeDatasetQuote, reconcileReplicaInventory, judgeCanReadDataset, replicatedJudgeData, judgeLocalDataMode, judgeLocalDataPath, requestHomeInventory, registrationInventoryFilter } from '../modules/judge/application/judge-data-replica.service'
 import { singleHomeMode, acceptHomeCapacityReport, settleHomeCapacityReservation } from '../modules/judge/application/judge-home-capacity.service'
-import { parseJudgeNodeCredentials, authenticateJudgeNode } from '../modules/judge/domain/judge-node-auth.policy'
+import { attachJudgeCounters } from '../modules/judge/application/judge-trace.service'
+import { judgeRegistry, validNodeName, type JudgeHost } from '../modules/judge/domain/judge-host.policy'
+import { authenticateJudgeNode } from '../modules/judge/domain/judge-node-auth.policy'
 import { logger } from '../lib/logger'
+import { pollJudgeClaim } from '../modules/judge/application/judge-claim.policy'
 import { onSubmissionJudged } from '../lib/submission-sync'
 import { normalizeResult } from '../lib/result-enum'
 import path from 'path'
@@ -46,7 +49,7 @@ import {
   retryOwnedJudgeAttempt,
 } from '../modules/judge/application/judge-run.service'
 import { claimDataGenerationJob, finalizeDataGenerationJob, recoverDataGenerationJob } from '../modules/problem/problem.data-generation.service'
-import { claimJudgeProgramVerificationJob, finalizeJudgeProgramVerificationJob, recoverJudgeProgramVerificationJobs } from '../modules/problem/problem.judge-program.service'
+import { claimJudgeProgramVerificationJob, finalizeJudgeProgramVerificationJob, recoverJudgeProgramVerificationJobs, sweepJudgeProgramVerificationJobs } from '../modules/problem/problem.judge-program.service'
 import { judgeLaneForDispatch } from '../modules/judge/domain/judge-lane-policy'
 import { claimCandidateEvaluationRun, finalizeCandidateEvaluationRun, recoverCandidateEvaluationRuns } from '../modules/problem/problem.candidate-evaluation.service'
 import { claimQualityVerificationJob, finalizeQualityVerificationJob, recoverQualityVerificationJobs } from '../modules/problem/problem.quality.service'
@@ -61,6 +64,7 @@ const generateId = () => Math.random().toString(36).substring(2, 10)
 
 // 评测机连接信息
 interface JudgeConnection {
+  hostId: string | null
   ws: WebSocket
   judgeId: string
   languages: string[]
@@ -74,8 +78,8 @@ interface JudgeConnection {
 }
 
 function executionSessionFor(connection: JudgeConnection | undefined): JudgeExecutionSession | undefined {
-  if (!connection?.replicaConnectionId || !connection.processBootId) return undefined
-  return { judgeId: connection.judgeId, connectionId: connection.replicaConnectionId, processBootId: connection.processBootId,
+  if (!connection?.replicaConnectionId) return undefined
+  return { hostId: connection.hostId, judgeId: connection.judgeId, connectionId: connection.replicaConnectionId, processBootId: connection.processBootId ?? '',
     languages: connection.languages, capabilities: connection.capabilities }
 }
 
@@ -275,6 +279,13 @@ export async function claimNextQueuedHack(judgeId: string, session?: JudgeExecut
   }
 }
 
+function recordClaimTimeout(judgeId: string, kind: 'QUERY_TIMEOUT' | 'START_TIMEOUT') {
+  logger.warn('judge_claim_timeout', { action: 'judge_consumer', metadata: { judgeId, kind } })
+  void prisma.judgeConnectionEvent.create({ data: { judgeId, kind } }).catch(() => {
+    logger.warn('judge_claim_timeout_event_unavailable', { action: 'judge_consumer', metadata: { judgeId } })
+  })
+}
+
 class JudgeConsumer {
   consuming: boolean = false
   processing: Map<string, {
@@ -291,6 +302,7 @@ class JudgeConsumer {
   ws: WebSocket
   judgeId: string
   laneCursor = 0
+  private readonly verificationScan = { onTimeout: () => recordClaimTimeout(this.judgeId, 'QUERY_TIMEOUT') }
 
   constructor(ws: WebSocket, judgeId: string, concurrency: number = 1) {
     this.ws = ws
@@ -314,7 +326,12 @@ class JudgeConsumer {
       // 从 Submission 表取任务（原子：查询 + 更新状态）
       changeCount(judgeClaims, this.judgeId, 1)
       let task: DispatchTask | null
-      try { task = await this.fetchNextTask() }
+      try {
+        task = await pollJudgeClaim(() => this.fetchNextTask(), () => {
+          recordClaimTimeout(this.judgeId, 'START_TIMEOUT')
+          logger.warn('judge_claim_start_timeout', { action: 'judge_consumer', metadata: { judgeId: this.judgeId } })
+        })
+      }
       finally { changeCount(judgeClaims, this.judgeId, -1) }
       if (!task) {
         await new Promise(resolve => setTimeout(resolve, 1000))
@@ -380,7 +397,7 @@ class JudgeConsumer {
         ? await this.fetchNextSubmissionTask()
         : lane === 'hack'
           ? await this.fetchNextHackTask()
-          : await claimQualityVerificationJob(this.judgeId, this.executionSession) || await claimJudgeProgramVerificationJob(this.judgeId, this.executionSession) || await claimDataGenerationJob(this.judgeId, this.executionSession) || await claimCandidateEvaluationRun(this.judgeId, this.executionSession)
+          : await claimQualityVerificationJob(this.judgeId, this.executionSession) || await claimJudgeProgramVerificationJob(this.judgeId, this.executionSession, this.verificationScan) || await claimDataGenerationJob(this.judgeId, this.executionSession) || await claimCandidateEvaluationRun(this.judgeId, this.executionSession)
       if (task) return task
     }
     return null
@@ -537,13 +554,16 @@ type DispatchTask = JudgeTask | HackTask | DataGenerationTask | CandidateEvaluat
  */
 export function initJudgeWebSocket(server: import('node:http').Server) {
   acceptingJudgeTasks = true
+  attachJudgeCounters(() => getJudgeStatus().judges)
   const strictHome = singleHomeMode() === 'strict'
-  const nodeCredentials = strictHome ? parseJudgeNodeCredentials(process.env.JUDGE_NODE_TOKENS_JSON) : null
+  const registry = judgeRegistry(process.env)
+  const nodeCredentials = registry?.credentials
+  if (strictHome && !registry) throw new Error('JUDGE_NODE_CREDENTIALS_REQUIRED')
   const judgeToken = process.env.JUDGE_TOKEN?.trim()
   const allowUnauthenticatedLocalJudge =
     process.env.ALLOW_UNAUTHENTICATED_JUDGE === 'true'
 
-  if (!strictHome && !judgeToken && !allowUnauthenticatedLocalJudge) {
+  if (!nodeCredentials && !judgeToken && !allowUnauthenticatedLocalJudge) {
     logger.error('judge_ws_no_token', {
       message: 'JUDGE_TOKEN must be set unless loopback-only development is explicitly enabled'
     })
@@ -584,10 +604,7 @@ export function initJudgeWebSocket(server: import('node:http').Server) {
         where: { status: { in: ['running', 'finalizing'] }, leaseExpiresAt: { lt: new Date() } },
         data: { status: 'queued', judgeId: null, fencingToken: null, leaseExpiresAt: null, startedAt: null },
       })
-      const staleVerification = await prisma.problemJudgeProgramVerificationJob.updateMany({
-        where: { status: 'running', leaseExpiresAt: { lt: new Date() } },
-        data: { status: 'queued', judgeId: null, fencingToken: null, leaseExpiresAt: null, startedAt: null },
-      })
+      const staleVerification = await sweepJudgeProgramVerificationJobs(new Date())
       const staleCandidateEvaluation = await prisma.candidateEvaluationRun.updateMany({
         where: { status: 'running', leaseExpiresAt: { lt: new Date() } },
         data: { status: 'queued', judgeId: null, fencingToken: null, leaseExpiresAt: null, startedAt: null },
@@ -618,11 +635,23 @@ export function initJudgeWebSocket(server: import('node:http').Server) {
       clientIp === '::1' ||
       clientIp === '::ffff:127.0.0.1'
     const requiresAuth =
-      strictHome || Boolean(judgeToken) || !allowUnauthenticatedLocalJudge || !isLoopback
+      Boolean(nodeCredentials) || Boolean(judgeToken) || !allowUnauthenticatedLocalJudge || !isLoopback
 
     // 从 URL query 或 first message 中获取 token
     let authenticated = !requiresAuth
     let authenticatedJudgeId: string | null = null
+    if (!registry && !isLoopback) {
+      ws.close(1008, 'Independent judge credentials required')
+      return
+    }
+    let registering = false
+    const peerIp = clientIp?.replace(/^::ffff:(?=\d+\.)/, '') ?? null
+    const rejected = async (judgeId: unknown, kind: string) => {
+      ws.close(kind === 'DUPLICATE' ? 1013 : 1008, kind === 'DUPLICATE' ? 'Judge registration temporarily unavailable' : 'Judge registration rejected')
+      await prisma.judgeConnectionEvent.create({ data: {
+        judgeId: validNodeName(judgeId) ? judgeId : 'unknown', kind, peerIp,
+      } })
+    }
 
     logger.info('judge_ws_connected', {
       action: 'judge_ws',
@@ -640,7 +669,7 @@ export function initJudgeWebSocket(server: import('node:http').Server) {
 
     // 认证超时：10 秒内必须完成认证
     const authTimeout = setTimeout(() => {
-      if (!authenticated) {
+      if (ws.readyState === WebSocket.OPEN && !judges.has(ws)) {
         logger.warn('judge_ws_auth_timeout', { action: 'judge_ws' })
         ws.send(JSON.stringify({ type: 'error', payload: { message: 'Authentication timeout' } }))
         ws.close()
@@ -649,36 +678,61 @@ export function initJudgeWebSocket(server: import('node:http').Server) {
 
     let storageMessages: Promise<void> = Promise.resolve()
     ws.on('message', async (data) => {
+      if (ws.readyState !== WebSocket.OPEN) return
       try {
         const msg = JSON.parse(data.toString())
 
         // 认证消息
         if (msg.type === 'auth') {
+          if (authenticatedJudgeId || registering || judges.has(ws)) {
+            await rejected(msg.payload?.judgeId, 'REAUTH')
+            return
+          }
           const nodeIdentity = nodeCredentials ? authenticateJudgeNode(nodeCredentials, msg.payload) : null
           if ((nodeCredentials && !nodeIdentity) || (!nodeCredentials && judgeToken && msg.payload?.token !== judgeToken)) {
+            await rejected(msg.payload?.judgeId, 'DENIED')
             logger.warn('judge_ws_auth_failed', { action: 'judge_ws' })
             clearTimeout(authTimeout)
-            ws.send(JSON.stringify({ type: 'error', payload: { message: 'Invalid token' } }))
-            ws.close()
+            authenticated = false
             return
           }
           authenticated = true
           authenticatedJudgeId = nodeIdentity
-          clearTimeout(authTimeout)
           ws.send(JSON.stringify({ type: 'auth_success' }))
           return
         }
 
         // 未认证时拒绝其他消息
         if (!authenticated) {
+          if (msg.type === 'register') {
+            await rejected(msg.payload?.judgeId, 'DENIED')
+            return
+          }
           ws.send(JSON.stringify({ type: 'error', payload: { message: 'Not authenticated' } }))
           return
         }
 
-        if (strictHome && msg.type === 'register' && msg.payload?.judgeId !== authenticatedJudgeId) {
-          ws.close(1008, 'Judge identity does not match credential')
+        if (msg.type === 'register') {
+          const id = msg.payload?.judgeId
+          if (registry && (id !== authenticatedJudgeId || !msg.payload?.processBootId)) {
+            await rejected(id, 'MISMATCH')
+            return
+          }
+          if (registering || judges.has(ws)) {
+            await rejected(id, 'DUPLICATE')
+            return
+          }
+          registering = true
+          try {
+            await handleRegister(ws, msg.payload, { host: registry?.hosts.get(id), peerIp })
+            clearTimeout(authTimeout)
+          } catch (error) {
+            await rejected(id, error instanceof Error && (error.message === 'JUDGE_ID_ALREADY_CONNECTED'
+              || ('code' in error && error.code === 'P2002')) ? 'DUPLICATE' : 'INVALID')
+          }
           return
         }
+        if (!judges.has(ws)) return
         // 同一节点的报告、Quote 和回执按到达顺序处理；等待期间不阻塞心跳与结果。
         if (/^(capacity_|dataset_|home_inventory)/.test(msg.type)) {
           const pending = storageMessages.then(() => handleMessage(ws, msg))
@@ -705,15 +759,18 @@ export function initJudgeWebSocket(server: import('node:http').Server) {
       }
     })
 
-    ws.on('close', async () => {
+    ws.on('close', async code => {
       clearTimeout(authTimeout)
       const judge = judges.get(ws)
       if (judge) {
         // 断连时精准恢复该评测机的任务
         await judge.consumer?.destroy()
         if (judge.replicaConnectionId) {
-          await markHomesStaleForJudgeConnection(judge.judgeId, judge.replicaConnectionId)
-          await disconnectReplicaNode(judge.judgeId, judge.replicaConnectionId)
+          try {
+            await markHomesStaleForJudgeConnection(judge.judgeId, judge.replicaConnectionId)
+          } finally {
+            await disconnectReplicaNode(judge.judgeId, judge.replicaConnectionId, ![1000, 1001, 1012].includes(code))
+          }
         }
 
         logger.info('judge_ws_disconnected', {
@@ -788,7 +845,7 @@ async function recoverAllStaleTasks() {
       data: { judgeId: null, judgeStarted: null, fencingToken: null, leaseExpiresAt: null },
     })
     const recoveredGeneration = await prisma.problemDataGenerationJob.updateMany({ where: { status: { in: ['running', 'finalizing'] }, ...(strict ? { leaseExpiresAt: { lt: now } } : {}) }, data: { status: 'queued', judgeId: null, fencingToken: null, leaseExpiresAt: null, startedAt: null } })
-    const recoveredVerification = await prisma.problemJudgeProgramVerificationJob.updateMany({ where: { status: 'running', ...(strict ? { leaseExpiresAt: { lt: now } } : {}) }, data: { status: 'queued', judgeId: null, fencingToken: null, leaseExpiresAt: null, startedAt: null } })
+    const recoveredVerification = await sweepJudgeProgramVerificationJobs(strict ? now : undefined)
     const recoveredCandidateEvaluation = await prisma.candidateEvaluationRun.updateMany({ where: { status: 'running', ...(strict ? { leaseExpiresAt: { lt: now } } : {}) }, data: { status: 'queued', judgeId: null, fencingToken: null, leaseExpiresAt: null, startedAt: null } })
     const recoveredQualityVerification = await prisma.qualityEvaluationJob.updateMany({ where: { status: 'QUEUED', verificationStatus: 'running', ...(strict ? { verificationLeaseExpiresAt: { lt: now } } : {}) }, data: { verificationStatus: 'pending', verificationJudgeId: null, verificationFencingToken: null, verificationLeaseExpiresAt: null } })
 
@@ -814,7 +871,10 @@ async function handleMessage(ws: WebSocket, msg: any) {
   if (heartbeat.handled) {
     judgeHeartbeats.set(ws, Date.now())
     const connection = judges.get(ws)
-    if (connection?.replicaConnectionId) await heartbeatReplicaNode(connection.judgeId, connection.replicaConnectionId)
+    if (connection?.replicaConnectionId && !await heartbeatReplicaNode(connection.judgeId, connection.replicaConnectionId)) {
+      ws.close(1008, 'Judge session expired')
+      return
+    }
     if (heartbeat.reply) {
       ws.send(JSON.stringify({ type: heartbeat.reply }))
     }
@@ -867,17 +927,6 @@ async function handleMessage(ws: WebSocket, msg: any) {
       await reconcileHomeInventory(connection.judgeId, connection.replicaConnectionId, msg.payload)
       break
     }
-    case 'register':
-      try {
-        await handleRegister(ws, msg.payload)
-      } catch (error) {
-        // 旧 API 的会话占用尚未过期时，让 Judge 断开并按原有重连节奏重新注册。
-        if (!judges.has(ws) && ws.readyState === WebSocket.OPEN) {
-          ws.close(1013, 'Judge registration temporarily unavailable')
-        }
-        throw error
-      }
-      break
     case 'start':
       await handleStart(ws, msg.payload)
       break
@@ -967,7 +1016,7 @@ async function handleQualityEvaluationVerificationResult(ws: WebSocket, payload:
 /**
  * 处理评测机注册
  */
-async function handleRegister(ws: WebSocket, payload: RegisterMessage['payload']) {
+async function handleRegister(ws: WebSocket, payload: RegisterMessage['payload'], identity: { host?: JudgeHost; peerIp: string | null }) {
   if (!isCompatibleJudgeRegistration(payload)) {
     ws.send(JSON.stringify({ type: 'error', payload: { code: 'JUDGE_PROTOCOL_INCOMPATIBLE', message: 'Judge protocol or capabilities are incompatible', acceptedProtocol: JUDGE_PROTOCOL_RANGE } }))
     ws.close(1002, 'Incompatible judge protocol')
@@ -981,11 +1030,15 @@ async function handleRegister(ws: WebSocket, payload: RegisterMessage['payload']
   const { judgeId, languages, judgeVersion, protocolVersion, capabilities } = payload
 
   if (judges.has(ws) || [...judges.values()].some(connection => connection.judgeId === judgeId)) {
-    ws.close(1008, 'Duplicate judge identity')
+    throw new Error('JUDGE_ID_ALREADY_CONNECTED')
+  }
+  const replicaConnectionId = await registerReplicaNode(payload, message => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message)) }, prisma, identity)
+  if (ws.readyState !== WebSocket.OPEN) {
+    await disconnectReplicaNode(judgeId, replicaConnectionId)
     return
   }
-  const replicaConnectionId = await registerReplicaNode(payload, message => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message)) })
   judges.set(ws, {
+    hostId: identity.host?.hostId ?? null,
     ws,
     judgeId,
     languages,
@@ -1291,6 +1344,9 @@ export function getJudgeStatus() {
       languages: j.languages,
       consuming: j.consumer?.consuming || false,
       concurrency: j.consumer?.concurrency || 0,
+      connectionId: j.replicaConnectionId,
+      heartbeat: judgeHeartbeats.get(j.ws) ?? null,
+      submissionCount: Array.from(j.consumer?.processing.values() ?? []).filter(task => task.taskType === 'submission').length,
       processingCount: j.consumer?.processing.size || 0
     }))
   }

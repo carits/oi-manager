@@ -4,6 +4,9 @@ import { WebSocket } from 'ws'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { JUDGE_CAPABILITIES, JUDGE_PROTOCOL_VERSION } from '@carits/oi-manager-judge-protocol'
 
+vi.mock('../src/prisma', () => ({
+  prisma: { judgeConnectionEvent: { create: vi.fn().mockResolvedValue({}) } },
+}))
 const replicaRegistration = vi.hoisted(() => vi.fn())
 vi.mock('../src/modules/judge/application/judge-data-replica.service', async importOriginal => ({
   ...await importOriginal<typeof import('../src/modules/judge/application/judge-data-replica.service')>(),

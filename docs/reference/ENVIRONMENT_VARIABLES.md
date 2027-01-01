@@ -38,7 +38,9 @@ source_of_truth: process.env usage, environment examples, Playwright configurati
 | `DISABLE_BACKGROUND_JOBS` | 否 | `false` | E2E 关闭后台任务 |
 | `CONTRIBUTION_REWARD_MODE` | 否 | `enabled` | `observe` 只统计到期待结算奖励且不领取租约；`enabled` 启用持久 Worker 入账 |
 | `ADMIN_DIRECT_VALIDATOR_ACTIVATION` | 否 | `true` | `platform_admin`/`super_admin` 上传 `kind=validator` 时，编译与协议预检通过后直接激活；仅设为 `false` 才恢复独立审核门槛。其他程序类型仍需审核 |
-| `JUDGE_PROGRAM_VERIFICATION_REQUIRES_HOME` | 否 | `false` | Validator/standard 的 compile 与协议预检只使用 fixtures；设为 `true` 才要求题目固定测试数据 Home。 |
+| `JUDGE_PROGRAM_VERIFICATION_REQUIRES_HOME` | 否 | `false` | true 强制编译及预检按数据归属领取；false 允许完整快照任务独立调度。严格节点未宣告独立预检能力时仍走归属路径。两条路径均核验权限、连接及任务所有权。 |
+| `JUDGE_NODE_TOKENS_JSON` | 生产必需 | 无 | 每台节点独有的认证凭据，按节点 ID 索引。 |
+| `JUDGE_HOSTS_JSON` | 生产必需 | 无 | 由服务端登记的节点到主机映射，结构见部署文档。 |
 | `JUDGE_PROGRAM_VERIFICATION_MIN_CREATED_AT` | 否 | 空 | 临时限定程序验证队列的最早创建时间（ISO 8601）；用于优先处理批量导入，批次完成后应清空。 |
 | `ENV_FILE` | 否 | `.env` | 指定 dotenv 文件 |
 | `DEEPSEEK_API_KEY` | AI 功能必需 | 无 | AI 翻译 |

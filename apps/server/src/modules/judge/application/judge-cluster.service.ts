@@ -4,6 +4,13 @@ import { singleHomeMode } from './judge-home-capacity.service'
 import { nodeCapacityEligible, availableWindow } from './judge-home-capacity.policy'
 import { replicaFreshAfter, replicatedJudgeData, readDatasetManifest } from './judge-data-replica.service'
 
+export function clusterNodeAvailable(node: Parameters<typeof nodeCapacityEligible>[0] & {
+  budgetApprovedAt: Date | null; lastSeenAt: Date | null
+}, strict: boolean, now: Date, fresh: Date) {
+  return strict ? Boolean(node.budgetApprovedAt && nodeCapacityEligible(node, now, false))
+    : node.enabled && node.connected && !node.draining && Boolean(node.lastSeenAt && node.lastSeenAt >= fresh)
+}
+
 export async function judgeClusterSnapshot() {
   const now = new Date(), fresh = replicaFreshAfter(now)
   const [nodes, slots, replicas, queue, homes] = await Promise.all([
@@ -11,14 +18,14 @@ export async function judgeClusterSnapshot() {
     prisma.problemTestSetSlot.findMany({ select: { problemId: true, slot: true, datasetManifestHash: true, graphHash: true, datasetObjectCount: true, datasetTotalBytes: true } }),
     prisma.problemTestSetReplica.findMany({ orderBy: [{ judgeId: 'asc' }, { problemId: 'asc' }, { slot: 'asc' }] }),
     prisma.judgeRun.findMany({ where: { status: 'QUEUED' }, select: { id: true, testSetSlot: true, testSetManifestHash: true, Submission: { select: { problemInternalId: true } } } }),
-    prisma.problemJudgeHome.findMany(),
+    prisma.problemJudgeHome.findMany({ select: { problemId: true, judgeId: true, homeEpoch: true } }),
   ])
   const strict = singleHomeMode() === 'strict'
   const capacityNodes = nodes.map(node => ({ ...node,
     reservedBytes: replicas.filter(replica => replica.judgeId === node.judgeId && ['HELD', 'SETTLING'].includes(replica.reservationState ?? '')).reduce((total, replica) => total + replica.reservedBytes, 0n),
     assignedProblemCount: homes.filter(home => home.judgeId === node.judgeId).length,
   }))
-  const available = new Map(capacityNodes.map(node => [node.judgeId, strict ? Boolean(node.budgetApprovedAt && nodeCapacityEligible(node, now, false)) : node.enabled && node.connected && !node.draining && Boolean(node.lastSeenAt && node.lastSeenAt >= fresh)]))
+  const available = new Map(capacityNodes.map(node => [node.judgeId, clusterNodeAvailable(node, strict, now, fresh)]))
   const ready = replicas.filter(replica => {
     const node = nodes.find(node => node.judgeId === replica.judgeId), home = homes.find(home => home.problemId === replica.problemId)
     return replica.status === 'READY' && replica.heartbeatAt && replica.heartbeatAt <= now && replica.heartbeatAt >= (strict ? new Date(now.getTime() - 60_000) : fresh)
