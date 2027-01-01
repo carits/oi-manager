@@ -1,3 +1,4 @@
+import { testdataFileRole } from '@oi-manager/contracts'
 import { once } from 'node:events'
 import { ReadStream } from 'node:fs'
 import type { JwtPayload } from '@oi-manager/shared'
@@ -67,7 +68,7 @@ async function closeFailedUpload(
 
 async function uploadRemoteBatch(
   user: JwtPayload, problemId: string, operationId: string,
-  files: Array<{ filename: string; open: () => UploadStream }>,
+  files: Array<{ filename: string; sha256?: string; open: () => UploadStream }>,
   packageManifest?: TestdataPackageManifest,
 ) {
   let reservations: Reservation[] = []
@@ -78,9 +79,26 @@ async function uploadRemoteBatch(
     // 首次建立固定评测机归属时必须尚未写入编号占位记录。
     await ensureJudgeLocalUploadHome(Number(problemId), String(user.userId))
     const source = await getTestdataImportSource(user, problemId, operationId)
-    reservations = await reserveNumericTestdataBatch(problemId, files.map(file => file.filename), undefined, user.userId)
+    // 同一导出包里共享的答案只传一次，仍按原始顺序为每个逻辑文件保留回执。
+    const receipts = new Map<string, RemoteFile>()
+    const contentKey = (file: typeof files[number]) => {
+      const role = testdataFileRole(file.filename)
+      return packageManifest && role && file.sha256 ? role + ':' + file.sha256 : file.filename
+    }
+    const unique = new Map<string, string>()
+    for (const file of files) {
+      const key = contentKey(file)
+      if (!unique.has(key)) unique.set(key, file.filename)
+    }
+    reservations = await reserveNumericTestdataBatch(problemId, [...unique.values()], undefined, user.userId)
     const byName = new Map(reservations.map(item => [item.requestedFilename, item]))
     for (const file of files) {
+      const key = contentKey(file)
+      const receipt = receipts.get(key)
+      if (receipt) {
+        manifest.push({ filename: receipt.filename, size: receipt.size, sha256: receipt.sha256 })
+        continue
+      }
       const reservation = byName.get(file.filename)
       if (!reservation) throw new TestdataApplicationError(409, '上传批次内部编号分配失败，请重新上传', 'DATA_OPERATION_BATCH_RESERVATION_FAILED')
       inFlight = reservation
@@ -91,9 +109,13 @@ async function uploadRemoteBatch(
         inFlight = undefined
         for (const item of result.files) {
           uploaded.push(item)
+          if (packageManifest && file.sha256 && item.sha256 !== file.sha256) {
+            throw new TestdataApplicationError(409, '远端文件与上传摘要不符', 'DATA_OPERATION_RECEIPT_MISMATCH')
+          }
           // 重复内容复用已有逻辑文件，不产生本批次的新写入回执。
           manifest.push({ filename: item.filename, size: item.size, sha256: item.sha256, ...(item.status !== 'duplicate' ? { fileId: reservation.id } : {}) })
         }
+        if (result.files.length === 1) receipts.set(key, manifest[manifest.length - 1])
       } finally {
         if (stream instanceof ReadStream) stream.destroy()
       }
@@ -138,7 +160,7 @@ export async function receiveTestdataBatch(
     claimed = true
     if (remote) {
       const batch = staged.map(file => ({
-        filename: file.filename,
+        filename: file.filename, sha256: file.sha256,
         open: () => Object.assign(createStagedTestdataReadStream(uploadPath!, file.path), { headers: { 'content-length': String(file.size) } }),
       }))
       return (await uploadRemoteBatch(user, problemId, operationId, batch, staged.packageManifest)).operation

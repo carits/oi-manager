@@ -3,7 +3,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { assignNumericTestdataNames, validateZipEntryCompression, MAX_ZIP_COMPRESSION_RATIO, TESTDATA_DIR, testdataFileMatches } from '../src/modules/testdata/testdata-storage'
-import { fileManifestHash } from '../src/modules/testdata/application/testdata-import.service'
+import { fileManifestHash, resolveAcmPackagePairs } from '../src/modules/testdata/application/testdata-import.service'
 import { inspectTestdataPairs } from '@oi-manager/contracts'
 
 describe('评测数据批次编号', () => {
@@ -80,5 +80,29 @@ describe('评测数据批次编号', () => {
     } finally {
       await fs.rm(directory, { recursive: true, force: true })
     }
+  })
+})
+
+describe('ACM 导出包按原始配对启用', () => {
+  const files = ['1.in','1.out','2.in','2.out','3.in','3.out'].map((filename, i) => ({
+    filename, size: 1, sha256: ['a','a','b','a','a','a'][i].repeat(64),
+  }))
+  const manifest = {
+    format: 'carits-testdata' as const, version: 2, problemId: 7, slot: 'STABLE' as const,
+    files, cases: [1,2,3].map(i => ({ input: i + '.in', output: i + '.out' })),
+  }
+  const receipts = [files[0],files[1],files[2]].map((file, i) => ({
+    ...file, filename: ['8.in','8.out','9.in'][i],
+  }))
+
+  it('按角色隔离相同内容，复用答案并合并完全重复的测试点', () => {
+    expect(resolveAcmPackagePairs(manifest, receipts)).toEqual([
+      { input: '8.in', output: '8.out', source: 'official' },
+      { input: '9.in', output: '8.out', source: 'official' },
+    ])
+  })
+
+  it('缺少输入时拒绝整个包，不能静默漏点', () => {
+    expect(() => resolveAcmPackagePairs(manifest, receipts.slice(0, 2))).toThrow()
   })
 })

@@ -309,6 +309,10 @@ export async function reconcileHomeInventory(judgeId: string, connectionId: stri
       // remote receipt is the only safe evidence we have. Match it for
       // reconciliation, but never treat the receipt itself as an enabled
       // logical import.
+      // 文件入库和正式启用是两个步骤。库存回报不能抢走尚未提交的批次，
+      // 也不能在提交事务创建 Writer 前将操作改成等待一个不存在的 Writer。
+      if (operation.kind === 'IMPORT' && Array.isArray(metadata?.files) && metadata.files.length
+        && !metadata.writerId) return false
       const files = Array.isArray(metadata?.files) && metadata.files.length > 0
         ? metadata.files
         : metadata?.remoteFiles

@@ -1,4 +1,5 @@
 import crypto from 'node:crypto'
+import { testdataFileRole } from '@oi-manager/contracts'
 import fs from 'node:fs'
 import path from 'node:path'
 import type { Prisma, TestdataOperation } from '@prisma/client'
@@ -199,7 +200,7 @@ async function projectOperationWriter(operation: TestdataOperation) {
  */
 export async function reconcilePendingTestdataImportOperations(limit = 100) {
   const operations = await prisma.testdataOperation.findMany({
-    where: { kind: 'IMPORT', state: 'DB_COMMITTED' },
+    where: { kind: 'IMPORT', state: 'DB_COMMITTED', metadata: { path: ['writerId'], string_starts_with: '' } },
     orderBy: { updatedAt: 'asc' },
     take: limit,
   })
@@ -512,6 +513,29 @@ async function loadStagedFiles(problemId: string, operationId: string, meta: Imp
   return output
 }
 
+// 固定评测机按内容复用同类文件。包中的输入和答案即使编号不同也必须保持原配对。
+export function resolveAcmPackagePairs(
+  manifest: TestdataPackageManifest,
+  receipts: Array<{ filename: string; sha256: string; size: number }>,
+) {
+  const key = (name: string, hash: string, size: number) =>
+    [testdataFileRole(name), hash.toLowerCase(), size].join(':')
+  const names = new Map(receipts.map(file => [key(file.filename, file.sha256, file.size), file.filename]))
+  const aliases = new Map(manifest.files.map(file => [
+    normalizePackageName(file.filename), names.get(key(file.filename, file.sha256, file.size)),
+  ]))
+  const unique = new Map<string, { input: string; output: string; source: 'official' }>()
+  for (const item of manifest.cases) {
+    const input = aliases.get(normalizePackageName(item.input))
+    const output = aliases.get(normalizePackageName(item.output))
+    if (!input || !output || testdataFileRole(input) !== 'input' || testdataFileRole(output) !== 'output') {
+      throw new TestdataApplicationError(422, '导入包测试点缺少对应文件回执', 'DATA_OPERATION_INCOMPLETE_PAIR')
+    }
+    unique.set(input + ':' + output, { input, output, source: 'official' })
+  }
+  return [...unique.values()]
+}
+
 function normalizePackageName(value: string) {
   return value.replace(/\\/g, '/').replace(/^data\//i, '')
 }
@@ -662,7 +686,21 @@ export async function commitTestdataImport(user: JwtPayload, problemId: string, 
       // formal selection as its base and lets the API append the newly
       // registered samples; it must not be rejected just because the batch
       // itself contains no scored pair.
-      const formalPairs = refreshed.pairs.filter(pair => pair.source !== 'sample')
+      let formalPairs = refreshed.pairs.filter(pair => pair.source !== 'sample')
+      const pkg = meta.packageManifest
+      if (judgeLocalDataMode() && meta.source === 'official' && pkg?.cases.length
+        && pkg.cases.every(item => !item.source || item.source === 'official')) {
+        const previous = formalPairs.filter(pair => {
+          const input = byName.get(pair.input)
+          const output = byName.get(pair.output)
+          return input && output && basePairs.has(`${input.sha256}:${output.sha256}`)
+        })
+        const received = resolveAcmPackagePairs(pkg, uploaded)
+        const active = new Set(previous.map(pair => pair.input + ':' + pair.output))
+        formalPairs = meta.mode === 'replace' ? received : [
+          ...previous, ...received.filter(pair => !active.has(pair.input + ':' + pair.output)),
+        ]
+      }
       const pairedNames = new Set(formalPairs.flatMap(pair => [pair.input, pair.output]))
       if (meta.source !== 'sample') {
         const unmatched = uploaded.filter(file => !pairedNames.has(file.filename)).map(file => file.filename)
