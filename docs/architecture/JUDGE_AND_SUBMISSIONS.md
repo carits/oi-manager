@@ -631,3 +631,5 @@ single_home_local 的受认证、题目管理权限校验后的流式上传，�
 ## 独立快照预检
 
 协议制品 3.0.10 新增可选能力 program_verification_fixtures_v1，保持原有传输版本范围。仅 judge_program_verification 的 compile 和 preflight 可不带数据 Home。单归属严格评测机需声明该能力并核验执行卷和会话，旧机仅取归属任务。固定本地模式的旧客户端已允许此类消息省略 Home。领取事务在 homeIdentity 记录 scope=program-fixtures、judgeId、hostId、connectionId、processBootId，仅用于服务端会话绑定，不伪造归属。校验租约、进度、回传时按任务类型核验，新连接不可接管旧执行结果。开关 true 可强制恢复按题分配。先升级支持此能力的运行端，确认后逐节点观察验证成功率和接单超时。管理员数据的时间相关性需要结合服务日志确认。
+
+数据同步控制接口与 WebSocket 使用同一份节点凭据登记，HTTP 的 X-OI-Judge-ID 必须与该节点凭据匹配，之后核验在线同步权限。

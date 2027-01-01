@@ -1,4 +1,6 @@
 import crypto from 'node:crypto'
+import { judgeRegistry } from '../domain/judge-host.policy'
+import { authenticateJudgeNode } from '../domain/judge-node-auth.policy'
 import { Router, type Request, type Response, type NextFunction } from 'express'
 import { replicaNodeCanSync, currentDatasetPlans } from '../application/judge-data-replica.service'
 
@@ -8,11 +10,17 @@ export const judgeDatasetRouter = Router()
 async function authenticate(req: Request, res: Response, next: NextFunction) {
   const expected = process.env.JUDGE_TOKEN
   const presented = req.header('Authorization')?.replace(/^Bearer /, '')
-  if (!expected || !presented || !crypto.timingSafeEqual(crypto.createHash('sha256').update(expected).digest(), crypto.createHash('sha256').update(presented).digest())) {
+  const judgeId = req.header('X-OI-Judge-ID')
+  const registry = judgeRegistry(process.env)
+  const authorized = registry
+    ? authenticateJudgeNode(registry.credentials, { judgeId, token: presented })
+    : expected && presented && crypto.timingSafeEqual(
+      crypto.createHash('sha256').update(expected).digest(), crypto.createHash('sha256').update(presented).digest(),
+    )
+  if (!authorized) {
     res.status(401).json({ success: false, code: 'JUDGE_SERVICE_UNAUTHORIZED' })
     return
   }
-  const judgeId = req.header('X-OI-Judge-ID')
   if (!judgeId || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(judgeId)) {
     res.status(403).json({ success: false, code: 'JUDGE_NODE_REQUIRED' })
     return
