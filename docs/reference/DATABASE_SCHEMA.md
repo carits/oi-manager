@@ -107,6 +107,7 @@ Dataset V2 新增 `JudgeNode` 与 `ProblemTestSetReplica`，后者沿用物理�
 | `File` | 以 Prisma schema 为准 |
 | `JudgeAttempt` | 一次 JudgeRun 的物理执行尝试，保存状态、执行者、fencing token、租约、阶段结果与六段延迟；终态不可重新打开 |
 | `JudgeNode` | judgeId 唯一的节点注册与授权事实；启停、Stable/Evolving 许可、比赛资格、drain、连接身份、运行/协议版本、能力及 lastSeenAt |
+| `JudgeConnectionEvent` | 登记身份、关联会话的连接变更、拒绝原因及领取超时，按节点及发生时间索引 |
 | `JudgeRun` | 一次逻辑评测运行，固定测试版本、配置哈希与提交级输入/输出文件 IO，并聚合可重试的 JudgeAttempt |
 | `LoginLog` | 以 Prisma schema 为准 |
 | `Milestone` | 以 Prisma schema 为准 |

@@ -353,3 +353,7 @@ DataDeliveryWindow保存经办人、授权、十五分钟有效期、带两分�
 新增 `DataContributionWork`、`DataContributionFillState`、`DataContributionEvaluation`、`DataUploadBatch` 和 `DataDifficultySettlementAnchor`。这些表只追加贡献工作、容量、核验、来源和首次难度补偿事实，不复制测试集 Blob，不删除历史 Candidate、提交、成绩或购买权益。V2 事件通过 `ContributionEvent` 的 `sourceType=data_contribution_work` 关联，事件证据不可回写，难度补差另写幂等事件。
 
 `DataProductPrice` 现在保留 `pricingVersion`、`validFrom`、`supersededAt`；新售只读取未过期的 `CURRENT_SLOT` 价格，历史固定快照/更新承诺的商品、购买和权益保留原值。追加迁移 `20261031090000_data_contribution_v2` 与 `20261031093000_data_market_pricing_v2` 必须通过统一生产脚本执行，禁止 `db push` 代替生产迁移。
+
+## 节点会话与领取证据
+
+版本迁移 20261231120000_judge_claim_trace 增加 JudgeNode 最近会话登记、JudgeConnectionEvent 连接事件、JudgeAttempt 可空的领取快照和首个有效进度、结果时间。地址与当前节点解耦，历史行保留空值。连接事件按节点和时间查看，拒绝事件不依赖已存在的节点。上线先执行增量迁移；应用回退保留新增字段、事件和历史数据。

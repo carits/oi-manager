@@ -3927,6 +3927,15 @@ model JudgeRun {
 }
 
 model JudgeAttempt {
+  claimHostId               String?
+  claimHostLabel            String?
+  claimPublicIp             String?
+  claimPrivateIp            String?
+  claimConnectionId         String?
+  claimProcessBootId        String?
+  claimAddressSource        String?
+  progressReceivedAt        DateTime?
+  resultReceivedAt          DateTime?
   executionDeadlineAt DateTime?
   homeIdentity        Json?
   id                  Int               @id @default(autoincrement())
@@ -3966,6 +3975,10 @@ model JudgeAttempt {
   @@unique([judgeRunId, attemptNumber])
   @@index([state, createdAt])
   @@index([judgeId, state])
+  @@index([claimPublicIp])
+  @@index([claimPrivateIp])
+  @@index([judgeId, claimedAt])
+  @@index([judgeId, resultReceivedAt])
   @@index([retryOfAttemptId])
 }
 
@@ -4565,6 +4578,11 @@ model ProblemDataStatusProjection {
 }
 
 model JudgeNode {
+  hostId                    String?
+  hostLabel                 String?
+  hostPublicIp              String?
+  hostPrivateIp             String?
+  peerIp                    String?
   judgeId                    String                  @id
   enabled                    Boolean                 @default(true)
   allowStable                Boolean                 @default(true)
@@ -6738,4 +6756,23 @@ model PlatformProblemAccessGrant {
   @@unique([problemId, organizationId])
   @@index([organizationId, problemId])
   @@index([problemId])
+}
+
+model JudgeConnectionEvent {
+  hostId                    String?
+  hostLabel                 String?
+  publicIp                  String?
+  privateIp                 String?
+  peerIp                    String?
+  connectionId              String?
+  processBootId             String?
+  version                   String?
+  lastSeenAt                DateTime?
+  id            Int      @id @default(autoincrement())
+  judgeId       String
+  kind          String
+  occurredAt    DateTime @default(now())
+
+  @@index([judgeId, occurredAt])
+  @@index([kind, occurredAt])
 }

@@ -46,6 +46,7 @@ organizationId 表示工作区意图，SSR 和浏览器 `/api/auth/me` 都必须
 | `/admin/schools/new` | 见页面权限布局 | 当前页面 |
 | `/admin/security` | 见页面权限布局 | 当前页面 |
 | `/admin/submissions` | 见页面权限布局 | 当前页面 |
+| `/admin/judges` | 平台管理角色 | 评测机、执行追踪与任务队列 |
 | `/admin/submissions/[id]` | 见页面权限布局 | 当前页面 |
 | `/admin/users` | 见页面权限布局 | 当前页面 |
 | `/admin/users/[id]` | 见页面权限布局 | 当前页面 |
@@ -119,6 +120,7 @@ organizationId 表示工作区意图，SSR 和浏览器 `/api/auth/me` 都必须
 | `/platform-admin/problems/[id]/note` | 见页面权限布局 | 当前页面 |
 | `/platform-admin/problems/new` | 见页面权限布局 | 当前页面 |
 | `/platform-admin/submissions` | 见页面权限布局 | 当前页面 |
+| `/platform-admin/judges` | 平台管理角色 | 评测机、执行追踪与任务队列 |
 | `/platform-admin/submissions/[id]` | 见页面权限布局 | 当前页面 |
 | `/platform-admin/users` | 见页面权限布局 | 当前页面 |
 | `/profile/student/[id]` | 见页面权限布局 | 当前页面 |

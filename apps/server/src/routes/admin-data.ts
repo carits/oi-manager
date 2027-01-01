@@ -3,6 +3,7 @@ import { bootstrapCurrentProblemHome } from '../modules/judge/application/judge-
 import { ContestInfrastructureError } from '../modules/judge/application/contest-home-readiness.service'
 import { manageJudgeNode, type JudgeNodeManagementCommand } from '../modules/judge/application/judge-node-management.service'
 import { authenticate } from '../middleware/auth'
+import { liveJudges, judgeDetails, submissionHistory, verificationBacklog } from '../modules/judge/application/judge-trace.service'
 import { judgeClusterSnapshot, contestReplicaReadiness, currentDatasetManifests } from '../modules/judge/application/judge-cluster.service'
 import {
   AdminDataError,
@@ -75,6 +76,18 @@ adminDataRouter.post('/fix-hdu-memory', endpoint(req => fixHduMemory(req.body?.d
 adminDataRouter.post('/reset-user-password', endpoint(req => resetUserPassword(req.body?.userId, req.body?.newPassword)))
 adminDataRouter.post('/fix-submission-visibility', endpoint(() => fixSubmissionVisibility()))
 
+adminDataRouter.get('/judge-cluster/verification', endpoint(() => verificationBacklog(), true))
+adminDataRouter.get('/judge-cluster/live', endpoint(() => liveJudges(), true))
+adminDataRouter.get('/judge-cluster/node/:judgeId', endpoint(req => {
+  const tab = String(req.query.tab ?? 'attempts')
+  const page = Number(req.query.page ?? 1)
+  const id = req.query.submissionId === undefined ? undefined : Number(req.query.submissionId)
+  if (!['attempts', 'events', 'data'].includes(tab) || !Number.isInteger(page) || page < 1 || page > 1000000
+    || (id !== undefined && (!Number.isInteger(id) || id < 1 || id > 2147483647)))
+    throw new AdminDataError(400, '查询条件不正确')
+  return judgeDetails(req.params.judgeId, tab, page, id)
+}, true))
+adminDataRouter.get('/judge-cluster/submission/:id', endpoint(req => submissionHistory(Number(req.params.id)), true))
 adminDataRouter.get('/judge-cluster', endpoint(() => judgeClusterSnapshot(), true))
 adminDataRouter.get('/judge-datasets/current', endpoint(() => currentDatasetManifests(), true))
 function contestIdFromRoute(raw: string): number {

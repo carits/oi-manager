@@ -1,6 +1,6 @@
-import { Prisma } from '@prisma/client'
+import { Prisma, type JudgeNode } from '@prisma/client'
 import yaml from 'js-yaml'
-import { EXECUTION_PROFILE_CAPABILITY, parseJudgeExecutionProfile, judgeExecutionRequirements, executionProfileBlocker,
+import { FIXTURE_EXECUTION, EXECUTION_PROFILE_CAPABILITY, parseJudgeExecutionProfile, judgeExecutionRequirements, executionProfileBlocker,
   type JudgeHomeTaskReference } from '@carits/oi-manager-judge-protocol'
 import { singleHomeMode } from './judge-home-capacity.service'
 import { nodeCapacityEligible } from './judge-home-capacity.policy'
@@ -40,6 +40,7 @@ export function executionDatasetReference(slot: 'STABLE' | 'EVOLVING', manifestH
 }
 
 export interface JudgeExecutionSession {
+  hostId?: string | null
   judgeId: string
   connectionId: string
   processBootId: string
@@ -77,12 +78,29 @@ export function executionHomeJson(home: JudgeHomeTaskReference | undefined) {
   return home ? { ...home } : Prisma.DbNull
 }
 
-// 每页有界但不截断整个队列；固定本轮时间上界，避免持续入队使扫描无法结束。
+export interface VerificationScan {
+  upper?: Date
+  after?: { queueId: number; queueTime: Date }
+}
+
+// 只有自带验证快照的程序任务能走这条路径。旧版严格节点对所有任务强制核验 Home。
+export function verificationHomeRequired(session?: Pick<JudgeExecutionSession, 'capabilities'>) {
+  return process.env.JUDGE_PROGRAM_VERIFICATION_REQUIRES_HOME === 'true'
+    || singleHomeMode() === 'strict' && !session?.capabilities?.includes(FIXTURE_EXECUTION)
+}
+
+export function verificationAdmissionRequired() {
+  return singleHomeMode() === 'strict' || process.env.JUDGE_FIXED_HOME_MODE === 'strict'
+    || taskAdmissionEnforced() || process.env.JUDGE_PROGRAM_VERIFICATION_REQUIRES_HOME === 'true'
+}
+
+// 验证队列每轮事务只锁一页，下一轮从上次跳过的位置继续。其他队列保持原有扫描方式。
 export async function* executionQueueCandidates<T extends { queueId: string | number; queueTime: Date }>(
-  tx: Database, query: Prisma.Sql, order: { time: Prisma.Sql; id: Prisma.Sql; lock: Prisma.Sql },
+  tx: Database, query: Prisma.Sql, order: { time: Prisma.Sql; id: Prisma.Sql; lock: Prisma.Sql; window?: VerificationScan },
 ) {
-  const upper = new Date()
-  let cursor: { queueId: string | number; queueTime: Date } | undefined
+  const upper = order.window?.after && order.window.upper ? order.window.upper : new Date()
+  let cursor: { queueId: string | number; queueTime: Date } | undefined = order.window?.after
+  const started = Date.now()
   for (;;) {
     const after = cursor ? Prisma.sql`AND (${order.time}, ${order.id}) > (${cursor.queueTime}, ${cursor.queueId})` : Prisma.empty
     const page: T[] = await tx.$queryRaw(Prisma.sql`
@@ -90,6 +108,18 @@ export async function* executionQueueCandidates<T extends { queueId: string | nu
       ORDER BY ${order.time} ASC, ${order.id} ASC
       FOR UPDATE OF ${order.lock} SKIP LOCKED LIMIT 32
     `)
+    if (order.window) {
+      // 只有调用方确实跳过这一行才推进游标，成功、空页或发生异常时从队首重查。
+      order.window.after = undefined
+      order.window.upper = upper
+      for (const candidate of page) {
+        yield candidate
+        order.window.after = { queueTime: candidate.queueTime, queueId: Number(candidate.queueId) }
+        if (Date.now() - started >= 4000) return
+      }
+      if (page.length < 32) order.window.after = undefined
+      return
+    }
     if (!page.length) return
     for (const candidate of page) yield candidate
     cursor = page[page.length - 1]
@@ -103,16 +133,17 @@ export function executionHomePredicate(input: {
   judgeId: string
   session?: JudgeExecutionSession
   allowPendingHome?: boolean
+  requireHome?: boolean
   slot?: Prisma.Sql
   manifest?: Prisma.Sql
   language?: Prisma.Sql
 }) {
   const strict = singleHomeMode() === 'strict'
   const fixedLegacyHome = !strict && process.env.JUDGE_FIXED_HOME_MODE === 'strict'
-  if (!strict && !fixedLegacyHome && !taskAdmissionEnforced()) return Prisma.empty
+  if (!strict && !fixedLegacyHome && !taskAdmissionEnforced() && !input.requireHome) return Prisma.empty
   const session = input.session
   if (!session || session.judgeId !== input.judgeId) return Prisma.sql`AND false`
-  if (fixedLegacyHome) {
+  if (fixedLegacyHome || input.requireHome && !strict && !taskAdmissionEnforced()) {
     const language = input.language ? Prisma.sql`AND ${input.language} = ANY(${[...session.languages]}::text[])` : Prisma.empty
     const dataReady = input.allowPendingHome ? Prisma.sql`
           AND home."dataStatus" IN ('PENDING', 'UPLOADING', 'VERIFYING', 'READY')
@@ -141,7 +172,8 @@ export function executionHomePredicate(input: {
         WHERE home."problemId" = (${input.problem})::integer AND home."judgeId" = ${input.judgeId}
           AND node.connected AND node.enabled AND NOT node.draining
           AND node."connectionId" = ${session.connectionId}
-          AND (node."processBootId" IS NULL OR node."processBootId" = ${session.processBootId})
+          AND node."lastSeenAt" >= ${new Date(Date.now() - 60_000)}
+          AND node."processBootId" IS NOT DISTINCT FROM ${session.processBootId || null}
           ${dataReady}
       )
       ${language}
@@ -195,6 +227,81 @@ export function executionHomePredicate(input: {
     ${language}
   `
 }
+type AdmissionRequest = {
+  problemId: string
+  judgeId: string
+  languages?: string[]
+  config?: unknown
+  configText?: string | null
+  dataset?: { slot: 'STABLE' | 'EVOLVING'; manifestHash: string | null }
+}
+
+async function executionFits(tx: Database, input: AdmissionRequest, node: JudgeNode,
+  session: JudgeExecutionSession, strict: boolean) {
+  const occupied = await tx.$queryRaw<Array<{ total: bigint }>>`
+    SELECT (
+      (SELECT count(*) FROM "JudgeAttempt" WHERE "judgeId" = ${input.judgeId} AND state IN ('CLAIMED','COMPILING','RUNNING','FINALIZING')) +
+      (SELECT count(*) FROM "ProblemHackAttempt" WHERE "judgeId" = ${input.judgeId} AND status IN ('judging','finalizing')) +
+      (SELECT count(*) FROM "ProblemDataGenerationJob" WHERE "judgeId" = ${input.judgeId} AND status IN ('running','finalizing')) +
+      (SELECT count(*) FROM "CandidateEvaluationRun" WHERE "judgeId" = ${input.judgeId} AND status = 'running') +
+      (SELECT count(*) FROM "ProblemJudgeProgramVerificationJob" WHERE "judgeId" = ${input.judgeId} AND status = 'running') +
+      (SELECT count(*) FROM "QualityEvaluationJob" WHERE "verificationJudgeId" = ${input.judgeId} AND "verificationStatus" = 'running')
+    )::bigint AS total
+  `
+  if (strict && occupied[0].total >= BigInt(node.effectiveJudgeSlots!)) return false
+  const profile = currentExecutionProfile(node)
+  if (strict && !profile) return false
+  const configText = input.config !== undefined || input.configText !== undefined
+    ? input.configText : (await tx.problemTestSetSlot.findUnique({
+    where: { problemId_slot: { problemId: Number(input.problemId), slot: input.dataset?.slot ?? 'EVOLVING' } }, select: { judgeConfig: true },
+  }))?.judgeConfig
+  if (input.config === undefined && configText == null) return false
+  try {
+    const need = judgeExecutionRequirements(input.config !== undefined ? input.config : yaml.load(configText!), input.languages)
+    if (need.languages.some(language => !session.languages.includes(language))) return false
+    if (strict && profile && executionProfileBlocker(profile, need, Number(occupied[0].total))) return false
+  } catch { return false }
+  return true
+}
+
+// 独立快照没有题目数据归属。持久化绑定只用于服务端围栏和租约，不伪造数据卷或归属代次。
+export async function captureFixtureSession(tx: Database, input: AdmissionRequest & { session?: JudgeExecutionSession }) {
+  const session = input.session
+  if (!session && !verificationAdmissionRequired() && process.env.NODE_ENV !== 'production') return undefined
+  if (!session || session.judgeId !== input.judgeId || verificationHomeRequired(session) || !input.config) return null
+  await tx.$queryRaw`SELECT "judgeId" FROM "JudgeNode" WHERE "judgeId" = ${input.judgeId} FOR UPDATE`
+  const node = await tx.judgeNode.findUnique({ where: { judgeId: input.judgeId } })
+  const strict = singleHomeMode() === 'strict'
+  if (!node?.enabled || !node.connected || node.draining || node.connectionId !== session.connectionId
+    || node.hostId !== (session.hostId ?? null) || node.processBootId !== (session.processBootId || null)
+    || !node.lastSeenAt || node.lastSeenAt.getTime() < Date.now() - 60_000
+    || (strict && (!node.capabilities.includes(FIXTURE_EXECUTION) || !node.budgetApprovedAt
+      || !nodeCapacityEligible({ ...node, reservedBytes: 0n, assignedProblemCount: 0 }, new Date(), false)))) return null
+  if (!await executionFits(tx, input, node, session, strict)) return null
+  return { scope: 'program-fixtures', judgeId: input.judgeId, hostId: node.hostId,
+    connectionId: session.connectionId, processBootId: session.processBootId }
+}
+
+export async function verificationResultOwned(tx: Database, input: Parameters<typeof executionResultOwned>[1]) {
+  const ref = input.storedHome as Record<string, unknown> | null
+  if (ref?.scope !== 'program-fixtures') return executionResultOwned(tx, input)
+  const session = input.session
+  const now = Date.now()
+  if (!session || input.resultHome != null || ref.judgeId !== input.judgeId || ref.judgeId !== session.judgeId
+    || ref.connectionId !== session.connectionId || ref.processBootId !== session.processBootId
+    || ref.hostId !== (session.hostId ?? null)
+    || (input.executionDeadlineAt && input.executionDeadlineAt.getTime() <= now)
+    || (input.executionDeadlineAt && !input.executionLeaseUntil)
+    || (input.executionLeaseUntil && input.executionLeaseUntil.getTime() <= now)) return false
+  const rows = await tx.$queryRaw<{ judgeId: string }[]>`
+    SELECT "judgeId" FROM "JudgeNode" WHERE "judgeId" = ${input.judgeId} AND connected AND enabled
+      AND "connectionId" = ${session.connectionId}
+      AND "processBootId" IS NOT DISTINCT FROM ${session.processBootId || null}
+      AND "hostId" IS NOT DISTINCT FROM ${session.hostId ?? null}
+      AND "lastSeenAt" >= NOW() - INTERVAL '60 seconds' FOR SHARE`
+  return rows.length === 1
+}
+
 export async function captureExecutionHome(tx: Database, input: {
   problemId: string
   judgeId: string
@@ -239,28 +346,7 @@ export async function captureExecutionHome(tx: Database, input: {
       if (!slot || slot.writerGateClosed || slot.datasetManifestHash !== input.dataset.manifestHash) return null
     }
   }
-  const occupied = await tx.$queryRaw<Array<{ total: bigint }>>`
-    SELECT (
-      (SELECT count(*) FROM "JudgeAttempt" WHERE "judgeId" = ${input.judgeId} AND state IN ('CLAIMED','COMPILING','RUNNING','FINALIZING')) +
-      (SELECT count(*) FROM "ProblemHackAttempt" WHERE "judgeId" = ${input.judgeId} AND status IN ('judging','finalizing')) +
-      (SELECT count(*) FROM "ProblemDataGenerationJob" WHERE "judgeId" = ${input.judgeId} AND status IN ('running','finalizing')) +
-      (SELECT count(*) FROM "CandidateEvaluationRun" WHERE "judgeId" = ${input.judgeId} AND status = 'running') +
-      (SELECT count(*) FROM "ProblemJudgeProgramVerificationJob" WHERE "judgeId" = ${input.judgeId} AND status = 'running') +
-      (SELECT count(*) FROM "QualityEvaluationJob" WHERE "verificationJudgeId" = ${input.judgeId} AND "verificationStatus" = 'running')
-    )::bigint AS total
-  `
-  if (strict && occupied[0].total >= BigInt(node.effectiveJudgeSlots!)) return null
-  const profile = currentExecutionProfile(node)
-  if (strict && !profile) return null
-  const configText = input.configText !== undefined ? input.configText : (await tx.problemTestSetSlot.findUnique({
-    where: { problemId_slot: { problemId: Number(input.problemId), slot: input.dataset?.slot ?? 'EVOLVING' } }, select: { judgeConfig: true },
-  }))?.judgeConfig
-  if (input.config === undefined && configText == null) return null
-  try {
-    const need = judgeExecutionRequirements(input.config !== undefined ? input.config : yaml.load(configText!), input.languages)
-    if (need.languages.some(language => !session.languages.includes(language))) return null
-    if (strict && profile && executionProfileBlocker(profile, need, Number(occupied[0].total))) return null
-  } catch { return null }
+  if (!await executionFits(tx, input, node, session, strict)) return null
   return {
     homeJudgeId: home.judgeId, homeEpoch: home.homeEpoch.toString(), connectionId: session.connectionId,
     processBootId: session.processBootId, dataVolumeId: node.expectedDataVolumeId || `legacy-local:${input.judgeId}`,
@@ -295,8 +381,8 @@ export async function executionResultOwned(tx: Database, input: {
     && (!node.reportedDataVolumeId || node.reportedDataVolumeId === stored.dataVolumeId || (!node.expectedDataVolumeId && stored.dataVolumeId === `legacy-local:${input.judgeId}`)))
 }
 
-export function executionSessionWhere(session?: JudgeExecutionSession) {
-  if (singleHomeMode() !== 'strict' && !taskAdmissionEnforced()) return {}
+export function executionSessionWhere(session?: JudgeExecutionSession, bind = false) {
+  if (!bind && singleHomeMode() !== 'strict' && !taskAdmissionEnforced()) return {}
   return session ? {
     AND: [
       { homeIdentity: { path: ['connectionId'], equals: session.connectionId } },

@@ -1,3 +1,4 @@
+import { traceFilter, attemptFields, attemptTrace } from '../../judge/application/judge-trace.policy'
 import { prisma } from '../../../prisma'
 import yaml from 'js-yaml'
 import { resolveJudgePresentationConfig } from '../../../lib/judge-mode'
@@ -47,13 +48,16 @@ export interface SubmissionListInput {
   language?: string
   page?: string
   pageSize?: string
+  traceNode?: string
+  traceIp?: string
+  traceSubmission?: string
 }
 
 function notFound() {
   return new SubmissionQueryError(404, 'SUBMISSION_NOT_FOUND', '提交记录不存在')
 }
 
-export async function listSubmissions(context: SubmissionQueryContext, input: SubmissionListInput) {
+export async function listSubmissions(context: SubmissionQueryContext, input: SubmissionListInput, adminTrace = false) {
   const page = Math.max(Number.parseInt(input.page || '1', 10) || 1, 1)
   const pageSize = Math.min(Math.max(Number.parseInt(input.pageSize || '20', 10) || 20, 1), 100)
   const where: any = context.isGlobalAdmin
@@ -93,6 +97,16 @@ export async function listSubmissions(context: SubmissionQueryContext, input: Su
     where.userId = { in: members.map(member => member.userId) }
   }
 
+  const tracing = adminTrace && context.isGlobalAdmin
+  const node = tracing && typeof input.traceNode === 'string' ? input.traceNode.trim() : ''
+  const ip = tracing && typeof input.traceIp === 'string' ? input.traceIp.trim() : ''
+  const matching = traceFilter(node, ip)
+  if (tracing) where.OR = [{ NOT: privatePractice }]
+  if (tracing && input.traceSubmission) {
+    const id = Number(input.traceSubmission)
+    where.id = Number.isInteger(id) && id > 0 && id <= 2147483647 ? id : -1
+  }
+  if (node || ip) where.JudgeRuns = { some: { Attempts: { some: matching } } }
   if (input.username) where.User = { username: { contains: input.username } }
   if (input.oj) where.oj = input.oj
   if (input.problemId) where.problemId = { contains: input.problemId }
@@ -124,6 +138,25 @@ export async function listSubmissions(context: SubmissionQueryContext, input: Su
     }),
   ])
 
+  const machines = new Map<number, ReturnType<typeof attemptTrace> & { runNumber: number }>()
+  if (tracing && submissions.length) {
+    const attempts = await prisma.judgeAttempt.findMany({
+      where: {
+        ...matching,
+        JudgeRun: { submissionId: { in: submissions.map(s => s.id) } },
+        ...(node || ip ? {} : { CurrentForRun: { CurrentForSubmission: { isNot: null } } }),
+      },
+      select: { ...attemptFields, JudgeRun: { select: { submissionId: true, runNumber: true } } },
+      orderBy: [{ claimedAt: { sort: 'desc', nulls: 'last' } }, { id: 'desc' }],
+    })
+    for (const attempt of attempts) {
+      const id = attempt.JudgeRun.submissionId
+      const previous = machines.get(id)
+      if (!previous || attempt.JudgeRun.runNumber > previous.runNumber) {
+        machines.set(id, { ...attemptTrace(attempt), runNumber: attempt.JudgeRun.runNumber })
+      }
+    }
+  }
   const internalIds = [...new Set(submissions.map(item => item.problemInternalId).filter((id): id is string => Boolean(id)).map(Number))]
   const problemVisibility = new Map<number, string>()
   if (internalIds.length) {
@@ -163,6 +196,7 @@ export async function listSubmissions(context: SubmissionQueryContext, input: Su
         : null
       return {
         id: submission.id,
+        ...(tracing ? { machine: machines.get(submission.id) ?? null } : {}),
         userId: submission.userId,
         userType: context.isPersonal
           ? 'user'

@@ -88,6 +88,10 @@ Dataset V2 控制面（已同机部署）：新增三个 admin/data GET 要求�
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | `GET` | `/api/admin/data/judge-cluster` | 管理员读取节点、槽、placement 进度、等待数据队列与基础设施告警摘要 |
+| `GET` | `/api/admin/data/judge-cluster/live` | 节点会话和并发摘要 |
+| `GET` | `/api/admin/data/judge-cluster/verification` | 程序验证队列分布、候选、超时与断线 |
+| `GET` | `/api/admin/data/judge-cluster/node/:judgeId` | 节点历史、领取尝试、数据排查 |
+| `GET` | `/api/admin/data/judge-cluster/submission/:id` | 评测轮次及执行证据 |
 | `GET` | `/api/admin/data/judge-datasets/current` | 管理员读取当前槽 canonical manifest 清单；不返回对象字节 |
 | `GET` | `/api/admin/data/contests/:contestId/infrastructure-readiness` | 平台管理员只读预检唯一 Home 与捕获 Stable；未知吞吐/资源明确未评估 |
 | `POST` | `/api/admin/data/contests/:contestId/infrastructure-readiness` | 平台管理员提交固定峰值/语言规划，只读评估逐 Home 聚合压力，不写比赛 |
@@ -903,3 +907,7 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 - `GET /api/assignments/:id/progress`：仅管理者，默认page=1/pageSize=40，上限100。计数和页项在同一只读快照中生成；q限定账号与本组织姓名，state为原状态枚举的OR条件，problemId必须属于当前作业。无查询参数仍分页，不再返回全班旧摘要。
 - 作业列表只返回轻量元数据及真实数量；已发布管理工作台的名单预览限40人，完整收件人通过矩阵分页；学生只读本人事实。草稿编辑仍保留原完整名单与并发规则。
 | `GET` | `/api/assignments/:id/submissions` | 按作业权限分页读取提交记录，支持题目、用户、结果和语言筛选 |
+
+## 评测机诊断接口
+
+完整前缀 /api/admin/data/judge-cluster。GET /live 返回节点、队列、并发与数据计数及最近拒绝事件。GET /node/:judgeId 接受 tab=attempts/events/data、page 和可选 submissionId，每页 30 条。GET /submission/:id 返回可见提交的重评轮次、重试和领取证据。上述接口仅向两类平台管理员开放。GET /api/submissions 管理视图使用 scope=all 与 adminTrace=1，traceSubmission、traceNode、traceIp 过滤提交号、节点和领取时登记 IP；历史命中返回该次尝试。

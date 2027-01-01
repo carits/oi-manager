@@ -12,7 +12,7 @@ export const envConfig = {
   // 开发环境不需要强制校验的配置
   // SQLite 默认使用 file:./dev.db，不需要 DATABASE_URL
   required: [] as string[],
-  productionOnly: ['JWT_SECRET', 'CORS_ORIGINS', 'JUDGE_TOKEN', 'ACCOUNT_ENCRYPT_KEY', 'OPS_REPORTING_ENCRYPTION_KEY', 'OPS_REPORTING_SYNC_TOKEN']
+  productionOnly: ['JWT_SECRET', 'CORS_ORIGINS', 'JUDGE_TOKEN', 'JUDGE_NODE_TOKENS_JSON', 'JUDGE_HOSTS_JSON', 'ACCOUNT_ENCRYPT_KEY', 'OPS_REPORTING_ENCRYPTION_KEY', 'OPS_REPORTING_SYNC_TOKEN']
 }
 
 /**

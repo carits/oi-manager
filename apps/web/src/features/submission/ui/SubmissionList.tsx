@@ -20,6 +20,7 @@ import { JudgeResultBadge } from '@/components/ui/JudgeResultBadge'
 import { LoadError } from '@/components/ui/LoadError'
 import { Table } from '@/components/ui/Table'
 import { UserIdentityLink } from '@/features/user-profile'
+import { Machine, type Trace } from './JudgeTrace'
 import styles from './SubmissionList.module.css'
 
 const SubmissionDetailModal = dynamic(
@@ -27,11 +28,11 @@ const SubmissionDetailModal = dynamic(
   { ssr: false },
 )
 
-interface Submission { id: number; userId?: string; userType?: 'student' | 'teacher' | 'user'; username: string; oj: string; problemId: string; problemInternalId?: string; problemVisibility?: string | null; result: string; timeUsed: number | null; memoryUsed: number | null; codeLength: number | null; language: string; submittedAt: string }
+interface Submission { machine?: Trace | null; id: number; userId?: string; userType?: 'student' | 'teacher' | 'user'; username: string; oj: string; problemId: string; problemInternalId?: string; problemVisibility?: string | null; result: string; timeUsed: number | null; memoryUsed: number | null; codeLength: number | null; language: string; submittedAt: string }
 interface SubmissionPayload { submissions?: Submission[]; totalPages?: number; total?: number; scope?: 'all' | 'personal' | 'campus' }
 interface SubmissionListProps { viewRole: 'teacher' | 'student' | 'admin' }
 
-const fields = ['username', 'oj', 'problemId', 'result', 'language'] as const
+const fields = ['username', 'oj', 'problemId', 'result', 'language', 'traceNode', 'traceIp', 'traceSubmission'] as const
 type FilterField = typeof fields[number]
 
 const stopRowActivation = (event: SyntheticEvent) => event.stopPropagation()
@@ -55,6 +56,7 @@ export function SubmissionList({ viewRole }: SubmissionListProps) {
   const isAdminView = viewRole === 'admin' || isGlobalAdmin
   const adminHome = user?.accountRole === 'super_admin' ? '/admin' : '/platform-admin'
   const pathPrefix = currentWorkspacePrefix(pathname, isAdminView ? adminHome : '/personal')
+  const traceView = isGlobalAdmin && (pathname.startsWith('/admin/') || pathname.startsWith('/platform-admin/'))
   const campusStudentView = viewRole === 'student' && pathname.startsWith('/org/')
   const page = Math.max(1, Number(searchParams.get('page')) || 1)
   const pageSizeOptions = [20, 50, 100]
@@ -74,6 +76,12 @@ export function SubmissionList({ viewRole }: SubmissionListProps) {
   query.set('page', String(page))
   query.set('pageSize', String(pageSize))
   if (isAdminView) query.set('scope', 'all')
+  if (traceView) query.set('adminTrace', '1')
+  else {
+    query.delete('traceNode')
+    query.delete('traceIp')
+    query.delete('traceSubmission')
+  }
   const endpoint = `/api/submissions?${query}`
   const [lastUpdate, setLastUpdate] = useState<{ endpoint: string; sessionKey: string | null; time: string }>()
   const resource = useResource<SubmissionPayload>(endpoint, {
@@ -104,7 +112,7 @@ export function SubmissionList({ viewRole }: SubmissionListProps) {
     fields.forEach(field => { if (draft[field].trim()) next.set(field, draft[field].trim()) })
     navigate(next)
   }
-  const reset = () => { setDraft({ username: '', oj: '', problemId: '', result: '', language: '' }); navigate(new URLSearchParams()) }
+  const reset = () => { setDraft({ username: '', oj: '', problemId: '', result: '', language: '', traceNode: '', traceIp: '', traceSubmission: '' }); navigate(new URLSearchParams()) }
   const setPage = (nextPage: number) => { const next = new URLSearchParams(searchParams.toString()); nextPage <= 1 ? next.delete('page') : next.set('page', String(nextPage)); navigate(next) }
   const setPageSize = (nextPageSize: number) => {
     if (!pageSizeOptions.includes(nextPageSize)) return
@@ -127,7 +135,7 @@ export function SubmissionList({ viewRole }: SubmissionListProps) {
 
   return (
     <PageFrame>
-      <PageHeader title="评测记录" />
+      <PageHeader title="评测记录" actions={traceView && <Link href={pathPrefix + '/judges'}>评测机</Link>} />
       {isGlobalAdminView && <div className={styles.scopeSummary} role="status"><strong>全平台评测记录</strong>{total > 0 && <span>当前显示第 {displayStart}–{displayEnd} 条，共 {total} 条</span>}</div>}
       <form
         className={styles.filterPanel}
@@ -142,6 +150,13 @@ export function SubmissionList({ viewRole }: SubmissionListProps) {
               <Input id="submission-filter-username" className={styles.filterControl} placeholder="输入用户名" value={draft.username} onChange={event => setDraft(current => ({ ...current, username: event.target.value }))} />
             </label>
           )}
+          {traceView && (['traceSubmission', 'traceNode', 'traceIp'] as const).map((field, index) => (
+            <label key={field} className={styles.filterField}>
+              <span>{['提交号', '节点 ID', '领取时 IP'][index]}</span>
+              <Input className={styles.filterControl} value={draft[field]} placeholder={['提交编号', '完整节点 ID', '公网或内网 IP'][index]}
+                onChange={event => setDraft(current => ({ ...current, [field]: event.target.value }))} />
+            </label>
+          ))}
           <label className={styles.filterField} htmlFor="submission-filter-platform">
             <span>平台</span>
             <Select id="submission-filter-platform" className={styles.filterControl} value={draft.oj} onChange={event => setDraft(current => ({ ...current, oj: event.target.value }))}>{SUBMISSION_OJ_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</Select>
@@ -187,7 +202,9 @@ export function SubmissionList({ viewRole }: SubmissionListProps) {
           ...(!showUsernameFilter ? [] : [{ key: 'username', label: '用户', width: '120px', render: (item: Submission) => <span onClick={stopRowActivation} onKeyDown={stopRowActivation}><UserIdentityLink id={item.userId} userType={item.userType} username={item.username} /></span> }]),
           { key: 'oj', label: '平台', width: '110px', render: item => item.oj === 'carits' ? 'Carits' : ojPlatformDisplayName(item.oj) },
           { key: 'problemId', label: '题目', render: problemCell },
-          { key: 'result', label: '评测结果', width: '140px', render: item => <JudgeResultBadge result={item.result} /> },
+          { key: 'result', label: '评测结果', width: '140px', render: item => <><JudgeResultBadge result={item.result} />{traceView && <span className={styles.compactNode}>{item.machine?.judgeId || item.machine?.phase || (item.oj === 'carits' ? '未记录' : '外部评测')}</span>}</> },
+          ...(traceView ? [{ key: 'machine', label: '评测机 / 领取时 IP', width: '200px', render: (item: Submission) =>
+            <Machine trace={item.machine} prefix={pathPrefix} external={item.oj !== 'carits'} searched={Boolean(query.get('traceIp') || query.get('traceNode'))} /> }] : []),
           { key: 'timeUsed', label: '耗时', width: '100px', align: 'right', render: item => item.timeUsed == null ? '—' : `${item.timeUsed} ms` },
           { key: 'memoryUsed', label: '内存', width: '110px', align: 'right', render: item => item.memoryUsed == null ? '—' : `${(item.memoryUsed / 1024).toFixed(2)} MB` },
           { key: 'codeLength', label: '代码长度', width: '110px', align: 'right', render: item => item.codeLength == null ? '—' : `${item.codeLength} B` },

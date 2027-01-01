@@ -27,3 +27,9 @@
   .filterActions { display: grid; grid-template-columns: 1fr 1fr; }
   .filterActions > * { width: 100%; }
 }
+
+.compactNode { display: none; }
+@media (max-width: 760px) {
+  .compactNode { display: block; font-size: var(--text-xs); color: var(--text-secondary); overflow-wrap: anywhere; }
+  .filterPanel ~ * [data-column="machine"] { display: none; }
+}

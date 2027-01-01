@@ -37,7 +37,9 @@ function sendError(res: any, error: unknown, action: string, fallback: string) {
 
 submissionsRouter.get('/', authenticate, async (req, res) => {
   try {
-    const data = await listSubmissions(contextOf(req), req.query as Record<string, string>)
+    const trace = req.query.adminTrace === '1' && req.query.scope === 'all'
+      && ['super_admin', 'platform_admin'].includes(getAccountRole(req.user) ?? '')
+    const data = await listSubmissions(contextOf(req), req.query as Record<string, string>, trace)
     return res.json({ success: true, data })
   } catch (error) {
     return sendError(res, error, 'submissions_list_error', '查询失败')

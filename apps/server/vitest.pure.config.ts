@@ -7,6 +7,10 @@ export default defineConfig({
     globals: true,
     environment: 'node',
     include: [
+      'tests/judge-trace.unit.test.ts',
+      'tests/judge-fixture-dispatch.unit.test.ts',
+      'tests/judge-verification-queue.unit.test.ts',
+      'tests/judge-node-auth-policy.test.ts',
       'tests/training-file-reference-unit.test.ts',
       'tests/training-report-unit.test.ts',
       'tests/submission-io.test.ts',
@@ -32,6 +36,7 @@ export default defineConfig({
       'tests/problem-platform-policy-unit.test.ts',
       'tests/problem-contribution-readiness-unit.test.ts',
       'tests/judge-home-inventory-outbox.unit.test.ts',
+      'tests/program-verification-recovery.unit.test.ts',
       'tests/judge-local-data-relay.test.ts',
       'tests/problem-sources-unit.test.ts',
       'tests/problem-tags-view-unit.test.ts',
