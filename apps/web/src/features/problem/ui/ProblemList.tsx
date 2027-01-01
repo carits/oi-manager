@@ -382,7 +382,7 @@ export function ProblemList({ role }: ProblemListProps) {
       <div className={styles.results} data-personal={myProblems || undefined}>
         <Table<Problem>
           stackOnMobile
-          caption={managing ? manageLabel : '可练习的题目'}
+          caption={managing ? tabItems.find(item => item.value === view)?.label : '可练习的题目'}
           data={resource.data?.data || []}
           loading={directory.state.state === 'pending' || resource.state.state === 'pending'}
           refreshing={resource.state.state === 'ready' && resource.state.refreshing}
