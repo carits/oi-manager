@@ -87,9 +87,11 @@ function terminalAttemptState(result: string): JudgeAttemptState {
  */
 async function acquireSubmissionData(tx: Prisma.TransactionClient, submission: Parameters<typeof submissionEvaluation>[1] & {
   testSetSlot: 'STABLE' | 'EVOLVING' | null; testSetGraphHash: string | null; testSetFencingToken: number | null; judgeConfigHash: string | null
-}) {
-  const snapshot = await submissionEvaluation(tx, submission)
-  const fixed = ['assignment', 'training_engine', 'contest'].includes(submission.submitScope)
+}, currentActivityData = false) {
+  // 管理员全量重测为活动提交另建运行，提交和活动本身仍保留原快照。
+  const useCurrent = currentActivityData && ['assignment', 'training_engine'].includes(submission.submitScope)
+  const snapshot = useCurrent ? null : await submissionEvaluation(tx, submission)
+  const fixed = !useCurrent && ['assignment', 'training_engine', 'contest'].includes(submission.submitScope)
   const binding = snapshot?.digest ? { slot: snapshot, reader: null } : await resolveSubmissionTestSet({
     problemId: Number(submission.problemInternalId),
     ownerType: 'JUDGE_RUN',
@@ -280,14 +282,18 @@ export async function claimNextQueuedSubmission(judgeId: string, session?: Judge
         judgeConfigSnapshot: true,
         code: true,
         language: true,
-        CurrentJudgeRun: { select: { inputFilename: true, outputFilename: true, ioAdapterVersion: true, judgeConfigHash: true, judgeConfigSnapshot: true, testSetReaderId: true, testSetManifestHash: true, testSetSlot: true, testSetGraphHash: true, testSetFencingToken: true } },
+        CurrentJudgeRun: { select: { runType: true, inputFilename: true, outputFilename: true, ioAdapterVersion: true, judgeConfigHash: true, judgeConfigSnapshot: true, testSetReaderId: true, testSetManifestHash: true, testSetSlot: true, testSetGraphHash: true, testSetFencingToken: true } },
       },
     })
     if (!submission.problemInternalId) throw new Error('Queued local submission has no internal problem')
     return {
       home,
       submissionId: submission.id,
-      activityEvaluation: await submissionEvaluation(tx, submission),
+      // 持有数据槽读锁的重评必须沿用本次运行取到的版本，不能重新套用旧活动快照。
+      activityEvaluation: submission.CurrentJudgeRun?.runType === 'REJUDGE'
+        && submission.CurrentJudgeRun.testSetReaderId != null
+        && ['assignment', 'training_engine'].includes(submission.submitScope)
+        ? null : await submissionEvaluation(tx, submission),
       problemInternalId: submission.problemInternalId,
       trainingSessionProblemId: submission.trainingSessionProblemId,
       testSetSlot: submission.CurrentJudgeRun?.testSetSlot || submission.testSetSlot,
@@ -535,6 +541,7 @@ async function queueRejudgeRun(
   submissionId: number,
   input: {
     requestedBy: string; rejudgeBatchId?: number | null; contestId?: number | null
+    currentActivityData?: boolean
     reservePrivateRun?: (tx: Prisma.TransactionClient, runNumber: number) => Promise<void>
   },
 ) {
@@ -561,7 +568,7 @@ async function queueRejudgeRun(
   const preservedIo = resolveSubmissionIoSnapshot(originalIo, yaml.load(originalRun?.judgeConfigSnapshot || '{}'))
 
   const latest = await tx.judgeRun.aggregate({ where: { submissionId }, _max: { runNumber: true } })
-  const acquired = await acquireSubmissionData(tx, submission)
+  const acquired = await acquireSubmissionData(tx, submission, input.currentActivityData)
   const run = await tx.judgeRun.create({
     data: {
       submissionId,
@@ -603,43 +610,72 @@ export async function rejudgeSubmissionWithRun(submissionId: number, requestedBy
   return prisma.$transaction(tx => queueRejudgeRun(tx, submissionId, { requestedBy, reservePrivateRun }))
 }
 
-/** Queue a scope as a durable batch and create one new Run per eligible submission. */
+/** 全量重测记录选用当前数据的策略，比赛批次仍保持原有原子性。 */
 export async function createRejudgeBatch(input: RejudgeRequest) {
+  const allLocal = input.scopeType === 'all_local' && !input.contestId
+  const data = {
+    contestId: input.contestId || null,
+    scopeType: input.scopeType,
+    scopePayload: input.scopePayload ?? undefined,
+    status: 'QUEUING' as const,
+    requestedBy: input.requestedBy,
+    matchedCount: input.submissionIds.length,
+    startedAt: new Date(),
+  }
+
+  async function enqueue(tx: Prisma.TransactionClient, batchId: number, ids: number[]) {
+    let count = 0
+    for (const submissionId of ids) {
+      if (await queueRejudgeRun(tx, submissionId, {
+        requestedBy: input.requestedBy,
+        rejudgeBatchId: batchId,
+        contestId: input.contestId,
+        currentActivityData: allLocal,
+      })) count++
+    }
+    return count
+  }
+
+  const finish = async (tx: Prisma.TransactionClient, id: number, queuedCount: number) => {
+    const skippedCount = input.submissionIds.length - queuedCount
+    const batch = await tx.rejudgeBatch.update({
+      where: { id },
+      data: { status: 'COMPLETED', queuedCount, skippedCount, completedAt: new Date() },
+    })
+    return { batch, queuedCount, skippedCount }
+  }
+
+  // 全库提交数量较大，分段提交，避免持有全库题目锁或超过交互事务超时。
+  const pageSize = 24
+  if (allLocal && input.submissionIds.length > pageSize) {
+    const batch = await prisma.rejudgeBatch.create({ data })
+    let queued = 0
+    try {
+      for (let offset = 0; offset < input.submissionIds.length; offset += pageSize) {
+        const ids = input.submissionIds.slice(offset, offset + pageSize)
+        queued += await prisma.$transaction(async tx => {
+          const count = await enqueue(tx, batch.id, ids)
+          await tx.rejudgeBatch.update({
+            where: { id: batch.id },
+            data: { queuedCount: { increment: count }, skippedCount: { increment: ids.length - count } },
+          })
+          return count
+        }, { timeout: 30_000 })
+      }
+      return await finish(prisma, batch.id, queued)
+    } catch (error) {
+      await prisma.rejudgeBatch.updateMany({
+        where: { id: batch.id, status: 'QUEUING' },
+        data: { status: 'FAILED', errorMessage: '批量重测中断，已入队的记录仍会继续评测', completedAt: new Date() },
+      })
+      throw error
+    }
+  }
   return prisma.$transaction(async tx => {
     if (input.contestId && input.submissionIds.length > 0) {
       await ensureContestRejudgeBarrierTx(tx, input.contestId)
     }
-    const batch = await tx.rejudgeBatch.create({
-      data: {
-        contestId: input.contestId || null,
-        scopeType: input.scopeType,
-        scopePayload: input.scopePayload ?? undefined,
-        status: 'QUEUING',
-        requestedBy: input.requestedBy,
-        matchedCount: input.submissionIds.length,
-        startedAt: new Date(),
-      },
-    })
-    let queuedCount = 0
-    for (const submissionId of input.submissionIds) {
-      if (await queueRejudgeRun(tx, submissionId, {
-        requestedBy: input.requestedBy,
-        rejudgeBatchId: batch.id,
-        contestId: input.contestId,
-      })) {
-        queuedCount++
-      }
-    }
-    const skippedCount = input.submissionIds.length - queuedCount
-    const updatedBatch = await tx.rejudgeBatch.update({
-      where: { id: batch.id },
-      data: {
-        status: 'COMPLETED',
-        queuedCount,
-        skippedCount,
-        completedAt: new Date(),
-      },
-    })
-    return { batch: updatedBatch, queuedCount, skippedCount }
-  })
+    const batch = await tx.rejudgeBatch.create({ data })
+    return finish(tx, batch.id, await enqueue(tx, batch.id, input.submissionIds))
+  }, { timeout: 30_000 })
 }
