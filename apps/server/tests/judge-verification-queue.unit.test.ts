@@ -45,6 +45,20 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs())
 
 describe('程序验证领取路径（全内存事务）', () => {
+  it('独立 Validator 预检按沙箱资源接单，不读取正式题目配置或依赖测试数据归属', async () => {
+    tx.problemJudgeProgramVerificationJob.findUnique.mockResolvedValueOnce({
+      ...job, mode: 'preflight', Version: { ...job.Version, lifecycleStatus: 'compiled' },
+    })
+    const task = await claimJudgeProgramVerificationJob('a', session)
+    expect(task).toMatchObject({
+      mode: 'preflight', kind: 'validator',
+      problemConfig: { time: '2000ms', memory: '256MB' },
+    })
+    expect(task?.home).toBeUndefined()
+    expect(tx.problemTestSetSlot.findUnique).not.toHaveBeenCalled()
+    expect(tx.problemJudgeHome.findUnique).not.toHaveBeenCalled()
+    expect(tx.problemJudgeProgramVerificationJob.updateMany).toHaveBeenCalledOnce()
+  })
   it('没有 Home 的编译可以领取，不读题目数据；绑定会话并仅原子增加一次尝试', async () => {
     const task = await claimJudgeProgramVerificationJob('a', session)
     expect(task?.source).toEqual(job.Version.source)

@@ -905,7 +905,11 @@ export async function claimJudgeProgramVerificationJob(judgeId: string, session?
         return null
       }
       // 编译无需加载题目的正式测试数据、校验器或交互配置。
-      const selection = job.mode === 'compile' ? { config: {} as ProblemConfig, slot: undefined }
+      // A standalone validator checks captured inputs with fixed sandbox limits.
+      // Unrelated submission YAML (including legacy Nonems/NoneMB) is not executed.
+      const standaloneValidator = job.mode === 'preflight' && job.Program.kind === 'validator' && !standard
+      const selection = job.mode === 'compile' || standaloneValidator
+        ? { config: (standaloneValidator ? { time: '2000ms', memory: '256MB' } : {}) as ProblemConfig, slot: undefined }
         : await loadProgramProblemConfig(tx, job.problemId)
       let problemConfig = selection.config
       if (job.mode === 'preflight' && job.Program.kind === 'standard') {
