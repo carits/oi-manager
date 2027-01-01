@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import { ProblemList } from './ProblemList'
 
-const navigation = vi.hoisted(() => ({ pathname: '', query: '', request: '' }))
+const navigation = vi.hoisted(() => ({ pathname: '', query: '', request: '', schoolOnly: false, studentOnly: false }))
 
 vi.mock('next/navigation', () => ({
   usePathname: () => navigation.pathname,
@@ -18,7 +18,10 @@ vi.mock('@/hooks/useResource', () => ({
   useResource: (url: string | null) => {
     const state = { state: 'ready', refreshing: false }
     if (url === '/api/problem-libraries') {
-      return { state, data: { personalUsage: { count: 6, maxCount: 20, usedBytes: 90177536, maxBytes: 268435456 }, items: [
+      return { state, data: { personalUsage: { count: 6, maxCount: 20, usedBytes: 90177536, maxBytes: 268435456 }, items: navigation.studentOnly ? [] : navigation.schoolOnly ? [
+        { scope: 'organization', organizationId: 42, canCreate: false },
+        { scope: 'platform', organizationId: null, canCreate: false },
+      ] : [
         { scope: 'personal', organizationId: null, canCreate: true },
         { scope: 'organization', organizationId: 42, canCreate: true },
         { scope: 'platform', organizationId: null, canCreate: false },
@@ -106,7 +109,8 @@ it('学校工作区可按个人账号筛选公开题目', () => {
   expect(navigation.request).toContain('ownership=personal')
   expect(navigation.request).toContain('ownerId=319')
   expect(page).toContain('指定用户的公开题目')
-  expect(page).not.toMatch(/本组织|组织题目|组织题库/)
+  expect(page).toContain('组织题目')
+  expect(page).toContain('我的题目')
 })
 
 it('找题按选中的难度查询，个人管理列表忽略该条件', () => {
@@ -205,4 +209,35 @@ it('组织工作区按学校名称筛选，组织内公开题不链接到创建�
   expect(page).not.toContain('测试教师的公开题目')
   Object.assign(navigation, { pathname: '/personal/problems', query: '' })
   expect(renderToStaticMarkup(<ProblemList role="student" />)).not.toContain('星河中学')
+})
+
+it('学校负责人默认管理组织题目，找题和草稿筛选可独立访问', () => {
+  Object.assign(navigation, { pathname: '/org/42/problems', query: '', schoolOnly: true })
+  try {
+    const page = renderToStaticMarkup(<ProblemList role="teacher" />)
+    expect(page).toContain('组织题目')
+    expect(page).not.toContain('我的题目')
+    expect(navigation.request).toContain('library=organization')
+    expect(navigation.request).toContain('managed=true')
+    navigation.query = 'view=find'
+    renderToStaticMarkup(<ProblemList role="teacher" />)
+    expect(navigation.request).toContain('library=discover')
+    navigation.query = 'view=organization&status=draft'
+    renderToStaticMarkup(<ProblemList role="teacher" />)
+    expect(navigation.request).toContain('library=organization')
+    expect(navigation.request).toContain('status=draft')
+  } finally {
+    navigation.schoolOnly = false
+  }
+})
+
+it('无题库管理权限的学生不能通过链接查询组织草稿', () => {
+  Object.assign(navigation, { pathname: '/org/42/problems', query: 'view=organization', studentOnly: true, request: '' })
+  try {
+    const page = renderToStaticMarkup(<ProblemList role="student" />)
+    expect(page).not.toContain('组织题目')
+    expect(navigation.request).toBe('')
+  } finally {
+    navigation.studentOnly = false
+  }
 })

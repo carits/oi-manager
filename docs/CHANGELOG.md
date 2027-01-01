@@ -7,6 +7,7 @@ source_of_truth: Git history, deployment records and release evidence
 
 ## 未发布
 
+- 修复学校负责人打开题库时看不到「组织题目」和私有草稿的问题。
 - 外部 OJ 导入的新题保存为平台题库草稿，正式发布由平台管理员发起。
 - 修复线上切流后评测机被旧连接暂时阻挡时无法自动重试注册的问题。
 

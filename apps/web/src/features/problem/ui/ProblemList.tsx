@@ -34,7 +34,7 @@ import styles from './ProblemList.module.css'
 
 type ProblemListResponse = EndpointData<typeof ProblemContracts.listAdmin>
 type Problem = ProblemListResponse['data'][number] & { permissions?: { canEdit: boolean } }
-type LibraryView = 'find' | 'manage'
+type LibraryView = 'find' | 'manage' | 'organization'
 interface LibraryCreator { id: string; name: string; count: number }
 interface ProblemListProps { role: 'teacher' | 'student' | 'admin' }
 
@@ -56,26 +56,29 @@ export function ProblemList({ role }: ProblemListProps) {
   const [creating, setCreating] = useState(false)
   const legacyLibrary = searchParams.get('library')
   const context = libraryTargetForWorkspace(pathname)
-  const workspace = context.scope === 'organization' && !['organization', 'school'].includes(legacyLibrary || '')
-    ? { scope: 'personal' as const } : context
   const organizationLibrary = context.scope === 'organization' && user?.organizationId === context.organizationId
     ? user.organizationName?.trim() || '所属组织' : null
   const pathPrefix = pathname.replace(/\/problems\/?$/, '')
   const directory = useResource<LibraryDirectory>('/api/problem-libraries', { sessionKey, dedupingInterval: 0 })
-  const libraries = visibleWorkspaceLibraries(directory.data?.items || [], workspace)
-  const ownLibrary = libraries.find(item => item.scope === workspace.scope)
+  const entries = directory.data?.items || []
+  const libraries = visibleWorkspaceLibraries(entries, context)
+  const school = libraries.find(item => item.scope === 'organization')
+  const personal = entries.find(item => item.scope === 'personal')
   const canFind = libraries.some(item => item.scope === 'platform')
-  const canManage = Boolean(ownLibrary)
-  const manageLabel = workspace.scope === 'organization' ? '组织题目' : workspace.scope === 'platform' ? '平台题目' : '我的题目'
-
   const explicitView = searchParams.get('view')
   const transferView = explicitView === 'transfers' && directory.data?.transfersEnabled === true
   const listView = transferView ? searchParams.get('fromView') : explicitView
-  const requestedView = listView === 'manage' || (listView !== 'find' && ['personal', 'organization', 'school'].includes(legacyLibrary || ''))
-    ? 'manage' : 'find'
-  const view = directory.data && requestedView === 'manage' && !canManage ? 'find'
-    : directory.data && requestedView === 'find' && !canFind && canManage ? 'manage' : requestedView
-  const managing = view === 'manage'
+  // 只有校本管理权限的负责人默认进入组织题目，保留找题链接和个人管理入口。
+  const defaultSchool = school && !personal && !listView && !legacyLibrary && !searchParams.has('ownership')
+  const schoolView = context.scope === 'organization' && (defaultSchool || listView === 'organization'
+    || (listView !== 'find' && ['organization', 'school'].includes(legacyLibrary || '')))
+  const workspace = context.scope === 'organization' && !schoolView ? { scope: 'personal' as const } : context
+  const ownLibrary = workspace.scope === 'personal' ? personal : libraries.find(item => item.scope === workspace.scope)
+  const canManage = Boolean(ownLibrary)
+  const wantsManagement = schoolView || listView === 'manage' || (listView !== 'find' && legacyLibrary === 'personal')
+    || !canFind
+  const managing = wantsManagement && canManage
+  const view: LibraryView = managing ? (schoolView ? 'organization' : 'manage') : 'find'
   const myProblems = managing && workspace.scope === 'personal'
   // 旧链接里的高级筛选不能继续限制「我的题目」，保留另一个标签页的筛选记录。
   if (myProblems) {
@@ -288,7 +291,9 @@ export function ProblemList({ role }: ProblemListProps) {
   const total = resource.data?.total ?? 0
   const tabItems = [
     ...(canFind ? [{ value: 'find' as const, label: '找题' }] : []),
-    ...(canManage ? [{ value: 'manage' as const, label: manageLabel }] : []),
+    ...(context.scope === 'platform' ? (canManage ? [{ value: 'manage' as const, label: '平台题目' }] : [])
+      : personal ? [{ value: 'manage' as const, label: '我的题目' }] : []),
+    ...(school ? [{ value: 'organization' as const, label: '组织题目' }] : []),
   ]
 
   const statusField = managing && <FormField label="状态"><Select value={status} onChange={event => navigate({ status: event.target.value || null, page: null })}>
